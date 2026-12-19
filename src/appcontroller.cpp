@@ -14,7 +14,9 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
+#include <string>
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -23,11 +25,17 @@
 #ifndef WASSERSPIEGEL_DEFAULT_API_BASE
 #define WASSERSPIEGEL_DEFAULT_API_BASE ""
 #endif
-#ifndef WASSERSPIEGEL_DEFAULT_API_TOKEN
-#define WASSERSPIEGEL_DEFAULT_API_TOKEN ""
-#endif
 
 namespace {
+
+const char kFallbackApiBase[] = "https://api.wasserspiegel.info";
+const qint64 kStationCacheMaxAgeMs = 24LL * 60 * 60 * 1000;
+
+QString defaultApiBase()
+{
+    const QString compiled = QString::fromUtf8(WASSERSPIEGEL_DEFAULT_API_BASE).trimmed();
+    return compiled.isEmpty() ? QString::fromUtf8(kFallbackApiBase) : compiled;
+}
 
 QString rustString(const rust::String &s)
 {
@@ -38,6 +46,18 @@ template <typename T, typename C>
 rust::Slice<const T> constSlice(const C &c)
 {
     return rust::Slice<const T>(c);
+}
+
+QString rustErrorKind(const rust::Error &e)
+{
+    const std::string msg(e.what());
+    return rustString(wasserspiegel::error_kind(msg));
+}
+
+QString rustErrorMessage(const rust::Error &e)
+{
+    const std::string msg(e.what());
+    return rustString(wasserspiegel::error_message(msg));
 }
 
 QString cacheDir()
@@ -115,15 +135,6 @@ void wsMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QStri
     }
 }
 
-// Errors from the Rust core that indicate bad/expired credentials or a
-// missing API configuration - these should surface the Settings page.
-bool isConfigError(const QString &msg)
-{
-    return msg.contains(QStringLiteral("authentication"))
-        || msg.contains(QStringLiteral("configuration"))
-        || msg.contains(QStringLiteral("not configured"));
-}
-
 } // namespace
 
 void wsInstallMessageHandler()
@@ -131,9 +142,18 @@ void wsInstallMessageHandler()
     qInstallMessageHandler(wsMessageHandler);
 }
 
+QString AppController::settingsFilePath()
+{
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    if (dir.isEmpty())
+        dir = QDir::homePath() + QStringLiteral("/.config/harbour-wasserspiegel");
+    QDir().mkpath(dir);
+    return QDir(dir).filePath(QStringLiteral("settings.ini"));
+}
+
 AppController::AppController(QObject *parent)
     : QObject(parent)
-    , m_settings(this)
+    , m_settings(settingsFilePath(), QSettings::IniFormat)
 {
 }
 
@@ -141,103 +161,206 @@ AppController::~AppController() = default;
 
 void AppController::initialize()
 {
-    m_apiBase = m_settings.value(
-                    QStringLiteral("api/base"),
-                    QString::fromUtf8(WASSERSPIEGEL_DEFAULT_API_BASE)).toString();
-    m_apiToken = m_settings.value(
-                    QStringLiteral("api/token"),
-                    QString::fromUtf8(WASSERSPIEGEL_DEFAULT_API_TOKEN)).toString();
+    // Legacy Spin-era settings are ignored and removed.
+    m_settings.remove(QStringLiteral("api/base"));
+    m_settings.remove(QStringLiteral("api/token"));
 
-    m_graphPeriodHours = m_settings.value(
-                             QStringLiteral("graph/periodHours"), 72).toInt();
+    const QString fallbackBase = defaultApiBase();
+    m_apiBase = fallbackBase;
+
+    QString startupError;
+    QString startupKind;
+    bool haveClient = false;
+
+    const QString storedOverride = m_settings.value(QStringLiteral("api/url")).toString().trimmed();
+    if (!storedOverride.isEmpty() && storedOverride != fallbackBase) {
+        std::shared_ptr<ClientHolder> candidate;
+        QString err;
+        QString kind;
+        if (createClientFor(storedOverride, candidate, err, kind)) {
+            m_client = candidate;
+            m_clientReady = true;
+            m_apiBase = storedOverride;
+            haveClient = true;
+        } else {
+            m_settings.remove(QStringLiteral("api/url"));
+            startupError = tr("Saved API URL was invalid (%1). Using the default API URL.").arg(err);
+            startupKind = kind;
+        }
+    } else if (!storedOverride.isEmpty()) {
+        // Override equal to the compiled default is not persisted.
+        m_settings.remove(QStringLiteral("api/url"));
+    }
+
+    if (!haveClient) {
+        std::shared_ptr<ClientHolder> candidate;
+        QString err;
+        QString kind;
+        if (createClientFor(fallbackBase, candidate, err, kind)) {
+            m_client = candidate;
+            m_clientReady = true;
+            m_apiBase = fallbackBase;
+        } else {
+            m_clientReady = false;
+            startupError = err;
+            startupKind = kind;
+        }
+    }
+
+    m_graphPeriodHours = m_settings.value(QStringLiteral("graph/periodHours"), 72).toInt();
 
     m_stationId = m_settings.value(QStringLiteral("station/id")).toString();
     m_stationName = m_settings.value(QStringLiteral("station/name")).toString();
     m_water = m_settings.value(QStringLiteral("station/water")).toString();
     m_recentStations = m_settings.value(QStringLiteral("stations/recent")).toList();
+    m_visibleRecentStations = m_recentStations;
 
-    createClient();
-    setNeedsConfig(!configured());
+    const bool catalogLoaded = loadCachedStationList();
 
     if (!m_stationId.isEmpty()) {
-        loadCachedIntoView(m_stationId);
-        refresh();
+        const QString state = migrateSelection(catalogLoaded);
+        if (state == QStringLiteral("pending")) {
+            resetDisplayValues();
+            emit stationChanged();
+            emit graphSeriesChanged();
+            ensureStationListLoaded();
+        } else if (state == QStringLiteral("unresolved")) {
+            // migrateSelection already cleared selection and applied demo data
+        } else {
+            loadCachedIntoView(m_stationId);
+            refresh();
+        }
     } else {
-        // first launch or no station yet: seed the UI with demo data so
-        // it never looks broken; the user picks a real station later
+        migrateSelection(catalogLoaded);
         applyDemoData();
     }
+
+    if (!startupError.isEmpty())
+        setError(startupError, startupKind);
+    else
+        setNeedsConfig(!m_clientReady);
+
     emit settingsChanged();
     emit stationChanged();
 }
 
-bool AppController::createClient()
+bool AppController::createClientFor(const QString &apiBase,
+                                    std::shared_ptr<ClientHolder> &out,
+                                    QString &errorMessage,
+                                    QString &errorKind)
 {
-    if (m_apiBase.isEmpty() || m_apiToken.isEmpty()) {
-        m_clientReady = false;
-        setNeedsConfig(true);
-        return false;
-    }
     try {
-        auto box = wasserspiegel::new_client(
-            m_apiBase.toStdString(), m_apiToken.toStdString(),
-            cacheDir().toStdString());
-        m_client = std::make_shared<ClientHolder>(ClientHolder{ std::move(box) });
-        m_clientReady = true;
+        auto box = wasserspiegel::new_client(apiBase.toStdString(), cacheDir().toStdString());
+        out = std::make_shared<ClientHolder>(ClientHolder{ std::move(box) });
         return true;
     } catch (const rust::Error &e) {
-        m_client.reset();
+        errorMessage = rustErrorMessage(e);
+        errorKind = rustErrorKind(e);
+        return false;
+    } catch (const std::exception &e) {
+        errorMessage = QString::fromUtf8(e.what());
+        errorKind = QStringLiteral("unknown");
+        return false;
+    }
+}
+
+bool AppController::createClient()
+{
+    if (m_apiBase.isEmpty()) {
         m_clientReady = false;
-        setError(QObject::tr("API configuration invalid: %1").arg(QString::fromUtf8(e.what())));
         setNeedsConfig(true);
         return false;
     }
+    std::shared_ptr<ClientHolder> next;
+    QString err;
+    QString kind;
+    if (!createClientFor(m_apiBase, next, err, kind)) {
+        m_clientReady = false;
+        setError(tr("API configuration invalid: %1").arg(err), kind);
+        setNeedsConfig(true);
+        return false;
+    }
+    m_client = next;
+    m_clientReady = true;
+    return true;
 }
 
 // ---- refresh / selection ----
 
 void AppController::refresh()
 {
-    if (m_loading || m_stationId.isEmpty() || !m_clientReady)
+    if (m_stationId.isEmpty() || !m_clientReady || m_legacySelectionPending)
+        return;
+    if (m_loading)
         return;
 
     m_loading = true;
     emit loadingChanged();
 
+    const quint64 generation = ++m_requestGeneration;
     const QString id = m_stationId;
     const auto clientHolder = m_client;
 
     const QPointer<AppController> guard(this);
-    QtConcurrent::run([clientHolder, id, guard]() {
+    QtConcurrent::run([clientHolder, id, guard, generation]() {
         auto *client = &*clientHolder->box;
         std::shared_ptr<wasserspiegel::FfiStationMetrics> metrics;
         QString error;
+        QString kind;
         try {
             metrics = std::make_shared<wasserspiegel::FfiStationMetrics>(
                 client->fetch_station(id.toStdString()));
         } catch (const rust::Error &e) {
-            error = QString::fromUtf8(e.what());
+            error = rustErrorMessage(e);
+            kind = rustErrorKind(e);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
+            kind = QStringLiteral("unknown");
         }
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, metrics, error]() {
+        QTimer::singleShot(0, guard, [guard, metrics, error, kind, generation]() {
+            if (generation != guard->m_requestGeneration)
+                return;
             guard->m_loading = false;
             emit guard->loadingChanged();
             if (metrics) {
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
+                guard->setStationMissing(false);
                 guard->populateFromMetrics(*metrics, true);
+            } else if (kind == QStringLiteral("station_not_found")) {
+                guard->clearSelectionForMissing();
             } else {
-                guard->setError(error);
+                guard->setError(error, kind);
                 // fall back to cache if we have nothing on screen
-                if (!guard->m_hasData)
+                if (!guard->m_hasData && !guard->m_legacySelectionPending)
                     guard->loadCachedIntoView(guard->m_stationId);
             }
         });
     });
+}
+
+void AppController::resetDisplayValues()
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    m_km = nan;
+    m_currentLevel = nan;
+    m_unit = QStringLiteral("cm");
+    m_change1Day = nan;
+    m_change3Day = nan;
+    m_change7Day = nan;
+    m_fromCache = false;
+    m_lastUpdatedMs = 0;
+    m_measuredAtMs = 0;
+    m_history.clear();
+    m_seriesPoints.clear();
+    m_seriesMin = 0.0;
+    m_seriesMax = 1.0;
+    m_seriesStartMs = 0;
+    m_seriesEndMs = 0;
+    m_hasData = false;
 }
 
 void AppController::selectStation(const QString &id, const QString &name, const QString &water)
@@ -245,31 +368,72 @@ void AppController::selectStation(const QString &id, const QString &name, const 
     if (id.isEmpty())
         return;
 
+    ++m_requestGeneration;
+    if (m_loading) {
+        m_loading = false;
+        emit loadingChanged();
+    }
+    setStationMissing(false);
+
     m_stationId = id;
     m_stationName = name;
     m_water = water;
-    m_currentLevel = 0.0;
-    m_hasData = false;
-    m_fromCache = false;
-    m_lastUpdatedMs = 0;
-    m_seriesPoints.clear();
+    m_legacySelectionPending = false;
+    resetDisplayValues();
 
     m_settings.setValue(QStringLiteral("station/id"), id);
     m_settings.setValue(QStringLiteral("station/name"), name);
     m_settings.setValue(QStringLiteral("station/water"), water);
+    m_settings.sync();
 
     rememberRecentStation(id, name, water);
 
     emit stationChanged();
     emit graphSeriesChanged();
 
+    if (wasserspiegel::is_legacy_station_id(id.toStdString())) {
+        m_legacySelectionPending = true;
+        if (!m_stationList.empty()) {
+            const QString state = migrateSelection(true);
+            if (state == QStringLiteral("resolved") && !m_stationId.isEmpty()) {
+                loadCachedIntoView(m_stationId);
+                refresh();
+            }
+        } else {
+            ensureStationListLoaded();
+        }
+        return;
+    }
+
     loadCachedIntoView(id);
     refresh();
 }
 
+void AppController::clearSelectionForMissing()
+{
+    ++m_requestGeneration;
+    if (m_loading) {
+        m_loading = false;
+        emit loadingChanged();
+    }
+    m_settings.remove(QStringLiteral("station/id"));
+    m_settings.remove(QStringLiteral("station/name"));
+    m_settings.remove(QStringLiteral("station/water"));
+    m_settings.sync();
+    m_stationId.clear();
+    m_stationName.clear();
+    m_water.clear();
+    m_legacySelectionPending = false;
+    applyDemoData();
+    setStationMissing(true);
+    setError(QString());
+    emit stationChanged();
+    emit graphSeriesChanged();
+}
+
 void AppController::loadCachedIntoView(const QString &stationId)
 {
-    if (!m_clientReady)
+    if (!m_clientReady || stationId.isEmpty() || m_legacySelectionPending)
         return;
     try {
         const auto metrics = m_client->box->load_cached_station(stationId.toStdString());
@@ -292,6 +456,8 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
     m_change7Day = m.change_7day;
     m_fromCache = m.from_cache;
     m_lastUpdatedMs = m.fetched_at_ms;
+    m_measuredAtMs = m.measured_at_ms;
+    setStationMissing(false);
 
     m_history = m.history; // deep copy into our own rust::Vec
     m_hasData = true;
@@ -302,9 +468,11 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
         m_settings.setValue(QStringLiteral("station/id"), m_stationId);
         m_settings.setValue(QStringLiteral("station/name"), m_stationName);
         m_settings.setValue(QStringLiteral("station/water"), m_water);
+        m_settings.sync();
     }
 
     recomputeSeries();
+    emit graphSeriesChanged();
     emit stationChanged();
 }
 
@@ -360,11 +528,104 @@ void AppController::recomputeSeries()
     }
 }
 
-// ---- station search ----
+// ---- station list, search, and legacy selection migration ----
+
+bool AppController::loadCachedStationList()
+{
+    if (!m_clientReady)
+        return false;
+    try {
+        const auto meta = m_client->box->load_cached_stations_meta();
+        m_stationList.assign(meta.stations.begin(), meta.stations.end());
+        m_stationListFetchedAtMs = meta.fetched_at_ms;
+        return true;
+    } catch (const rust::Error &) {
+        return false;
+    }
+}
+
+QVariantList AppController::recentStationsToVariantList(
+    const rust::Vec<wasserspiegel::FfiRecentStation> &list)
+{
+    QVariantList out;
+    out.reserve(static_cast<int>(list.size()));
+    for (const auto &r : list) {
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), rustString(r.id));
+        item.insert(QStringLiteral("name"), rustString(r.name));
+        item.insert(QStringLiteral("water"), rustString(r.water));
+        out.append(item);
+    }
+    return out;
+}
+
+QString AppController::migrateSelection(bool catalogLoaded)
+{
+    rust::Vec<wasserspiegel::FfiRecentStation> recents;
+    for (const QVariant &v : m_recentStations) {
+        const QVariantMap m = v.toMap();
+        wasserspiegel::FfiRecentStation r;
+        r.id = m.value(QStringLiteral("id")).toString().toStdString();
+        r.name = m.value(QStringLiteral("name")).toString().toStdString();
+        r.water = m.value(QStringLiteral("water")).toString().toStdString();
+        recents.push_back(r);
+    }
+
+    const auto result = wasserspiegel::migrate_station_selection(
+        m_stationId.toStdString(),
+        constSlice<wasserspiegel::FfiRecentStation>(recents),
+        constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
+        catalogLoaded);
+
+    const QString state = rustString(result.state);
+    m_visibleRecentStations = recentStationsToVariantList(result.recents);
+    if (result.catalog_applied) {
+        m_recentStations = m_visibleRecentStations;
+        m_settings.setValue(QStringLiteral("stations/recent"), m_recentStations);
+        m_settings.sync();
+    }
+    emit recentStationsChanged();
+
+    if (state == QStringLiteral("pending")) {
+        m_legacySelectionPending = true;
+    } else if (state == QStringLiteral("unresolved")) {
+        clearSelectionForMissing();
+    } else {
+        m_legacySelectionPending = false;
+        if (!result.resolved_station.empty()) {
+            const auto &s = result.resolved_station.at(0);
+            m_stationId = rustString(s.id);
+            m_stationName = rustString(s.name);
+            m_water = rustString(s.water);
+            m_settings.setValue(QStringLiteral("station/id"), m_stationId);
+            m_settings.setValue(QStringLiteral("station/name"), m_stationName);
+            m_settings.setValue(QStringLiteral("station/water"), m_water);
+            m_settings.sync();
+            setStationMissing(false);
+        }
+    }
+
+    return state;
+}
+
+void AppController::rerunSearch()
+{
+    const QString q = m_lastSearchQuery.trimmed();
+    if (q.size() < 2)
+        return;
+    if (m_stationList.empty())
+        return;
+    const auto filtered = wasserspiegel::filter_stations(
+        constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
+        q.toStdString(), 50);
+    m_searchResults = summariesToVariantList(filtered);
+    emit searchResultsChanged();
+}
 
 void AppController::searchStations(const QString &query)
 {
     const QString q = query.trimmed();
+    m_lastSearchQuery = q;
     if (q.size() < 2) {
         m_searchResults.clear();
         emit searchResultsChanged();
@@ -372,37 +633,44 @@ void AppController::searchStations(const QString &query)
     }
 
     if (!m_stationList.empty()) {
-        const auto filtered = wasserspiegel::filter_stations(
-            constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
-            q.toStdString(), 50);
-        m_searchResults = summariesToVariantList(filtered);
-        emit searchResultsChanged();
+        rerunSearch();
         return;
     }
 
     ensureStationListLoaded();
 }
 
-void AppController::ensureStationListLoaded()
+void AppController::onStationPickerOpened()
 {
-    // 1) try cache synchronously
-    if (m_clientReady) {
-        try {
-            const auto cached = m_client->box->load_cached_stations();
-            m_stationList.assign(cached.begin(), cached.end());
-            if (m_pendingNearest) {
-                m_pendingNearest = false;
-                doFindNearest(m_pendingLat, m_pendingLon);
-            }
-            emit stationListReady();
-            return;
-        } catch (const rust::Error &) {
-            // fall through to network fetch
+    ensureStationListLoaded();
+}
+
+void AppController::reloadStations()
+{
+    ensureStationListLoaded(true);
+}
+
+void AppController::ensureStationListLoaded(bool force)
+{
+    if (!m_clientReady)
+        return;
+
+    const bool hadList = !m_stationList.empty();
+    if (!force && hadList) {
+        if (m_pendingNearest) {
+            m_pendingNearest = false;
+            doFindNearest(m_pendingLat, m_pendingLon);
         }
+        emit stationListReady();
+
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        const bool stale = m_stationListFetchedAtMs > 0
+            && (now - m_stationListFetchedAtMs) > kStationCacheMaxAgeMs;
+        if (!stale || m_stationsLoading)
+            return;
     }
 
-    // 2) fetch asynchronously
-    if (!m_clientReady || m_stationsLoading)
+    if (m_stationsLoading)
         return;
 
     m_stationsLoading = true;
@@ -414,31 +682,44 @@ void AppController::ensureStationListLoaded()
         auto *client = &*clientHolder->box;
         std::shared_ptr<std::vector<wasserspiegel::FfiStationSummary>> list;
         QString error;
+        QString kind;
         try {
             auto v = std::make_shared<rust::Vec<wasserspiegel::FfiStationSummary>>(
                 client->fetch_stations());
             list = std::make_shared<std::vector<wasserspiegel::FfiStationSummary>>(
                 v->begin(), v->end());
         } catch (const rust::Error &e) {
-            error = QString::fromUtf8(e.what());
+            error = rustErrorMessage(e);
+            kind = rustErrorKind(e);
         } catch (const std::exception &e) {
             error = QString::fromUtf8(e.what());
+            kind = QStringLiteral("unknown");
         }
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, list, error]() {
+        QTimer::singleShot(0, guard, [guard, list, error, kind]() {
             guard->m_stationsLoading = false;
             emit guard->stationsLoadingChanged();
             if (list) {
+                const bool wasPending = guard->m_legacySelectionPending;
                 guard->m_stationList = *list;
+                guard->m_stationListFetchedAtMs = QDateTime::currentMSecsSinceEpoch();
+                const QString state = guard->migrateSelection(true);
+                if (wasPending) {
+                    if (state == QStringLiteral("resolved") && !guard->m_stationId.isEmpty()) {
+                        guard->loadCachedIntoView(guard->m_stationId);
+                        guard->refresh();
+                    }
+                }
                 if (guard->m_pendingNearest) {
                     guard->m_pendingNearest = false;
                     guard->doFindNearest(guard->m_pendingLat, guard->m_pendingLon);
                 }
+                guard->rerunSearch();
                 emit guard->stationListReady();
             } else if (!error.isEmpty()) {
-                guard->setError(error);
+                guard->setError(error, kind);
             }
         });
     });
@@ -464,89 +745,78 @@ QVariantList AppController::summariesToVariantList(
 
 void AppController::setApiBase(const QString &value)
 {
-    if (value == m_apiBase)
-        return;
-    m_apiBase = value;
-    m_settings.setValue(QStringLiteral("api/base"), value);
-    createClient();
-    emit settingsChanged();
+    applySettings(value);
 }
 
-void AppController::setApiToken(const QString &value)
+void AppController::applySettings(const QString &apiBase)
 {
-    if (value == m_apiToken)
-        return;
-    m_apiToken = value;
-    m_settings.setValue(QStringLiteral("api/token"), value);
-    createClient();
-    emit settingsChanged();
-}
-
-void AppController::applySettings(const QString &apiBase, const QString &apiToken)
-{
-    m_apiBase = apiBase.trimmed();
-    m_apiToken = apiToken.trimmed();
-    m_settings.setValue(QStringLiteral("api/base"), m_apiBase);
-    m_settings.setValue(QStringLiteral("api/token"), m_apiToken);
-    createClient();
-    emit settingsChanged();
+    m_pendingApiBase = apiBase.trimmed();
+    m_hasPendingSettings = true;
 }
 
 void AppController::testConnection()
 {
-    if (!m_clientReady) {
-        emit connectionTested(false, tr("API URL or token is not configured"));
-        return;
-    }
+    const QString candidate = (m_hasPendingSettings ? m_pendingApiBase : m_apiBase).trimmed();
+    const QString effective = candidate.isEmpty() ? defaultApiBase() : candidate;
 
-    const auto clientHolder = m_client;
     const QPointer<AppController> guard(this);
-    QtConcurrent::run([clientHolder, guard]() {
-        auto *client = &*clientHolder->box;
+    QtConcurrent::run([effective, guard]() {
+        std::shared_ptr<ClientHolder> probe;
         bool ok = false;
         QString message;
-        std::shared_ptr<std::vector<wasserspiegel::FfiStationSummary>> list;
+        QString kind;
         try {
-            const auto stations = client->fetch_stations();
+            auto box = wasserspiegel::new_client(effective.toStdString(), cacheDir().toStdString());
+            probe = std::make_shared<ClientHolder>(ClientHolder{ std::move(box) });
+            const qint64 count = probe->box->fetch_station_count();
             ok = true;
-            message = AppController::tr("OK - %1 stations loaded")
-                          .arg(static_cast<int>(stations.size()));
-            list = std::make_shared<std::vector<wasserspiegel::FfiStationSummary>>(
-                stations.begin(), stations.end());
+            message = AppController::tr("OK - %1 stations available").arg(count);
         } catch (const rust::Error &e) {
-            message = QString::fromUtf8(e.what());
+            message = rustErrorMessage(e);
+            kind = rustErrorKind(e);
         } catch (const std::exception &e) {
             message = QString::fromUtf8(e.what());
+            kind = QStringLiteral("unknown");
         }
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, ok, message, list]() {
-            if (list) {
-                // reuse the fetched list for the station picker
-                guard->m_stationList = *list;
-                emit guard->stationListReady();
-            }
-            if (ok) {
+        QTimer::singleShot(0, guard, [guard, ok, message, kind, probe, effective]() {
+            if (ok && probe) {
+                guard->m_client = probe;
+                guard->m_clientReady = true;
+                guard->m_apiBase = effective;
+                guard->m_hasPendingSettings = false;
+                guard->m_pendingApiBase.clear();
+
+                const QString defaultBase = defaultApiBase();
+                if (effective == defaultBase)
+                    guard->m_settings.remove(QStringLiteral("api/url"));
+                else
+                    guard->m_settings.setValue(QStringLiteral("api/url"), effective);
+                guard->m_settings.sync();
+
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
-                // credentials work now - refresh the dashboard if a station is set
-                if (!guard->m_stationId.isEmpty())
+                emit guard->settingsChanged();
+                if (!guard->m_stationId.isEmpty() && !guard->m_legacySelectionPending)
                     guard->refresh();
+            } else if (!guard->m_clientReady) {
+                guard->setError(message, kind);
             }
             emit guard->connectionTested(ok, message);
         });
     });
 }
 
-void AppController::setError(const QString &message)
+void AppController::setError(const QString &message, const QString &kind)
 {
-    if (message == m_error)
-        return;
+    const bool changed = message != m_error;
     m_error = message;
-    if (!message.isEmpty() && isConfigError(message))
+    if (!message.isEmpty() && kind == QStringLiteral("config"))
         setNeedsConfig(true);
-    emit errorChanged();
+    if (changed)
+        emit errorChanged();
 }
 
 void AppController::setNeedsConfig(bool value)
@@ -557,8 +827,17 @@ void AppController::setNeedsConfig(bool value)
     emit needsConfigChanged();
 }
 
+void AppController::setStationMissing(bool value)
+{
+    if (value == m_stationMissing)
+        return;
+    m_stationMissing = value;
+    emit stationMissingChanged();
+}
+
 void AppController::applyDemoData()
 {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     m_stationId.clear();
     m_stationName = QStringLiteral("Mannheim");
     m_water = QStringLiteral("Rhein");
@@ -570,10 +849,10 @@ void AppController::applyDemoData()
     m_change7Day = 16.4;
     m_fromCache = false;
     m_lastUpdatedMs = 0;
+    m_measuredAtMs = now; // demo data represents a synthetic recent reading
     m_hasData = true;
 
     rust::Vec<wasserspiegel::FfiMeasurementPoint> history;
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const int points = 288; // ~3 days at 15-minute intervals
     for (int i = 0; i < points; ++i) {
         wasserspiegel::FfiMeasurementPoint p;
@@ -584,6 +863,7 @@ void AppController::applyDemoData()
     m_history = history;
 
     recomputeSeries();
+    emit graphSeriesChanged();
     emit stationChanged();
 }
 
@@ -611,14 +891,23 @@ void AppController::rememberRecentStation(const QString &id, const QString &name
         list.removeLast();
 
     m_recentStations = list;
+    QVariantList visible;
+    for (const QVariant &v : list) {
+        const QVariantMap entryMap = v.toMap();
+        const QString entryId = entryMap.value(QStringLiteral("id")).toString();
+        if (!wasserspiegel::is_legacy_station_id(entryId.toStdString()))
+            visible.append(v);
+    }
+    m_visibleRecentStations = visible;
     m_settings.setValue(QStringLiteral("stations/recent"), list);
+    m_settings.sync();
     emit recentStationsChanged();
 }
 
 void AppController::findNearestStation(double lat, double lon)
 {
     if (!m_clientReady) {
-        setError(tr("API is not configured"));
+        setError(tr("API URL is not configured"), QStringLiteral("config"));
         return;
     }
     if (m_stationList.empty()) {

@@ -1,45 +1,60 @@
-//! Serde models mirroring the JSON shapes actually served by the
-//! wasserspiegel API (raw PegelOnline flavoured payloads).
-//!
-//! Verified against live responses on 2026-08-15; see tests/fixtures.
+//! Serde models mirroring the JSON shapes served by the wasserspiegel API
+//! (`/api/v1`), verified against live responses.
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct WaterRef {
+pub struct Location {
     #[serde(default)]
-    pub longname: String,
+    pub km: Option<f64>,
     #[serde(default)]
-    pub shortname: String,
+    pub latitude: Option<f64>,
+    #[serde(default)]
+    pub longitude: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalId {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub id: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct RawStation {
-    pub uuid: String,
+pub struct Station {
     #[serde(default)]
-    pub longname: String,
+    pub id: String,
     #[serde(default)]
-    pub shortname: String,
+    pub name: String,
     #[serde(default)]
-    pub km: f64,
+    pub water: String,
     #[serde(default)]
-    pub latitude: f64,
+    pub location: Location,
     #[serde(default)]
-    pub longitude: f64,
-    #[serde(default)]
-    pub water: WaterRef,
+    pub external_ids: Vec<ExternalId>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Pagination {
+    #[serde(default)]
+    pub limit: i64,
+    #[serde(default)]
+    pub offset: i64,
+    #[serde(default)]
+    pub total: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StationListResponse {
     #[serde(default)]
-    pub stations: Vec<RawStation>,
+    pub stations: Vec<Station>,
+    #[serde(default)]
+    pub pagination: Pagination,
 }
 
-/// Single measurement point as served in water level collections.
-/// `unit` is usually empty on series entries; the collection carries it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct RawMeasurement {
+pub struct ObservationItem {
     #[serde(default)]
     pub timestamp: String,
     #[serde(default)]
@@ -49,45 +64,124 @@ pub struct RawMeasurement {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct RawTrend {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub p1d: Option<RawMeasurement>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub p3d: Option<RawMeasurement>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub p7d: Option<RawMeasurement>,
+pub struct Trend {
+    #[serde(default)]
+    pub timestamp: String,
+    #[serde(default)]
+    pub value: f64,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub start_at: String,
+    #[serde(default)]
+    pub end_at: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct RawWaterLevel {
+pub struct Trends {
+    #[serde(default)]
+    pub p1d: Option<Trend>,
+    #[serde(default)]
+    pub p3d: Option<Trend>,
+    #[serde(default)]
+    pub p7d: Option<Trend>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WaterLevelSummary {
     #[serde(default)]
     pub station_id: String,
+    #[serde(default)]
+    pub period: String,
     #[serde(default)]
     pub start: String,
     #[serde(default)]
     pub end: String,
     #[serde(default)]
-    pub measurements: Vec<RawMeasurement>,
-    #[serde(default)]
-    pub latest: Option<RawMeasurement>,
-    #[serde(default)]
-    pub trend: RawTrend,
-    #[serde(default)]
     pub unit: String,
+    #[serde(default)]
+    pub latest: Option<ObservationItem>,
+    #[serde(default)]
+    pub trend: Trends,
+    #[serde(default)]
+    pub observations: Vec<ObservationItem>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct StationDetailResponse {
+pub struct StationSummaryResponse {
     #[serde(default)]
-    pub station: RawStation,
+    pub station: Station,
     #[serde(default)]
-    pub water_level: RawWaterLevel,
+    pub water_level: WaterLevelSummary,
 }
 
-/// Error envelope: `{"error": "..."}` - served on all failures
-/// (including "resource not found" which arrives with HTTP 500).
+/// Error envelope: `{"error": "..."}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiError {
     #[serde(default)]
     pub error: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deserializes_v1_station_list_and_nulls() {
+        let json = r#"{
+            "stations": [
+                {
+                    "id": "rhein-mannheim",
+                    "name": "MANNHEIM",
+                    "water": "RHEIN",
+                    "location": {"km": 424.733, "latitude": 49.48, "longitude": 8.45},
+                    "external_ids": [{"name": "pegelonline", "id": "uuid-1"}]
+                },
+                {
+                    "id": "river-unknown",
+                    "name": "UNKNOWN",
+                    "water": "RIVER",
+                    "location": {"km": null, "latitude": null, "longitude": null},
+                    "external_ids": []
+                }
+            ],
+            "pagination": {"limit": 50, "offset": 0, "total": 2}
+        }"#;
+        let list: StationListResponse = serde_json::from_str(json).unwrap();
+        assert_eq!(list.stations.len(), 2);
+        assert_eq!(list.stations[0].external_ids[0].id, "uuid-1");
+        assert_eq!(list.stations[1].location.km, None);
+        assert_eq!(list.pagination.total, 2);
+    }
+
+    #[test]
+    fn deserializes_v1_summary_with_missing_parts() {
+        let json = r#"{
+            "station": {"id": "x", "name": "X", "water": "Y",
+                        "location": {"km": null, "latitude": null, "longitude": null},
+                        "external_ids": []},
+            "water_level": {
+                "station_id": "x",
+                "period": "P10D",
+                "start": "2026-12-09T00:00:00Z",
+                "end": "2026-12-19T00:00:00Z",
+                "unit": "cm",
+                "latest": null,
+                "trend": {},
+                "observations": []
+            }
+        }"#;
+        let summary: StationSummaryResponse = serde_json::from_str(json).unwrap();
+        assert!(summary.water_level.latest.is_none());
+        assert!(summary.water_level.trend.p1d.is_none());
+        assert!(summary.water_level.observations.is_empty());
+    }
+
+    #[test]
+    fn trend_bounds_are_optional() {
+        let json = r#"{"timestamp":"2026-12-19T15:00:00Z","value":-1.5,"unit":"cm"}"#;
+        let trend: Trend = serde_json::from_str(json).unwrap();
+        assert_eq!(trend.value, -1.5);
+        assert!(trend.start_at.is_empty());
+    }
 }

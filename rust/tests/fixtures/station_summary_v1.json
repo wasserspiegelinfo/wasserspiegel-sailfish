@@ -1,0 +1,26 @@
+{
+  "station": {
+    "id": "rhein-mannheim",
+    "name": "MANNHEIM",
+    "water": "RHEIN",
+    "location": {"km": 424.733, "latitude": 49.48394, "longitude": 8.455165},
+    "external_ids": [{"name": "pegelonline", "id": "57090802-c51a-4d09-8340-b4453cd0e1f5"}]
+  },
+  "water_level": {
+    "station_id": "rhein-mannheim",
+    "period": "P10D",
+    "start": "2026-12-09T15:15:21Z",
+    "end": "2026-12-19T15:15:21Z",
+    "unit": "cm",
+    "latest": {"timestamp": "2026-12-19T15:00:00Z", "value": 220.0, "unit": "cm"},
+    "trend": {
+      "p1d": {"timestamp": "2026-12-19T15:00:00Z", "value": -5.75, "unit": "cm", "start_at": "2026-12-18T00:00:00Z", "end_at": "2026-12-19T00:00:00Z"},
+      "p3d": {"timestamp": "2026-12-19T15:00:00Z", "value": -40.479166666666686, "unit": "cm", "start_at": "2026-12-16T00:00:00Z", "end_at": "2026-12-17T00:00:00Z"},
+      "p7d": {"timestamp": "2026-12-19T15:00:00Z", "value": -75.625, "unit": "cm", "start_at": "2026-12-12T00:00:00Z", "end_at": "2026-12-13T00:00:00Z"}
+    },
+    "observations": [
+      {"timestamp": "2026-12-09T15:30:00Z", "value": 152.0, "unit": "cm"},
+      {"timestamp": "2026-12-09T15:45:00Z", "value": 153.0, "unit": "cm"}
+    ]
+  }
+}

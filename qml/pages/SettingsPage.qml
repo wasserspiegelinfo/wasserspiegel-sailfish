@@ -24,37 +24,31 @@ Page {
                 id: apiBaseField
                 width: parent.width
                 label: qsTr("API URL")
-                placeholderText: "https://wasserspiegel.example.org"
+                placeholderText: "https://api.wasserspiegel.info"
                 text: appController.apiBase
                 inputMethodHints: Qt.ImhUrlCharactersOnly
-                EnterKey.enabled: text.trim().length > 0
-                EnterKey.iconSource: "image://theme/icon-m-enter-next"
-                EnterKey.onClicked: apiTokenField.focus = true
-            }
-
-            TextField {
-                id: apiTokenField
-                width: parent.width
-                label: qsTr("API token")
-                placeholderText: qsTr("Bearer token")
-                echoMode: TextInput.Password
-                text: appController.apiToken
-                EnterKey.enabled: text.trim().length > 0
+                EnterKey.enabled: true
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"
                 EnterKey.onClicked: saveButton.clicked()
+            }
+
+            Label {
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Leave empty to use the default API URL. No token is needed.")
             }
 
             Button {
                 id: saveButton
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Save & test")
-                enabled: apiBaseField.text.trim().length > 0
-                         && apiTokenField.text.trim().length > 0
 
                 onClicked: {
                     testResult = ""
-                    appController.applySettings(apiBaseField.text.trim(),
-                                                apiTokenField.text.trim())
+                    appController.applySettings(apiBaseField.text.trim())
                     appController.testConnection()
                 }
             }
@@ -98,7 +92,7 @@ Page {
             page.testOk = ok
             page.testResult = message
             if (ok) {
-                // credentials work - go back so the dashboard refreshes
+                // URL works - go back so the dashboard refreshes
                 autoPop.start()
             }
         }

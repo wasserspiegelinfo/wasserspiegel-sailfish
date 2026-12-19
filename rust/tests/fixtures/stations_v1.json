@@ -1,0 +1,26 @@
+{
+  "stations": [
+    {
+      "id": "rhein-mannheim",
+      "name": "MANNHEIM",
+      "water": "RHEIN",
+      "location": {"km": 424.733, "latitude": 49.48394, "longitude": 8.455165},
+      "external_ids": [{"name": "pegelonline", "id": "57090802-c51a-4d09-8340-b4453cd0e1f5"}]
+    },
+    {
+      "id": "spree-berlin-plotzensee-op",
+      "name": "BERLIN-PLÖTZENSEE OP",
+      "water": "SPREE",
+      "location": {"km": null, "latitude": null, "longitude": null},
+      "external_ids": [{"name": "pegelonline", "id": "8ba772ed-e45b-4be8-b91d-0c6c92de59e4"}]
+    },
+    {
+      "id": "donau-achleiten",
+      "name": "ACHLEITEN",
+      "water": "DONAU",
+      "location": {"km": 2223.1, "latitude": 48.582047, "longitude": 13.503185},
+      "external_ids": [{"name": "pegelonline", "id": "c389c9e2-a5d8-4104-a4cf-510ade44f143"}]
+    }
+  ],
+  "pagination": {"limit": 200, "offset": 0, "total": 788}
+}

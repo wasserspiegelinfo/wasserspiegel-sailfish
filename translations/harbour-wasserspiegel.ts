@@ -36,6 +36,37 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>  - Migrated to the new api.wasserspiegel.info service
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - No API token needed - optional API URL in Settings
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Automatic migration of saved stations to new IDs
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Improved offline cache and legacy cache cleanup
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Fixed live graph refresh and settings persistence
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Fixed station search focus while typing
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>  - Recent stations on the picker
 </source>
         <translation type="unfinished"></translation>
@@ -69,15 +100,19 @@
 <context>
     <name>AppController</name>
     <message>
-        <source>API URL or token is not configured</source>
+        <source>Saved API URL was invalid (%1). Using the default API URL.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>OK - %1 stations loaded</source>
+        <source>API configuration invalid: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>API is not configured</source>
+        <source>OK - %1 stations available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>API URL is not configured</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -151,7 +186,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>API not configured - tap to set up</source>
+        <source>API URL is invalid or unreachable - tap to set up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -183,13 +222,6 @@
     </message>
 </context>
 <context>
-    <name>QObject</name>
-    <message>
-        <source>API configuration invalid: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
     <name>SettingsPage</name>
     <message>
         <source>Settings</source>
@@ -200,11 +232,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>API token</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Bearer token</source>
+        <source>Leave empty to use the default API URL. No token is needed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

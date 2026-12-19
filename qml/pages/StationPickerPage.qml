@@ -6,47 +6,58 @@ Page {
 
     property string searchText: ""
 
+    Component.onCompleted: appController.onStationPickerOpened()
+
+    Column {
+        id: headerColumn
+        // Keep the header above the list/PullDownMenu overlay so the
+        // SearchField remains tappable and keeps focus while results update.
+        z: 10
+        width: parent.width
+        spacing: Theme.paddingMedium
+
+        PageHeader {
+            title: qsTr("Select station")
+        }
+
+        SearchField {
+            id: searchField
+            width: parent.width
+            placeholderText: qsTr("City name or river, e.g. Mannheim")
+            onTextChanged: {
+                page.searchText = text
+                appController.searchStations(text)
+            }
+
+            EnterKey.enabled: text.length > 0
+            EnterKey.iconSource: "image://theme/icon-m-search"
+            EnterKey.onClicked: appController.searchStations(text)
+        }
+
+        SectionHeader {
+            visible: page.searchText.length < 2 && appController.recentStations.length > 0
+            text: qsTr("Recent")
+        }
+    }
+
     SilicaListView {
         id: listView
-        anchors.fill: parent
+        anchors {
+            top: headerColumn.bottom
+            left: parent.left
+            right: parent.right
+            bottom: parent.bottom
+        }
 
         PullDownMenu {
             busy: appController.stationsLoading
             MenuItem {
                 text: qsTr("Reload station list")
-                onClicked: appController.testConnection()
+                onClicked: appController.reloadStations()
             }
             MenuItem {
                 text: qsTr("Settings")
                 onClicked: pageStack.push(Qt.resolvedUrl("SettingsPage.qml"))
-            }
-        }
-
-        header: Column {
-            width: parent.width
-            spacing: Theme.paddingMedium
-
-            PageHeader {
-                title: qsTr("Select station")
-            }
-
-            SearchField {
-                id: searchField
-                width: parent.width
-                placeholderText: qsTr("City name or river, e.g. Mannheim")
-                onTextChanged: {
-                    page.searchText = text
-                    appController.searchStations(text)
-                }
-
-                EnterKey.enabled: text.length > 0
-                EnterKey.iconSource: "image://theme/icon-m-search"
-                EnterKey.onClicked: appController.searchStations(text)
-            }
-
-            SectionHeader {
-                visible: page.searchText.length < 2 && appController.recentStations.length > 0
-                text: qsTr("Recent")
             }
         }
 

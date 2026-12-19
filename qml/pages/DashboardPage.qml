@@ -62,7 +62,29 @@ Page {
                         rightMargin: Theme.horizontalPageMargin
                         verticalCenter: parent.verticalCenter
                     }
-                    text: qsTr("API not configured - tap to set up")
+                    text: qsTr("API URL is invalid or unreachable - tap to set up")
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    wrapMode: Text.Wrap
+                }
+            }
+
+            BackgroundItem {
+                visible: appController.stationMissing
+                width: parent.width
+                height: Theme.itemSizeSmall
+
+                onClicked: pageStack.push(Qt.resolvedUrl("StationPickerPage.qml"))
+
+                Label {
+                    anchors {
+                        left: parent.left
+                        leftMargin: Theme.horizontalPageMargin
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: qsTr("Station not available - tap to choose a station")
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.highlightColor
                     wrapMode: Text.Wrap
@@ -237,8 +259,8 @@ Page {
             }
             DetailItem {
                 label: qsTr("Last measurement")
-                value: appController.lastUpdatedMs > 0
-                       ? Format.formatDate(new Date(appController.lastUpdatedMs), Formatter.Timepoint)
+                value: appController.measuredAtMs > 0
+                       ? Format.formatDate(new Date(appController.measuredAtMs), Formatter.Timepoint)
                        : "-"
             }
         }

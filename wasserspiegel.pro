@@ -37,16 +37,14 @@ DISTFILES += qml/harbour-wasserspiegel.qml \
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172
 
-# Build-time API defaults (override in Settings at runtime).
-# Sourced from the environment at qmake time, e.g. via direnv/.envrc.
+# Build-time API default (can be overridden in Settings at runtime).
+# Sourced from the environment at qmake time, e.g. via direnv/.envrc;
+# defaults to the public wasserspiegel API when unset.
 WS_DEFAULT_API_BASE = $$(WASSERSPIEGEL_API)
-WS_DEFAULT_API_TOKEN = $$(WASSERSPIEGEL_TOKEN)
-!isEmpty(WS_DEFAULT_API_BASE) {
-    DEFINES += WASSERSPIEGEL_DEFAULT_API_BASE=\\\"$$WS_DEFAULT_API_BASE\\\"
+isEmpty(WS_DEFAULT_API_BASE) {
+    WS_DEFAULT_API_BASE = https://api.wasserspiegel.info
 }
-!isEmpty(WS_DEFAULT_API_TOKEN) {
-    DEFINES += WASSERSPIEGEL_DEFAULT_API_TOKEN=\\\"$$WS_DEFAULT_API_TOKEN\\\"
-}
+DEFINES += WASSERSPIEGEL_DEFAULT_API_BASE=\\\"$$WS_DEFAULT_API_BASE\\\"
 
 # ---- Rust core (wasserspiegel-core staticlib, prebuilt) ----
 #
