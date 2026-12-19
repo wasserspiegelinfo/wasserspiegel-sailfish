@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.2.0"
+                value: "0.3.0"
             }
 
             SectionHeader {
@@ -97,7 +97,13 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.2.0\n" +
+                text: "0.3.0\n" +
+                      qsTr("  - Migrated to the new api.wasserspiegel.info service\n") +
+                      qsTr("  - No API token needed - optional API URL in Settings\n") +
+                      qsTr("  - Automatic migration of saved stations to new IDs\n") +
+                      qsTr("  - Improved offline cache and legacy cache cleanup\n") +
+                      qsTr("  - Fixed live graph refresh and settings persistence\n\n") +
+                      "0.2.0\n" +
                       qsTr("  - Recent stations on the picker\n") +
                       qsTr("  - Find nearest station via GPS\n") +
                       qsTr("  - Logs page\n") +

@@ -36,6 +36,38 @@
         <translation>Änderungsprotokoll</translation>
     </message>
     <message>
+        <source>  - Migrated to the new api.wasserspiegel.info service
+</source>
+        <translation>  - Umstellung auf den neuen Dienst api.wasserspiegel.info
+</translation>
+    </message>
+    <message>
+        <source>  - No API token needed - optional API URL in Settings
+</source>
+        <translation>  - Kein API-Token mehr erforderlich – optionale API-URL in den Einstellungen
+</translation>
+    </message>
+    <message>
+        <source>  - Automatic migration of saved stations to new IDs
+</source>
+        <translation>  - Automatische Migration gespeicherter Stationen auf neue IDs
+</translation>
+    </message>
+    <message>
+        <source>  - Improved offline cache and legacy cache cleanup
+</source>
+        <translation>  - Verbesserter Offline-Cache und Bereinigung alter Cache-Dateien
+</translation>
+    </message>
+    <message>
+        <source>  - Fixed live graph refresh and settings persistence
+
+</source>
+        <translation>  - Behobene Aktualisierung des Live-Diagramms und Persistenz der Einstellungen
+
+</translation>
+    </message>
+    <message>
         <source>  - Recent stations on the picker
 </source>
         <translation>  - Zuletzt verwendete Stationen in der Auswahl

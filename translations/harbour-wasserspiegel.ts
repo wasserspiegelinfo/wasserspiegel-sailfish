@@ -36,6 +36,32 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>  - Migrated to the new api.wasserspiegel.info service
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - No API token needed - optional API URL in Settings
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Automatic migration of saved stations to new IDs
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Improved offline cache and legacy cache cleanup
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Fixed live graph refresh and settings persistence
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>  - Recent stations on the picker
 </source>
         <translation type="unfinished"></translation>
