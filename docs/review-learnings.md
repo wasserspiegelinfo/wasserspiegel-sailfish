@@ -30,6 +30,10 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - [ ] **Generic errors are not mistaken for entity-not-found:** distinguish route-not-found
       (wrong base URL) from entity-not-found; normalize base URLs; clear user state only on a
       genuine entity-not-found outcome.
+- [ ] **Case-insensitive identifiers compare consistently:** UUIDs/keys matched
+      case-insensitively everywhere they are validated or looked up, with uppercase tests.
+- [ ] **Tests exercise the branch they name:** avoid duplicate assertions that fail on an
+      earlier guard; assert the specific branch/error targeted by the test.
 - [ ] **Errors are typed across boundaries:** native/FFI/API consumers classify errors by stable
       kind, never by matching human-readable text; invalid-request and configuration errors are
       distinct.
@@ -122,6 +126,17 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   translations, refresh Taskfile descriptions, note SDK engine setup changes when forwarded
   environment variables change, and state rollback prerequisites/limitations.
 
+
+## From code reviews (OCR on PR #1)
+
+- **Identifiers with case-insensitive semantics need case-insensitive comparison.** UUIDs
+  detected by `is_legacy_uuid` accept uppercase/mixed-case hex; matching them with `==`
+  against catalog `external_ids` leaves valid legacy selections unresolved (and can drop
+  recents). Use `eq_ignore_ascii_case` consistently and test uppercase/mixed-case IDs.
+- **Tests must actually reach the branch they claim to cover.** A pagination test named
+  “deduplicates and caps pages” duplicated an earlier no-progress case and never entered the
+  page-cap branch because it tripped an earlier check. Design test fixtures so each test
+  reaches its target condition and assert the specific error/message branch.
 
 ## From device testing — `migrate-to-rust-api` (Sailfish phone)
 

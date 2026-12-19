@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn pagination_rejects_no_progress_and_duplicates() {
-        // First page has 2 unique of total 3 but returns a short page.
+        // No-progress duplicate page before total is reached.
         let err = collect_station_pages(2, |_, offset| {
             if offset == 0 {
                 Ok(page(&["a", "b"], 0, 3))
@@ -428,7 +428,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, CoreError::IncompleteCatalog(_)));
 
-        // Duplicate-only page when full-size page expected.
+        // Duplicate-only page when a full-size page is expected.
         let mut pages = 0;
         let err = collect_station_pages(2, |_, _| {
             pages += 1;
@@ -445,21 +445,24 @@ mod tests {
     }
 
     #[test]
-    fn pagination_deduplicates_and_caps_pages() {
-        // total 5, limit 200 normally one page; simulate full page of duplicates
-        let mut calls = 0;
-        let err = collect_station_pages(2, |_, _| {
-            calls += 1;
-            if calls == 1 {
-                let mut p = page(&[], 0, 5);
-                p.stations = (0..2).map(|i| station(&format!("s{i}"))).collect();
-                Ok(p)
-            } else {
-                Ok(page(&["s0"], 200, 5))
-            }
+    fn pagination_rejects_page_cap_when_total_never_reached() {
+        // limit 2, total 10 => page cap = ceil(10 / 2) + 2 = 7.
+        // Every full page has one duplicate + one new ID: progress is made,
+        // but unique count cannot reach total before the cap is exhausted.
+        let mut page_index = 0usize;
+        let err = collect_station_pages(2, |_, offset| {
+            let index = page_index;
+            page_index += 1;
+            let mut p = page(&[], offset, 10);
+            p.stations = vec![station("a"), station(&format!("new-{index}"))];
+            Ok(p)
         })
         .unwrap_err();
-        assert!(matches!(err, CoreError::IncompleteCatalog(_)));
+        assert!(matches!(
+            err,
+            CoreError::IncompleteCatalog(ref message) if message.contains("page cap")
+        ));
+        assert_eq!(page_index, 7);
     }
 
     #[test]

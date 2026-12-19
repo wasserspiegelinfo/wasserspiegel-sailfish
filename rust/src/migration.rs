@@ -60,17 +60,17 @@ fn find_by_external_id(catalog: &[StationSummary], external_id: &str) -> Option<
     catalog
         .iter()
         .find(|station| {
-            station
-                .external_ids
-                .iter()
-                .any(|mapping| mapping.name == "pegelonline" && mapping.id == external_id)
+            station.external_ids.iter().any(|mapping| {
+                mapping.name.eq_ignore_ascii_case("pegelonline")
+                    && mapping.id.eq_ignore_ascii_case(external_id)
+            })
         })
         .or_else(|| {
             catalog.iter().find(|station| {
                 station
                     .external_ids
                     .iter()
-                    .any(|mapping| mapping.id == external_id)
+                    .any(|mapping| mapping.id.eq_ignore_ascii_case(external_id))
             })
         })
         .cloned()
@@ -211,6 +211,17 @@ mod tests {
         ];
         let result = migrate_selection(UUID, &[], Some(catalog.as_slice()));
         assert_eq!(result.resolved.unwrap().id, "rhein-mannheim");
+    }
+
+    #[test]
+    fn resolves_legacy_uuid_case_insensitively() {
+        let catalog = vec![station("rhein-mannheim", "pegelonline", UUID)];
+        let upper = UUID.to_ascii_uppercase();
+        let result = migrate_selection(&upper, &[recent(&upper)], Some(catalog.as_slice()));
+        assert_eq!(result.state, MigrationState::Resolved);
+        assert_eq!(result.resolved.unwrap().id, "rhein-mannheim");
+        assert_eq!(result.recents[0].id, "rhein-mannheim");
+        assert!(result.catalog_applied);
     }
 
     #[test]
