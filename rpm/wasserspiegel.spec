@@ -50,6 +50,7 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 - Migrated to the new wasserspiegel.info public API (no API token)
 - Automatic legacy station ID migration and improved offline cache
 - Fixed live dashboard graph refresh and settings persistence
+- Fixed station search focus while typing
 * Sat Aug 15 2026 Timo Sulg <timgluz@gmail.com> - 0.2-1
 - Recent stations, GPS nearest station, logs page, about page
 - Demo data fallback and config-flow improvements

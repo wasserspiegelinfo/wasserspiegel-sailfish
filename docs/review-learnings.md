@@ -127,6 +127,11 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   environment variables change, and state rollback prerequisites/limitations.
 
 
+- **Keep page headers above Sailfish list overlays.** Moving a focused `SearchField` out of a
+  `SilicaListView` header fixes focus loss when the model changes, but the header must also sit
+  above the list/PullDownMenu overlay (`z`) or taps never reach the field. Verify the full search
+  term types with focus retained on device.
+
 ## From code reviews (OCR on PR #1)
 
 - **Identifiers with case-insensitive semantics need case-insensitive comparison.** UUIDs

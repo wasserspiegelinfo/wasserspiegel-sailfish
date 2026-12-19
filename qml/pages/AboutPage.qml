@@ -102,7 +102,8 @@ Page {
                       qsTr("  - No API token needed - optional API URL in Settings\n") +
                       qsTr("  - Automatic migration of saved stations to new IDs\n") +
                       qsTr("  - Improved offline cache and legacy cache cleanup\n") +
-                      qsTr("  - Fixed live graph refresh and settings persistence\n\n") +
+                      qsTr("  - Fixed live graph refresh and settings persistence\n") +
+                      qsTr("  - Fixed station search focus while typing\n\n") +
                       "0.2.0\n" +
                       qsTr("  - Recent stations on the picker\n") +
                       qsTr("  - Find nearest station via GPS\n") +

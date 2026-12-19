@@ -61,9 +61,15 @@
     </message>
     <message>
         <source>  - Fixed live graph refresh and settings persistence
-
 </source>
         <translation>  - Behobene Aktualisierung des Live-Diagramms und Persistenz der Einstellungen
+</translation>
+    </message>
+    <message>
+        <source>  - Fixed station search focus while typing
+
+</source>
+        <translation>  - Fokus der Stationssuche beim Tippen behoben
 
 </translation>
     </message>
