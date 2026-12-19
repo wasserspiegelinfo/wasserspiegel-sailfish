@@ -5,9 +5,12 @@ history graph for a PegelOnline measurement station (e.g. Mannheim / Rhein),
 plus an active cover with the current reading. Works offline from cache;
 the last selected station is remembered.
 
-Data comes from the wasserspiegel API (the Fermyon Spin service behind the
-TRMNL plugin): `GET /stations` for the station list and
-`GET /stations/{uuid}` for live dashboard data.
+Data comes from the public wasserspiegel API at
+`https://api.wasserspiegel.info` (source: `../wasserspiegel-api`). Public
+reads need no token: `GET /api/v1/stations` returns the paginated station
+catalog (slug IDs, nested nullable location, `external_ids`) and
+`GET /api/v1/stations/{id}/summary?period=P10D` returns the latest reading,
+1d/3d/7d trends, and observation history.
 
 ## Architecture
 
@@ -37,11 +40,15 @@ TRMNL plugin): `GET /stations` for the station list and
 
   ```sh
   # source this in every shell (or `direnv allow .`)
-  export WASSERSPIEGEL_API="https://wasserspiegel-hnhptksa.fermyon.app"
-  export WASSERSPIEGEL_TOKEN="..."                 # API bearer token
+  export WASSERSPIEGEL_API="https://api.wasserspiegel.info"  # optional override
   export JOLLA_SSH_PASSWORD="..."                  # phone developer password
                                                     # (Developer tools -> Remote connection)
   ```
+
+  `WASSERSPIEGEL_API` is optional: the app builds with
+  `https://api.wasserspiegel.info` as its default and exposes a URL-only
+  override in Settings. There is no API token; public read endpoints are
+  unauthenticated.
 
   ```sh
   source .envrc    # or: direnv allow .
@@ -69,11 +76,15 @@ This (via `rust/engine-setup.sh`) installs, inside the engine:
 - host `gcc-c++` (needed by the `link-cplusplus` build script)
 - cross-toolchain wrappers adding the correct `--sysroot` and `as`/`ld`
   (the SDK's `aarch64-meego-linux-gnu-g++` ships no usable default sysroot)
-- forwards `WASSERSPIEGEL_API` / `WASSERSPIEGEL_TOKEN` from the host into
-  the build engine (`sfdk engine set environment.forward=...`), so qmake
-  can bake them in as compile-time defaults
+- forwards `WASSERSPIEGEL_API` from the host into the build engine
+  (`sfdk engine set environment.forward=...`), so qmake can bake it in as
+  the compile-time default API URL
 
 Re-run `task engine:setup` (it is idempotent) if you ever reset the engine.
+After pulling the migration that removed `WASSERSPIEGEL_TOKEN` forwarding,
+re-run `task engine:setup` once (or run
+`sfdk engine set environment.forward=WASSERSPIEGEL_API`) on existing SDK
+engines so stale forwarded variables are cleared.
 
 > Why not plain `su`/`sudo` + rustup? The engine's root password is locked
 > (`su` fails for any password), but `sudo` is passwordless for `mersdk`.
@@ -110,9 +121,9 @@ task test:all    # + live API tests + host C++ bridge smoke test (needs .envrc)
 
 ### 5. Build the RPM
 
-With `.envrc` sourced (so `WASSERSPIEGEL_API` / `WASSERSPIEGEL_TOKEN` get
-baked in as build-time defaults - optional, everything is also configurable
-at runtime in Settings):
+With `.envrc` sourced (so `WASSERSPIEGEL_API`, if set, gets baked in as the
+build-time default - optional, the URL is also configurable at runtime in
+Settings):
 
 ```sh
 direnv allow .        # or: source .envrc
@@ -127,9 +138,10 @@ Notes:
   stale source snapshot from the shadow build, so your QML/C++ changes are
   silently ignored - the classic "it still shows the old UI" gotcha.
   `--prepare` needs a clean git tree, so **commit your changes first**.
-- The token baked at build time is a convenience default for personal
-  builds. Do **not** ship packages built with it - build without the env
-  vars and let users configure Settings instead.
+- The default API URL is `https://api.wasserspiegel.info` when
+  `WASSERSPIEGEL_API` is unset. A custom URL override is stored in Settings
+  only when it differs from the compiled default; saving an empty value
+  resets to the default. No token is needed or stored.
 - `task build` re-runs the Rust cross-build every time; to iterate only on
   the C++/QML side use `sfdk build --prepare` directly (the prebuilt `.a`
   is already there).
@@ -169,15 +181,40 @@ new build). Then launch **Wasserspiegel** from the app grid.
 
 ### 8. First run
 
-1. If API defaults were baked in, the app opens straight on the station
-   picker; otherwise open Settings, enter API URL + token and tap
-   **Save & test**.
+1. The app works out of the box against `https://api.wasserspiegel.info`
+   with no token configuration. Optionally open Settings to override the
+   API URL and tap **Save & test**; leave the field empty to reset to the
+   default.
 2. Pick a station (search by name or river, e.g. `mannheim rhein` - note
-   there is both MANNHEIM / NECKAR and MANNHEIM / RHEIN).
-3. The dashboard shows the current level, deltas and the trend graph
-   (24 h / 3 d / 10 d). Pull down for Refresh / Change station / Settings.
+   there is both MANNHEIM / NECKAR and MANNHEIM / RHEIN). The full catalog
+   is fetched across `/api/v1/stations` pages and cached; the picker
+   refreshes a cached catalog older than 24 hours in the background.
+3. The dashboard shows the current level, measurement time, deltas and the
+   trend graph (24 h / 3 d / 10 d). Pull down for Refresh / Change station /
+   Settings.
 4. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
+
+### Upgrading from the old API
+
+- Station IDs changed from PegelOnline UUIDs to backend slugs (e.g.
+  `rhein-mannheim`). On first start after upgrading, the app resolves a
+  saved UUID through the catalog's `external_ids` and migrates the saved
+  station and recent entries automatically; if no match exists it clears
+  the selection and asks you to pick a station. While a legacy ID is
+  pending it is never sent to the summary endpoint.
+- Legacy `api/base` and `api/token` settings are removed; any custom old
+  API URL override must be re-entered if needed. Old Spin cache files are
+  ignored and cleaned up; dashboard and catalog cache move to a `v2`
+  cache format.
+- If the station summary reports a genuine `station not found`, the
+  saved selection is cleared. A wrong base URL (including a `route not
+  found` 404) is shown as a configuration error and does not clear the
+  selection.
+- Rollback: the previous app build needs the legacy Spin backend and old
+  URL/token reconfigured; the migrated app deletes `api/token` and old
+  cache files, so rollback is only practical while the Spin deployment is
+  still available.
 
 ### Updating & logs
 
@@ -211,7 +248,7 @@ may restrict writes). The in-app Logs page is the most reliable source.
 
 | Task | What it does |
 | --- | --- |
-| `task engine:setup` | one-time build-engine setup (Rust toolchain + credential forwarding) |
+| `task engine:setup` | one-time build-engine setup (Rust toolchain + env forwarding) |
 | `task engine:rust` | cross-compile the Rust core for aarch64 in the engine |
 | `task build` | `engine:rust` + `sfdk build --prepare` |
 | `task deploy` | scp + `pkcon install-local` (default `defaultuser@192.168.2.15`) |
@@ -269,12 +306,19 @@ rpm --import keyfile.gpg
   engine's `libatomic` package: `sfdk engine exec sudo zypper --non-interactive install libatomic`.
 - **`.pro` errors: `libwasserspiegel_core.a not found`** - the Rust core
   wasn't cross-built; run `task engine:rust` (or `task build`).
-- **First search shows nothing / spinner** - the full station list (787
-  entries) is fetched once and cached; the pull-down "Reload station list"
-  retries. Offline installs start from the cache only after the first
-  successful fetch.
-- **Auth error on refresh** - check the token in Settings; the API sends
-  `401` on a bad token.
+- **First search shows nothing / spinner** - the full station catalog
+  (~788 entries, fetched across `/api/v1/stations` pages at `limit=200`)
+  is cached after the first complete fetch; the pull-down "Reload station
+  list" retries. Offline installs start from the cache only after the
+  first successful fetch. Partial catalog responses are rejected and never
+  overwrite a complete cached catalog.
+- **Rate-limit / server / route errors** - public `/api/v1` reads are rate
+  limited (`429`) and errors use JSON `{"error": "..."}`. A wrong custom
+  API URL can return a `route not found` 404; that is reported as a
+  configuration/API-URL error and does not clear the selected station.
+- **Station missing banner** - after an upgrade from UUID station IDs or
+  when a station disappears, the app clears the invalid selection and shows
+  a banner to choose a station again.
 - **App not in the app grid after install** - run
   `ssh ... "devel-su pkcon install-local -y /tmp/wasserspiegel.rpm"`
   again and watch for errors; a stale older version may need
@@ -282,12 +326,25 @@ rpm --import keyfile.gpg
 
 ## API quirks handled by the client
 
-- `GET /stations` returns all ~787 stations at once, raw PegelOnline
-  shape (`uuid`, `longname`, `water.longname`), pagination params ignored.
-- `/search/stations` is currently broken server-side -> search runs
-  client-side over the cached station list.
-- Unknown station ids come back as HTTP 500 with a JSON error envelope;
-  the client maps the body to proper errors (auth / not found / server).
+- `GET /api/v1/stations?limit=200&offset=...` is paginated (`total` ~788).
+  The client fetches every page, deduplicates by ID, fails closed on
+  incomplete/partial pages, and searches name/river/ID locally over the
+  cached catalog because the server-side `q` filter covers name and ID
+  only.
+- A station summary `latest` is the newest stored observation overall;
+  missing locations/values/trends are `null`/omitted and map to
+  unavailable placeholders (`NaN` in memory, `Option<f64>` in cache). Trend
+  values are API-computed deltas (latest minus mean of the UTC calendar
+  day N days earlier) and are displayed as provided.
+- Deactivated/non-collectable stations can appear in the catalog list with
+  no observations (`latest: null`); the dashboard shows unavailable
+  placeholders.
+- Error envelopes are `{"error": "..."}`; the client distinguishes genuine
+  `station not found` 404s from `route not found` 404s, maps `429` to rate
+  limiting, `400` to invalid requests, and exposes stable error kinds to
+  the C++ controller.
+- Legacy UUID station selections migrate via `external_ids`; the summary
+  endpoint is never called with an unmigrated UUID.
 
 ## Roadmap
 

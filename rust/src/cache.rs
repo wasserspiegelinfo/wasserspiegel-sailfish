@@ -1,6 +1,10 @@
 //! File cache for the last station list and per-station dashboard payloads.
 //! Written atomically (unique tmp file + rename) so concurrent writers or
 //! a killed app never leave half-written JSON behind.
+//!
+//! Payloads live under a `v2/` subdirectory; legacy Spin cache files at the
+//! cache root are ignored and removed best-effort on startup. Nullable
+//! in-memory NaN values are serialized as JSON `null` via `Option<f64>`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -8,8 +12,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{StationMetrics, StationSummary};
+use crate::domain::{MeasurementPoint, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
+use crate::models::ExternalId;
+
+const CACHE_VERSION_DIR: &str = "v2";
 
 /// Distinguishes simultaneous tmp files from concurrent workers.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -26,19 +33,31 @@ struct SerializablePoint {
     value: f64,
 }
 
+fn opt_value(v: f64) -> Option<f64> {
+    if v.is_finite() {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+fn from_opt(v: Option<f64>) -> f64 {
+    v.unwrap_or(f64::NAN)
+}
+
 #[derive(Serialize, Deserialize)]
 struct SerializableMetrics {
     station_id: String,
     station_name: String,
     water: String,
-    km: f64,
-    latitude: f64,
-    longitude: f64,
-    current_level: f64,
-    current_timestamp_ms: i64,
-    change_1day: f64,
-    change_3day: f64,
-    change_7day: f64,
+    km: Option<f64>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    current_level: Option<f64>,
+    measured_at_ms: i64,
+    change_1day: Option<f64>,
+    change_3day: Option<f64>,
+    change_7day: Option<f64>,
     unit: String,
     history: Vec<SerializablePoint>,
     fetched_at_ms: i64,
@@ -50,14 +69,14 @@ impl From<&StationMetrics> for SerializableMetrics {
             station_id: m.station_id.clone(),
             station_name: m.station_name.clone(),
             water: m.water.clone(),
-            km: m.km,
-            latitude: m.latitude,
-            longitude: m.longitude,
-            current_level: m.current_level,
-            current_timestamp_ms: m.current_timestamp_ms,
-            change_1day: m.change_1day,
-            change_3day: m.change_3day,
-            change_7day: m.change_7day,
+            km: opt_value(m.km),
+            latitude: opt_value(m.latitude),
+            longitude: opt_value(m.longitude),
+            current_level: opt_value(m.current_level),
+            measured_at_ms: m.measured_at_ms,
+            change_1day: opt_value(m.change_1day),
+            change_3day: opt_value(m.change_3day),
+            change_7day: opt_value(m.change_7day),
             unit: m.unit.clone(),
             history: m
                 .history
@@ -78,19 +97,19 @@ impl From<SerializableMetrics> for StationMetrics {
             station_id: s.station_id,
             station_name: s.station_name,
             water: s.water,
-            km: s.km,
-            latitude: s.latitude,
-            longitude: s.longitude,
-            current_level: s.current_level,
-            current_timestamp_ms: s.current_timestamp_ms,
-            change_1day: s.change_1day,
-            change_3day: s.change_3day,
-            change_7day: s.change_7day,
+            km: from_opt(s.km),
+            latitude: from_opt(s.latitude),
+            longitude: from_opt(s.longitude),
+            current_level: from_opt(s.current_level),
+            measured_at_ms: s.measured_at_ms,
+            change_1day: from_opt(s.change_1day),
+            change_3day: from_opt(s.change_3day),
+            change_7day: from_opt(s.change_7day),
             unit: s.unit,
             history: s
                 .history
                 .into_iter()
-                .map(|p| crate::domain::MeasurementPoint {
+                .map(|p| MeasurementPoint {
                     timestamp_ms: p.timestamp_ms,
                     value: p.value,
                 })
@@ -105,9 +124,11 @@ struct SerializableSummary {
     id: String,
     name: String,
     water: String,
-    km: f64,
-    latitude: f64,
-    longitude: f64,
+    km: Option<f64>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    #[serde(default)]
+    external_ids: Vec<ExternalId>,
 }
 
 #[derive(Default)]
@@ -117,7 +138,9 @@ pub struct Cache {
 
 impl Cache {
     pub fn set_dir(&mut self, dir: String) {
-        self.dir = Some(PathBuf::from(dir));
+        let path = PathBuf::from(dir);
+        cleanup_legacy_files(&path);
+        self.dir = Some(path);
     }
 
     // ---- stations list ----
@@ -132,9 +155,10 @@ impl Cache {
                     id: s.id.clone(),
                     name: s.name.clone(),
                     water: s.water.clone(),
-                    km: s.km,
-                    latitude: s.latitude,
-                    longitude: s.longitude,
+                    km: opt_value(s.km),
+                    latitude: opt_value(s.latitude),
+                    longitude: opt_value(s.longitude),
+                    external_ids: s.external_ids.clone(),
                 })
                 .collect::<Vec<_>>(),
         };
@@ -151,9 +175,10 @@ impl Cache {
                     id: s.id,
                     name: s.name,
                     water: s.water,
-                    km: s.km,
-                    latitude: s.latitude,
-                    longitude: s.longitude,
+                    km: from_opt(s.km),
+                    latitude: from_opt(s.latitude),
+                    longitude: from_opt(s.longitude),
+                    external_ids: s.external_ids,
                 })
                 .collect(),
             env.fetched_at_ms,
@@ -185,7 +210,7 @@ impl Cache {
             .dir
             .as_deref()
             .ok_or_else(|| CoreError::Cache("cache directory not configured".into()))?;
-        Ok(dir.join(name))
+        Ok(dir.join(CACHE_VERSION_DIR).join(name))
     }
 
     fn write_json<T: Serialize>(&self, name: &str, value: &T) -> CoreResult<()> {
@@ -216,7 +241,27 @@ impl Cache {
             std::io::ErrorKind::NotFound => CoreError::NotFound(format!("no cached {name}")),
             _ => CoreError::Cache(format!("failed to read {name}: {e}")),
         })?;
-        Ok(serde_json::from_slice(&data)?)
+        serde_json::from_slice(&data)
+            .map_err(|e| CoreError::Cache(format!("corrupt cache {name}: {e}")))
+    }
+}
+
+/// Best-effort removal of legacy Spin cache files from the cache root.
+fn cleanup_legacy_files(dir: &std::path::Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name == "stations.json" || (name.starts_with("station_") && name.ends_with(".json")) {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -235,18 +280,17 @@ fn sanitize_id(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::MeasurementPoint;
 
     fn sample_metrics() -> StationMetrics {
         StationMetrics {
-            station_id: "57090802-c51a-4d09-8340-b4453cd0e1f5".into(),
+            station_id: "rhein-mannheim".into(),
             station_name: "MANNHEIM".into(),
             water: "RHEIN".into(),
             km: 424.7,
             latitude: 49.4,
             longitude: 8.4,
             current_level: 71.0,
-            current_timestamp_ms: 1_755_000_000_000,
+            measured_at_ms: 1_755_000_000_000,
             change_1day: -3.0,
             change_3day: 3.5,
             change_7day: 16.0,
@@ -265,14 +309,16 @@ mod tests {
         }
     }
 
+    fn temp_cache(dir: &std::path::Path) -> Cache {
+        let mut c = Cache::default();
+        c.set_dir(dir.to_string_lossy().into());
+        c
+    }
+
     #[test]
     fn roundtrip_metrics_and_stations() {
         let tmp = tempfile::tempdir().unwrap();
-        let cache = {
-            let mut c = Cache::default();
-            c.set_dir(tmp.path().to_string_lossy().into());
-            c
-        };
+        let cache = temp_cache(tmp.path());
 
         let m = sample_metrics();
         cache.store_station_metrics(&m).unwrap();
@@ -280,30 +326,105 @@ mod tests {
         assert_eq!(loaded.station_name, "MANNHEIM");
         assert_eq!(loaded.history.len(), 2);
         assert_eq!(loaded.history[1].value, 75.5);
+        assert_eq!(loaded.measured_at_ms, m.measured_at_ms);
         assert_eq!(fetched_at, m.fetched_at_ms);
 
         let stations = vec![StationSummary {
-            id: "x".into(),
+            id: "rhein-bonn".into(),
             name: "BONN".into(),
             water: "RHEIN".into(),
             km: 654.3,
             latitude: 1.0,
             longitude: 2.0,
+            external_ids: vec![ExternalId {
+                name: "pegelonline".into(),
+                id: "uuid-bonn".into(),
+            }],
         }];
         cache.store_stations(&stations).unwrap();
         let (loaded, _) = cache.load_stations().unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].name, "BONN");
+        assert_eq!(loaded[0].external_ids[0].id, "uuid-bonn");
+    }
+
+    #[test]
+    fn roundtrip_nan_in_every_nullable_field() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let m = StationMetrics {
+            station_id: "x".into(),
+            station_name: "X".into(),
+            water: "Y".into(),
+            km: f64::NAN,
+            latitude: f64::NAN,
+            longitude: f64::NAN,
+            current_level: f64::NAN,
+            measured_at_ms: 0,
+            change_1day: f64::NAN,
+            change_3day: f64::NAN,
+            change_7day: f64::NAN,
+            unit: "cm".into(),
+            history: vec![],
+            fetched_at_ms: 1,
+        };
+        cache.store_station_metrics(&m).unwrap();
+        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        assert!(loaded.km.is_nan());
+        assert!(loaded.latitude.is_nan());
+        assert!(loaded.longitude.is_nan());
+        assert!(loaded.current_level.is_nan());
+        assert!(loaded.change_1day.is_nan());
+        assert!(loaded.change_3day.is_nan());
+        assert!(loaded.change_7day.is_nan());
+
+        let stations = vec![StationSummary {
+            id: "x".into(),
+            name: "X".into(),
+            water: "Y".into(),
+            km: f64::NAN,
+            latitude: f64::NAN,
+            longitude: f64::NAN,
+            external_ids: vec![],
+        }];
+        cache.store_stations(&stations).unwrap();
+        let (loaded, _) = cache.load_stations().unwrap();
+        assert!(loaded[0].km.is_nan());
+        assert!(loaded[0].latitude.is_nan());
+        assert!(loaded[0].longitude.is_nan());
+    }
+
+    #[test]
+    fn legacy_cache_files_are_removed_and_ignored() {
+        let tmp = tempfile::tempdir().unwrap();
+        let legacy_stations = tmp.path().join("stations.json");
+        let legacy_metrics = tmp.path().join("station_old.json");
+        fs::write(&legacy_stations, "legacy").unwrap();
+        fs::write(&legacy_metrics, "legacy").unwrap();
+
+        let cache = temp_cache(tmp.path());
+        assert!(!legacy_stations.exists());
+        assert!(!legacy_metrics.exists());
+        assert!(matches!(cache.load_stations(), Err(CoreError::NotFound(_))));
+    }
+
+    #[test]
+    fn corrupt_v2_cache_is_recoverable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        fs::create_dir_all(tmp.path().join(CACHE_VERSION_DIR)).unwrap();
+        fs::write(
+            tmp.path().join(CACHE_VERSION_DIR).join("stations.json"),
+            "{not json",
+        )
+        .unwrap();
+        assert!(matches!(cache.load_stations(), Err(CoreError::Cache(_))));
     }
 
     #[test]
     fn missing_cache_is_not_found() {
         let tmp = tempfile::tempdir().unwrap();
-        let cache = {
-            let mut c = Cache::default();
-            c.set_dir(tmp.path().to_string_lossy().into());
-            c
-        };
+        let cache = temp_cache(tmp.path());
         assert!(matches!(
             cache.load_station_metrics("nope"),
             Err(CoreError::NotFound(_))

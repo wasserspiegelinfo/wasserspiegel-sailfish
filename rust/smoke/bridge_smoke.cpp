@@ -2,7 +2,7 @@
 // staticlib and error mapping work end-to-end without the SFOS SDK.
 //
 // Run via `task smoke` (or `task test:all`) from the repo root; it hits
-// the live API using WASSERSPIEGEL_API / WASSERSPIEGEL_TOKEN from .envrc.
+// the live public API using WASSERSPIEGEL_API from .envrc (no token).
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,9 +30,11 @@ std::string requireEnvOrArg(const char *name, int argc, char **argv, int argInde
 int main(int argc, char **argv)
 {
     const std::string base = requireEnvOrArg("WASSERSPIEGEL_API", argc, argv, 1);
-    const std::string token = requireEnvOrArg("WASSERSPIEGEL_TOKEN", argc, argv, 2);
     try {
-        auto client = wasserspiegel::new_client(base, token, "/tmp/ws_smoke_cache");
+        auto client = wasserspiegel::new_client(base, "/tmp/ws_smoke_cache");
+        const auto count = client->fetch_station_count();
+        std::printf("station count: %lld\n", (long long) count);
+
         auto stations = client->fetch_stations();
         std::printf("stations: %zu\n", (size_t) stations.size());
         if (stations.empty()) {
@@ -51,10 +53,10 @@ int main(int argc, char **argv)
                     matches[0].water.c_str());
 
         auto m = client->fetch_station(id);
-        std::printf("%s (%s): %.0f %s, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts\n",
+        std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,
-                    m.unit.c_str(), m.change_1day, m.change_3day, m.change_7day,
-                    (size_t) m.history.size());
+                    m.unit.c_str(), (long long) m.measured_at_ms, m.change_1day,
+                    m.change_3day, m.change_7day, (size_t) m.history.size());
 
         auto sliced = wasserspiegel::slice_series(
             rust::Slice<const wasserspiegel::FfiMeasurementPoint>(m.history), 24, 200);
@@ -68,7 +70,9 @@ int main(int argc, char **argv)
                     cached.current_level);
         return 0;
     } catch (const rust::Error &e) {
-        std::fprintf(stderr, "rust error: %s\n", e.what());
+        std::fprintf(stderr, "rust error [%s]: %s\n",
+                     wasserspiegel::error_kind(std::string(e.what())).c_str(),
+                     wasserspiegel::error_message(std::string(e.what())).c_str());
         return 1;
     } catch (const std::exception &e) {
         std::fprintf(stderr, "error: %s\n", e.what());

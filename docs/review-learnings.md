@@ -1,0 +1,141 @@
+# Review Learnings
+
+Accumulated reusable lessons from plan and code reviews. The purpose is to stop repeating
+mistakes: read this file before planning, designing, or implementing any task, map relevant
+lessons into the plan/specs/tasks, and add new reusable findings after each review.
+
+## How to use this file
+
+- **Before planning or implementing:** read the checklist below and this file's findings,
+  especially areas touched by the change (transport, cache, settings, migration, FFI, QML,
+  build).
+- **In OpenSpec artifacts:** turn applicable lessons into testable requirements/scenarios
+  and task verification steps; do not leave them as vague prose.
+- **After a plan or PR review:** add new reusable lessons under a dated/source heading.
+  Capture the general rule, not just the one-off fix.
+- **Before archiving/finishing:** check that every relevant lesson was either applied or
+  consciously ruled out.
+
+## Pre-planning / pre-implementation checklist
+
+- [ ] **Nullable/sentinel values survive serialization:** verify in-memory missing-value
+      sentinels (for example `NaN`) have explicit cache representations and round-trip tests,
+      including every nullable field.
+- [ ] **Caches are versioned and complete:** incompatible legacy files are ignored/cleaned up;
+      partial network results never replace a complete cached payload; cache preserves fields
+      needed by offline logic (e.g. external ID mappings and timestamps).
+- [ ] **Legacy identity migration is ordered safely:** never call new endpoints with an
+      unmigrated legacy ID; model migration as a testable state machine
+      (`Resolved`/`Unresolved`/`Pending`); handle offline/pending and recent entries.
+- [ ] **Generic errors are not mistaken for entity-not-found:** distinguish route-not-found
+      (wrong base URL) from entity-not-found; normalize base URLs; clear user state only on a
+      genuine entity-not-found outcome.
+- [ ] **Errors are typed across boundaries:** native/FFI/API consumers classify errors by stable
+      kind, never by matching human-readable text; invalid-request and configuration errors are
+      distinct.
+- [ ] **Pagination fails closed:** dedupe by ID, cap page attempts, treat short/empty/no-progress
+      pages or mid-pagination errors as incomplete errors; do not cache partial lists.
+- [ ] **Transport edge cases are explicit:** authless requests omit auth headers, HTTPS-only,
+      redirects return an explicit redirect error, base path normalization is tested.
+- [ ] **Settings override semantics are defined:** persist only real overrides (empty/default
+      resets), validate stored overrides on startup with a clear fallback/notice, and keep the
+      previous working client when a new URL fails validation/testing.
+- [ ] **Loading/empty transitions reset state:** changing selection clears stale fields to
+      unavailable/empty instead of showing `0` or the previous entity; loading indicators match.
+- [ ] **Notify affected QML property groups:** recomputing derived state emits every relevant
+      NOTIFY signal (for example both `stationChanged` and `graphSeriesChanged`).
+- [ ] **Persist settings inside the sandbox whitelist:** QSettings paths/backing files are
+      writable under Sailjail and writes are synced explicitly; restart persistence is verified.
+- [ ] **Time semantics are separated:** measurement timestamp and fetch/cache timestamp are
+      distinct fields, labels, and cache values; tests cover them separately.
+- [ ] **Test seams are achievable offline:** HTTPS-only clients need pure URL/request/error/
+      pagination seams rather than plain-HTTP mocks; logic with branches (migration, settings)
+      belongs in host-testable Rust rather than untested C++.
+- [ ] **Task/compile ordering is valid:** each task's verification command must be achievable
+      at that point in the sequence; group interdependent compile-breaking changes into one
+      compiling unit or relax intermediate verifications.
+- [ ] **Hidden backend behaviors are documented/handled:** inactive records in lists, changed
+      metric semantics, search scope differences, backend message shapes.
+- [ ] **Upkeep is planned:** German translations contain real strings (not just `lupdate`
+      placeholders), UI banners/placeholders and Taskfile descriptions are updated, SDK engine
+      setup changes are documented, and rollback limitations are explicit.
+
+## From plan review — `migrate-to-rust-api` (Opus 5.5)
+
+### Serialization, cache, and offline data
+
+- **`serde_json` cannot round-trip NaN.** `f64::NAN` serializes as `null` but deserializing
+  `null` into `f64` fails, silently breaking offline cache loads. Keep NaN as an in-memory
+  sentinel only; serialize nullable cache fields as `Option<f64>` and round-trip test missing
+  values in every nullable field.
+- **Cache must retain migration data.** Cached station entries need `external_ids` (and cached
+  metrics need measurement/fetch timestamps) or offline migration/display cannot work.
+- **Delete/ignore legacy cache files explicitly.** When changing cache formats, clean up old
+  files once at startup rather than only reading new paths.
+- **Do not cache partial catalogs.** Strict pagination errors must propagate; only complete
+  successful catalog loads may overwrite cached/in-memory data.
+
+### Legacy ID/settings migration and errors
+
+- **Do not hit new endpoints with legacy IDs before migration.** A legacy UUID passes character
+  validation and returns 404 from summary, which could trigger clearing before the catalog is
+  loaded. Migration needs a pure, tested state machine; while pending, skip cache/summary
+  calls and hide/disable unresolved recent entries.
+- **404 is ambiguous.** A wrong base URL (especially one already ending in `/api/v1`) returns
+  `route not found`, not `station not found`. Normalize base paths and classify error bodies;
+  clear saved selection only for genuine station-not-found outcomes.
+- **Never classify errors by substring in native glue.** Expose stable error kinds across the
+  FFI boundary; distinguish configuration, invalid-request, station-not-found, rate-limit,
+  auth, and server errors. C++ should not grep `Display` text.
+- **Settings overrides need lifecycle rules.** Persist only non-default valid overrides; empty
+  means default; invalid stored overrides fall back with a notice; failed save/test must keep
+  the previous working client.
+
+### Transport and pagination
+
+- **Make redirects explicit.** With redirects disabled and HTTP status not treated as error, a
+  3xx can surface as a parse error; map 3xx to an intentional unexpected-redirect error.
+- **Bound and verify pagination.** Deduplicate by ID (concurrent catalog changes can shift
+  rows), cap page attempts, and fail closed on short/empty/no-progress pages or mid-page
+  errors.
+- **Check backend search/field semantics before reusing them.** The API `q` searches name/ID
+  only (not river), trend values are API-computed deltas (not point-to-point), and lists may
+  include inactive entities that return no observations. Document/handle these behaviors.
+- **Time labels need the right timestamp.** Measurement timestamp (`latest.timestamp`) and
+  fetch/cache timestamp are different; expose both and test which UI label uses which.
+
+### Testability, task sequencing, and verification
+
+- **HTTPS-only clients cannot be tested with plain HTTP mocks.** Split pure seams: error
+  mapping, URL building, request building (assert no auth), and page-fetch abstraction for
+  fake pagers; use fixtures and an ignored live smoke test for real network behavior.
+- **Move branchy logic out of untested C++.** A pure Rust `migrate_selection` function with
+  unit tests is better than C++ logic verifiable only through a full SDK build/device.
+- **Task verifications must be runnable at their point in the sequence.** Changing models,
+  client signatures, and FFI signatures breaks compilation until all are updated; combine into
+  a compiling change unit or adjust intermediate checks.
+- **Reset state when switching stations.** Set all display fields (level, trends, location,
+  history, timestamps) to unavailable/empty during loading; never show `0 cm` or previous
+  station metadata. Define behavior after clearing a missing selection (demo data, banner,
+  cover placeholder).
+- **Plan UI/doc upkeep explicitly:** update configuration banner copy, add actual German
+  translations, refresh Taskfile descriptions, note SDK engine setup changes when forwarded
+  environment variables change, and state rollback prerequisites/limitations.
+
+
+## From device testing — `migrate-to-rust-api` (Sailfish phone)
+
+- **Emit every bound property's NOTIFY signal after recomputing derived data.** The live
+  station populated level/trends but the graph stayed at default empty bounds because
+  `populateFromMetrics()` emitted `stationChanged` but not `graphSeriesChanged`; QML bindings
+  for `seriesPoints`/`seriesMin`/`seriesMax` only refresh on their own NOTIFY signal.
+  Emit all affected signal groups (e.g. `graphSeriesChanged` and `stationChanged`) together.
+- **Put QSettings inside the Sailjail-whitelisted config path and sync explicitly.**
+  Default `QSettings` path (`~/.config/<org>/<app>.conf`) sits outside the app's whitelisted
+  config directory, so writes silently fail and station/settings do not survive restart.
+  Construct `QSettings` with an explicit file inside `QStandardPaths::AppConfigLocation`
+  (e.g. `settings.ini`) and call `sync()` after persisting user choices/settings.
+- **Device-test real UI flows, not only host tests:** verify fresh install/default URL,
+  connection test, picker search/station selection, live dashboard + graph period switches,
+  restart persistence, offline cached fallback, and legacy UUID resolved/unresolved migration
+  on the target device; host tests cannot catch QML binding/sandbox persistence issues.

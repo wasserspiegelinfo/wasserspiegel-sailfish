@@ -6,6 +6,8 @@ Page {
 
     property string searchText: ""
 
+    Component.onCompleted: appController.onStationPickerOpened()
+
     SilicaListView {
         id: listView
         anchors.fill: parent
@@ -14,7 +16,7 @@ Page {
             busy: appController.stationsLoading
             MenuItem {
                 text: qsTr("Reload station list")
-                onClicked: appController.testConnection()
+                onClicked: appController.reloadStations()
             }
             MenuItem {
                 text: qsTr("Settings")

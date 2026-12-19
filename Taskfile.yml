@@ -131,23 +131,20 @@ tasks:
       - cargo test --manifest-path "{{.RUST_DIR}}/Cargo.toml"
 
   "test:live":
-    desc: Run live API smoke tests (uses .envrc credentials)
+    desc: Run live API smoke tests (uses WASSERSPIEGEL_API or the default API, no token)
     silent: true
-    preconditions:
-      - sh: test -n "$WASSERSPIEGEL_API" -a -n "$WASSERSPIEGEL_TOKEN"
-        msg: "WASSERSPIEGEL_API / WASSERSPIEGEL_TOKEN are required (see .envrc)."
     cmds:
-      - echo "Running live API tests against {{.WASSERSPIEGEL_API}}..."
+      - echo "Running live API tests (WASSERSPIEGEL_API or https://api.wasserspiegel.info)..."
       - cargo test --manifest-path "{{.RUST_DIR}}/Cargo.toml" --test live_smoke -- --ignored --nocapture
 
   smoke:
-    desc: Host C++ bridge smoke test (live API, g++ required)
+    desc: Host C++ bridge smoke test (live public API, no token, g++ required)
     silent: true
     preconditions:
       - sh: command -v g++
         msg: "g++ is required to compile the bridge smoke test."
-      - sh: test -n "$WASSERSPIEGEL_API" -a -n "$WASSERSPIEGEL_TOKEN"
-        msg: "WASSERSPIEGEL_API / WASSERSPIEGEL_TOKEN are required (see .envrc)."
+      - sh: test -n "$WASSERSPIEGEL_API"
+        msg: "WASSERSPIEGEL_API is required (see .envrc)."
     cmds:
       - echo "Building host debug staticlib..."
       - cargo build --manifest-path "{{.RUST_DIR}}/Cargo.toml"
