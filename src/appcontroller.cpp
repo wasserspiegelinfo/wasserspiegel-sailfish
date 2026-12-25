@@ -1880,8 +1880,8 @@ void AppController::requestNearestStations(const QString &requester)
         onPositionUpdated(generation, coord.latitude(), coord.longitude(),
                           accuracyM, timestampMs, hasAccuracy);
     });
-    connect(source, &QGeoPositionInfoSource::updateTimeout, this,
-            [this, generation]() { onPositionTimeout(generation); });
+    // GeoClue may report updateTimeout well before the app-owned deadline; only
+    // the app timer is authoritative so the lookup cannot end prematurely.
     connect(source,
             static_cast<void (QGeoPositionInfoSource::*)(QGeoPositionInfoSource::Error)>(
                 &QGeoPositionInfoSource::error),

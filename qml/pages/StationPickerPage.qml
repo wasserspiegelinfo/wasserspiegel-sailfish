@@ -126,13 +126,25 @@ Page {
                 width: parent.width - 2 * Theme.paddingMedium
                 spacing: Theme.paddingSmall
 
-                Label {
+                Row {
                     visible: page.pickerStatusText() !== ""
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.highlightColor
-                    text: page.pickerStatusText()
+                    spacing: Theme.paddingSmall
+
+                    BusyIndicator {
+                        id: pickerStatusBusy
+                        size: BusyIndicatorSize.ExtraSmall
+                        running: page.pickerBusy
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        width: parent.width - parent.spacing - pickerStatusBusy.width
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.highlightColor
+                        text: page.pickerStatusText()
+                    }
                 }
 
                 Label {

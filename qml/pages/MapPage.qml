@@ -286,7 +286,7 @@ Page {
             left: parent.left
             right: parent.right
         }
-        height: chromeMenu.active ? parent.height : chromeColumn.height
+        height: (chromeMenu.active && !chromeFlickable.dragging) ? parent.height : chromeColumn.height
         contentHeight: chromeColumn.height
         interactive: true
         flickableDirection: Flickable.VerticalFlick
@@ -631,13 +631,25 @@ Page {
                     }
                 }
 
-                Label {
+                Row {
                     visible: page.mapLocationStatusText() !== ""
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.highlightColor
-                    text: page.mapLocationStatusText()
+                    spacing: Theme.paddingSmall
+
+                    BusyIndicator {
+                        id: mapStatusBusy
+                        size: BusyIndicatorSize.ExtraSmall
+                        running: page.mapLocationBusy
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        width: parent.width - parent.spacing - mapStatusBusy.width
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.highlightColor
+                        text: page.mapLocationStatusText()
+                    }
                 }
 
                 Label {
