@@ -4,10 +4,14 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
+#include <limits>
 #include <memory>
 #include <vector>
 
 #include "wasserspiegel_core.h"
+
+class QGeoPositionInfoSource;
+class QTimer;
 
 // rust::Box is move-only and has no default constructor, so we hold it in
 // a small wrapper. AppController owns it via shared_ptr so in-flight
@@ -67,6 +71,30 @@ class AppController : public QObject
     Q_PROPERTY(QString mapError READ mapError NOTIFY mapErrorChanged)
     Q_PROPERTY(QString mapErrorKind READ mapErrorKind NOTIFY mapErrorChanged)
 
+    // GPS nearby-station lookup (owner-scoped)
+    Q_PROPERTY(QString locationOwner READ locationOwner NOTIFY locationOwnerChanged)
+    Q_PROPERTY(bool mapLocationLocating READ mapLocationLocating NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool mapLocationRefining READ mapLocationRefining NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool mapLocationWaitingForMetadata READ mapLocationWaitingForMetadata NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool mapLocationUsingRecentHint READ mapLocationUsingRecentHint NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool mapLocationHasFix READ mapLocationHasFix NOTIFY mapLocationChanged)
+    Q_PROPERTY(QString mapLocationError READ mapLocationError NOTIFY mapLocationChanged)
+    Q_PROPERTY(QString mapLocationErrorKind READ mapLocationErrorKind NOTIFY mapLocationChanged)
+    Q_PROPERTY(double mapUserLatitude READ mapUserLatitude NOTIFY mapLocationChanged)
+    Q_PROPERTY(double mapUserLongitude READ mapUserLongitude NOTIFY mapLocationChanged)
+    Q_PROPERTY(double mapUserAccuracyM READ mapUserAccuracyM NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool mapUserLocationVisible READ mapUserLocationVisible NOTIFY mapLocationChanged)
+    Q_PROPERTY(QVariantList mapNearbyStations READ mapNearbyStations NOTIFY mapLocationChanged)
+    Q_PROPERTY(bool pickerLocationLocating READ pickerLocationLocating NOTIFY pickerLocationChanged)
+    Q_PROPERTY(bool pickerLocationRefining READ pickerLocationRefining NOTIFY pickerLocationChanged)
+    Q_PROPERTY(bool pickerLocationWaitingForMetadata READ pickerLocationWaitingForMetadata NOTIFY pickerLocationChanged)
+    Q_PROPERTY(bool pickerLocationUsingRecentHint READ pickerLocationUsingRecentHint NOTIFY pickerLocationChanged)
+    Q_PROPERTY(QString pickerLocationError READ pickerLocationError NOTIFY pickerLocationChanged)
+    Q_PROPERTY(QString pickerLocationErrorKind READ pickerLocationErrorKind NOTIFY pickerLocationChanged)
+    Q_PROPERTY(bool pickerLocationHasFix READ pickerLocationHasFix NOTIFY pickerLocationChanged)
+    Q_PROPERTY(double pickerLocationAccuracyM READ pickerLocationAccuracyM NOTIFY pickerLocationChanged)
+    Q_PROPERTY(QVariantList pickerNearbyStations READ pickerNearbyStations NOTIFY pickerLocationChanged)
+
     // settings (QSettings-backed; API URL override only, no token)
     Q_PROPERTY(QString apiBase READ apiBase WRITE setApiBase NOTIFY settingsChanged)
     Q_PROPERTY(bool configured READ configured NOTIFY settingsChanged)
@@ -88,12 +116,16 @@ public:
     Q_INVOKABLE void reloadStations();
     Q_INVOKABLE void onStationPickerOpened();
     Q_INVOKABLE QString logText() const;
-    Q_INVOKABLE void findNearestStation(double lat, double lon);
     Q_INVOKABLE void onMapOpened();
     Q_INVOKABLE void onMapActivated();
     Q_INVOKABLE void reloadMapOverview();
     Q_INVOKABLE QVariantMap findNearestMapStation(double lat, double lon);
     Q_INVOKABLE void setBundledMapStations(const QVariantList &stations);
+    Q_INVOKABLE void setBundledStationsLoading();
+    Q_INVOKABLE void setBundledStationsUnavailable();
+    Q_INVOKABLE void requestNearestStations(const QString &requester);
+    Q_INVOKABLE void cancelLocationLookup(const QString &requester);
+    Q_INVOKABLE void clearNearbyStations(const QString &requester);
 
     // property getters
     QString stationId() const { return m_stationId; }
@@ -131,6 +163,28 @@ public:
     qint64 mapFetchedAtMs() const { return m_mapFetchedAtMs; }
     QString mapError() const { return m_mapError; }
     QString mapErrorKind() const { return m_mapErrorKind; }
+    QString locationOwner() const { return m_locationOwner; }
+    bool mapLocationLocating() const { return m_mapLocationLocating; }
+    bool mapLocationRefining() const { return m_mapLocationRefining; }
+    bool mapLocationWaitingForMetadata() const { return m_mapLocationWaitingForMetadata; }
+    bool mapLocationUsingRecentHint() const { return m_mapLocationUsingRecentHint; }
+    bool mapLocationHasFix() const { return m_mapLocationHasFix; }
+    QString mapLocationError() const { return m_mapLocationError; }
+    QString mapLocationErrorKind() const { return m_mapLocationErrorKind; }
+    double mapUserLatitude() const { return m_mapUserLatitude; }
+    double mapUserLongitude() const { return m_mapUserLongitude; }
+    double mapUserAccuracyM() const { return m_mapUserAccuracyM; }
+    bool mapUserLocationVisible() const { return m_mapLocationHasFix; }
+    QVariantList mapNearbyStations() const { return m_mapNearbyStations; }
+    bool pickerLocationLocating() const { return m_pickerLocationLocating; }
+    bool pickerLocationRefining() const { return m_pickerLocationRefining; }
+    bool pickerLocationWaitingForMetadata() const { return m_pickerLocationWaitingForMetadata; }
+    bool pickerLocationUsingRecentHint() const { return m_pickerLocationUsingRecentHint; }
+    QString pickerLocationError() const { return m_pickerLocationError; }
+    QString pickerLocationErrorKind() const { return m_pickerLocationErrorKind; }
+    bool pickerLocationHasFix() const { return m_pickerLocationHasFix; }
+    double pickerLocationAccuracyM() const { return m_pickerLocationAccuracyM; }
+    QVariantList pickerNearbyStations() const { return m_pickerNearbyStations; }
     QString apiBase() const { return m_apiBase; }
     bool configured() const { return !m_apiBase.isEmpty(); }
     bool needsConfig() const { return m_needsConfig; }
@@ -155,7 +209,9 @@ signals:
     void mapOverviewChanged();
     void mapLoadingChanged();
     void mapErrorChanged();
-    void nearestStationFound();
+    void mapLocationChanged();
+    void pickerLocationChanged();
+    void locationOwnerChanged();
 
 private:
     void populateFromMetrics(const wasserspiegel::FfiStationMetrics &metrics, bool persist);
@@ -170,7 +226,6 @@ private:
     void setError(const QString &message, const QString &kind = QString());
     void setNeedsConfig(bool value);
     void setStationMissing(bool value);
-    void doFindNearest(double lat, double lon);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
     void rebuildQuickAccessStations();
     void loadCachedMapOverview();
@@ -179,8 +234,36 @@ private:
     void maybeRefreshMapOverview();
     void rebuildFallbackMapStations();
     void resetMapStateForClientChange();
+    void resetLocationState();
     bool refreshMapFreshnessState();
     QVariantList mapStationDataToVariantList() const;
+    void releasePositionSource();
+    void handleLocationDeadline(quint64 generation);
+    void onPositionUpdated(quint64 generation, double latitude, double longitude,
+                           double accuracyM, qint64 timestampMs, bool hasAccuracy);
+    void onPositionTimeout(quint64 generation);
+    void onPositionError(quint64 generation, int errorCode);
+    void applyHintOrStaleFix(double latitude, double longitude, double accuracyM,
+                             qint64 timestampMs, bool hasAccuracy);
+    void applyFreshFix(double latitude, double longitude, double accuracyM, bool hasAccuracy);
+    void setOwnerPosition(const QString &owner, double latitude, double longitude,
+                          double accuracyM, bool hasAccuracy);
+    bool updateOwnerNearbyResults(const QString &owner, double latitude, double longitude);
+    void setOwnerActiveFlags(const QString &owner, bool locating, bool refining,
+                             bool waiting, bool usingHint);
+    bool ownerUsingRecentHint(const QString &owner) const;
+    bool ownerHasResults(const QString &owner) const;
+    bool ownerIsBusy(const QString &owner) const;
+    void setLocationError(const QString &owner, const QString &kind, const QString &message);
+    void clearLocationError(const QString &owner);
+    void clearPendingLocationFix();
+    void clearOwnerLocationState(const QString &owner, bool clearResults);
+    void emitLocationChanged(const QString &owner);
+    std::vector<wasserspiegel::FfiStationSummary> locationCandidateStations() const;
+    bool locationMetadataInFlight() const;
+    void maybeResolvePendingLocation();
+    QVariantList nearbyStationsToVariantList(
+        const rust::Vec<wasserspiegel::FfiNearbyStation> &stations) const;
     bool createClientFor(const QString &apiBase,
                          std::shared_ptr<ClientHolder> &out,
                          QString &errorMessage,
@@ -252,9 +335,41 @@ private:
     QString m_mapErrorKind;
     quint64 m_mapRequestGeneration = 0;
 
-    double m_pendingLat = 0.0;
-    double m_pendingLon = 0.0;
-    bool m_pendingNearest = false;
+    // GPS nearby-station lookup state (owner-scoped results)
+    QGeoPositionInfoSource *m_positionSource = nullptr;
+    QTimer *m_locationDeadlineTimer = nullptr;
+    QString m_locationOwner;
+    quint64 m_locationRequestGeneration = 0;
+    quint64 m_locationDeadlineGeneration = 0;
+    qint64 m_locationRequestStartedMs = 0;
+    qint64 m_locationLastHintTimestampMs = 0;
+    bool m_locationPendingMetadata = false;
+    double m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();
+    double m_locationPendingLongitude = std::numeric_limits<double>::quiet_NaN();
+    bool m_bundledStationsLoading = false;
+    bool m_catalogStationsSettled = false;
+
+    bool m_mapLocationLocating = false;
+    bool m_mapLocationRefining = false;
+    bool m_mapLocationWaitingForMetadata = false;
+    bool m_mapLocationUsingRecentHint = false;
+    bool m_mapLocationHasFix = false;
+    QString m_mapLocationError;
+    QString m_mapLocationErrorKind;
+    double m_mapUserLatitude = std::numeric_limits<double>::quiet_NaN();
+    double m_mapUserLongitude = std::numeric_limits<double>::quiet_NaN();
+    double m_mapUserAccuracyM = -1.0;
+    QVariantList m_mapNearbyStations;
+
+    bool m_pickerLocationLocating = false;
+    bool m_pickerLocationRefining = false;
+    bool m_pickerLocationWaitingForMetadata = false;
+    bool m_pickerLocationUsingRecentHint = false;
+    bool m_pickerLocationHasFix = false;
+    double m_pickerLocationAccuracyM = -1.0;
+    QString m_pickerLocationError;
+    QString m_pickerLocationErrorKind;
+    QVariantList m_pickerNearbyStations;
 
     // Candidate URL from applySettings awaiting a successful connection test.
     QString m_pendingApiBase;

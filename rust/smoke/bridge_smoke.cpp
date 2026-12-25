@@ -67,6 +67,19 @@ int main(int argc, char **argv)
                         nearestMap[0].name.c_str(), nearestMap[0].distance_km);
         }
 
+        auto nearby = wasserspiegel::nearest_stations(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), 49.5, 8.5, 3);
+        std::printf("nearby stations: %zu\n", (size_t) nearby.size());
+        for (auto &item : nearby) {
+            std::printf("  %s / %s: %.1f km\n", item.name.c_str(),
+                        item.water.c_str(), item.distance_km);
+        }
+        const auto now = overview.generated_at_ms;
+        std::printf("location policy: fresh=%s allowed=%d newer=%d\n",
+                    wasserspiegel::classify_location_fix(now, now, now).c_str(),
+                    wasserspiegel::last_known_hint_allowed(now, now) ? 1 : 0,
+                    wasserspiegel::hint_is_newer(now, now - 1) ? 1 : 0);
+
         auto fallback = wasserspiegel::catalog_to_map_stations(
             rust::Slice<const wasserspiegel::FfiStationSummary>(stations));
         std::printf("catalog fallback stations: %zu\n", (size_t) fallback.size());

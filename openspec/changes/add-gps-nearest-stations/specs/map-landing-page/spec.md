@@ -92,6 +92,10 @@ The map SHALL show the top-3 nearby station rows with name/river and km distance
 - **WHEN** the preview card is open while nearby results exist
 - **THEN** the card remains usable and closing it returns to the nearby results without losing the last fix in memory
 
+#### Scenario: Nearby list can be dismissed
+- **WHEN** the user closes the nearby-stations list while a fix is shown
+- **THEN** the list panel closes while the user marker/last fix remain in memory, and a new GPS request or Retry shows the list again
+
 #### Scenario: Map-center distance remains distinct
 - **WHEN** the preview came from the map-center nearest action instead of GPS
 - **THEN** the distance label stays relative to the map center, not your location

@@ -4,6 +4,8 @@
 //! serialize these directly to JSON (serde turns NaN into null which cannot
 //! deserialize back into f64); the cache converts them to/from `Option<f64>`.
 
+use std::collections::HashSet;
+
 use chrono::DateTime;
 
 use crate::error::{CoreError, CoreResult};
@@ -308,13 +310,112 @@ pub fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool
     }
 }
 
+pub fn valid_coordinate(lat: f64, lon: f64) -> bool {
+    lat.is_finite()
+        && lon.is_finite()
+        && (-90.0..=90.0).contains(&lat)
+        && (-180.0..=180.0).contains(&lon)
+}
+
 pub fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     const R: f64 = 6371.0;
     let dlat = (lat2 - lat1).to_radians();
     let dlon = (lon2 - lon1).to_radians();
     let a = (dlat / 2.0).sin().powi(2)
         + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    let a = a.clamp(0.0, 1.0);
     2.0 * R * a.sqrt().atan2((1.0 - a).sqrt())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct NearbyStation {
+    pub id: String,
+    pub name: String,
+    pub water: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub distance_km: f64,
+}
+
+/// Return up to `limit` closest stations with valid coordinates, sorted by
+/// distance then ID. Invalid records are skipped before deduplication, so the
+/// first valid occurrence of an ID wins.
+pub fn nearest_stations(
+    stations: &[StationSummary],
+    lat: f64,
+    lon: f64,
+    limit: usize,
+) -> Vec<NearbyStation> {
+    if !valid_coordinate(lat, lon) || limit == 0 {
+        return Vec::new();
+    }
+    let mut seen = HashSet::new();
+    let mut ranked: Vec<NearbyStation> = Vec::new();
+    for station in stations {
+        if station.id.is_empty() || !valid_coordinate(station.latitude, station.longitude) {
+            continue;
+        }
+        if !seen.insert(station.id.as_str()) {
+            continue;
+        }
+        ranked.push(NearbyStation {
+            id: station.id.clone(),
+            name: station.name.clone(),
+            water: station.water.clone(),
+            latitude: station.latitude,
+            longitude: station.longitude,
+            distance_km: haversine_km(lat, lon, station.latitude, station.longitude),
+        });
+    }
+    ranked.sort_by(|a, b| {
+        a.distance_km
+            .total_cmp(&b.distance_km)
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    ranked.truncate(limit);
+    ranked
+}
+
+pub const LOCATION_FRESH_TOLERANCE_MS: i64 = 5_000;
+pub const LOCATION_HINT_MAX_AGE_MS: i64 = 5 * 60 * 1000;
+
+/// Classify a fix timestamp relative to the request start and current time.
+/// Returns "fresh", "hint", or "invalid". A fix is fresh only within the
+/// request-start window (with symmetric clock tolerance); older valid fixes
+/// within the hint age are "hint"; future/out-of-range stamps are invalid.
+pub fn classify_location_fix(
+    fix_timestamp_ms: i64,
+    request_started_ms: i64,
+    now_ms: i64,
+) -> String {
+    if fix_timestamp_ms <= 0
+        || request_started_ms <= 0
+        || now_ms <= 0
+        || fix_timestamp_ms > now_ms.saturating_add(LOCATION_FRESH_TOLERANCE_MS)
+    {
+        return "invalid".to_string();
+    }
+    if fix_timestamp_ms >= request_started_ms.saturating_sub(LOCATION_FRESH_TOLERANCE_MS) {
+        return "fresh".to_string();
+    }
+    let age = now_ms.saturating_sub(fix_timestamp_ms);
+    if (0..=LOCATION_HINT_MAX_AGE_MS).contains(&age) {
+        return "hint".to_string();
+    }
+    "invalid".to_string()
+}
+
+/// Last-known positions are usable as hints only within the 5-minute age window.
+pub fn last_known_hint_allowed(timestamp_ms: i64, now_ms: i64) -> bool {
+    if timestamp_ms <= 0 || now_ms <= 0 {
+        return false;
+    }
+    let age = now_ms.saturating_sub(timestamp_ms);
+    (0..=LOCATION_HINT_MAX_AGE_MS).contains(&age)
+}
+
+pub fn hint_is_newer(candidate_timestamp_ms: i64, existing_timestamp_ms: i64) -> bool {
+    candidate_timestamp_ms > existing_timestamp_ms
 }
 
 impl From<&Station> for StationSummary {
@@ -595,5 +696,100 @@ mod tests {
         assert!(!mapped[0].has_stats);
         assert_eq!(mapped[0].marker_state, "unknown");
         assert_eq!(mapped[0].trend_status, "unknown");
+    }
+
+    fn summary(id: &str, lat: f64, lon: f64) -> StationSummary {
+        StationSummary {
+            id: id.into(),
+            name: id.to_uppercase(),
+            water: "RIVER".into(),
+            km: f64::NAN,
+            latitude: lat,
+            longitude: lon,
+            external_ids: vec![],
+        }
+    }
+
+    #[test]
+    fn nearest_stations_sorts_limits_and_skips_invalid() {
+        let stations = vec![
+            summary("missing", f64::NAN, f64::NAN),
+            summary("out-of-range", 95.0, 8.0),
+            summary("far", 50.0, 9.0),
+            summary("near", 49.5, 8.5),
+            summary("mid", 49.8, 8.7),
+            summary("closer", 49.51, 8.51),
+        ];
+        let ranked = nearest_stations(&stations, 49.5, 8.5, 3);
+        assert_eq!(ranked.len(), 3);
+        assert_eq!(ranked[0].id, "near");
+        assert_eq!(ranked[1].id, "closer");
+        assert_eq!(ranked[2].id, "mid");
+        assert!(ranked[0].distance_km < ranked[2].distance_km);
+        assert_eq!(ranked[0].latitude, 49.5);
+        assert!(nearest_stations(&stations, 49.5, 8.5, 0).is_empty());
+        assert!(nearest_stations(&stations, f64::NAN, 8.5, 3).is_empty());
+        assert!(nearest_stations(&stations, 49.5, 181.0, 3).is_empty());
+    }
+
+    #[test]
+    fn nearest_stations_dedupes_after_invalid_filtering_and_tie_breaks_by_id() {
+        let stations = vec![
+            summary("dup", f64::NAN, f64::NAN),
+            summary("dup", 49.5, 8.5),
+            summary("dup", 49.6, 8.6),
+            summary("b", 49.5, 8.5),
+            summary("a", 49.5, 8.5),
+        ];
+        let ranked = nearest_stations(&stations, 49.5, 8.5, 3);
+        assert_eq!(ranked.len(), 3);
+        // dup's first valid occurrence (49.5,8.5) wins; tie order is a, b, dup.
+        assert_eq!(ranked[0].id, "a");
+        assert_eq!(ranked[1].id, "b");
+        assert_eq!(ranked[2].id, "dup");
+        assert_eq!(ranked[2].latitude, 49.5);
+        assert!(nearest_stations(&[], 49.5, 8.5, 3).is_empty());
+        assert!(nearest_stations(&[summary("lon-invalid", 49.5, 181.0)], 49.5, 8.5, 3).is_empty());
+    }
+
+    #[test]
+    fn haversine_known_distance_and_clamp_are_sane() {
+        let d = haversine_km(49.0, 8.0, 50.0, 8.0);
+        assert!((d - 111.19).abs() < 0.5);
+        assert_eq!(haversine_km(0.0, 0.0, 0.0, 0.0), 0.0);
+        let antipodal = haversine_km(0.0, 0.0, 0.0, 180.0);
+        assert!(antipodal.is_finite());
+        assert!((antipodal - 20015.1).abs() < 1.0);
+        let poles = haversine_km(-90.0, 0.0, 90.0, 0.0);
+        assert!(poles.is_finite());
+        assert!((poles - 20015.1).abs() < 1.0);
+    }
+
+    #[test]
+    fn location_fix_classification_handles_tolerance_hint_and_invalid() {
+        let now = 1_000_000;
+        let start = 990_000;
+        assert_eq!(classify_location_fix(start, start, start), "fresh");
+        assert_eq!(classify_location_fix(start - 5_000, start, now), "fresh");
+        assert_eq!(classify_location_fix(now + 5_000, start, now), "fresh");
+        assert_eq!(classify_location_fix(start - 5_001, start, now), "hint");
+        assert_eq!(
+            classify_location_fix(now - LOCATION_HINT_MAX_AGE_MS, start, now),
+            "hint"
+        );
+        assert_eq!(
+            classify_location_fix(now - LOCATION_HINT_MAX_AGE_MS - 1, start, now),
+            "invalid"
+        );
+        assert_eq!(classify_location_fix(now + 5_001, start, now), "invalid");
+        assert_eq!(classify_location_fix(0, start, now), "invalid");
+        assert_eq!(classify_location_fix(-1, start, now), "invalid");
+
+        assert!(last_known_hint_allowed(now - 300_000, now));
+        assert!(!last_known_hint_allowed(now - 300_001, now));
+        assert!(!last_known_hint_allowed(now + 1, now));
+        assert!(!last_known_hint_allowed(0, now));
+        assert!(hint_is_newer(2, 1));
+        assert!(!hint_is_newer(1, 1));
     }
 }

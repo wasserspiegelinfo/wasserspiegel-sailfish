@@ -39,8 +39,11 @@ task check          # sfdk check (Harbour validator + rpmlint)
 
 - Runs automatically during `sfdk build` too (skip with `--no-check`).
 - Suites: `harbour` (allowed APIs/permissions), `rpmlint`, `rpmspec`.
-- Harbour **disallows** `QtPositioning` import and the `Location` sailjail
-  permission -> the GPS/"find nearest" feature is not Harbour-clean.
+- Current Harbour **allows** the `Location` sailjail permission and C++ Qt
+  Positioning (`QGeoPositionInfoSource` via `QT += positioning` and the
+  allowed `pkgconfig(Qt5Positioning)` package). Do not add QML
+  `QtPositioning` imports, `QtLocation`, or the deprecated
+  `qt5-qtdeclarative-import-positioning`/`qml(QtPositioning)` package.
 - The `[X-Sailjail] Permissions` value is **semicolon-separated**
   (e.g. `Permissions=Internet;Location`), and the permission name is the
   `.permission` filename (`Location` -> shown as "Positioning" in Settings).

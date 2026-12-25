@@ -1,22 +1,34 @@
 # Wasserspiegel — session notes / follow-ups
 
-## Current state (v0.2-1)
+## Current state (v0.5-1, GPS work on feature branch)
 
-- Harbour-clean build: package `harbour-wasserspiegel`, validation passes
-  (`sfdk check` → 0 errors), signed RPM produced and deployed to the phone.
-- Features: station search (city/river) + recent stations, live dashboard
-  with trend graph (24 h/3 d/10 d), demo-data fallback, config flow,
-  Logs page, About page, active cover.
-- Signed RPM: `RPMS/harbour-wasserspiegel-0.2-1.aarch64.rpm` (verified OK).
+- Harbour validation: package `harbour-wasserspiegel`, `task check` passes
+  (0 errors, known unstripped-binary warning only).
+- Features: offline map landing page, station search (city/river) + recent
+  stations, one-shot GPS nearby stations on map and picker, live dashboard
+  with trend graph (24 h/3 d/10 d), Logs page, About page, active cover.
+- Local build artifact: `RPMS/harbour-wasserspiegel-0.5-1.aarch64.rpm`
+  (`sfdk -c no-fix-version build --prepare` needed to keep the spec version;
+  `task build` auto-appends branch/git-describe versions that fail Harbour).
+- Device checks performed: fresh GPS fix centers map with user marker,
+  accuracy and top-3 nearby list; map nearby row previews with "from your
+  location" distance; close returns to nearby list; picker GPS lookup,
+  nearby list, selection and dashboard opening; revoked Location permission
+  shows combined Settings/Retry guidance while manual map remains usable;
+  app QSettings/logs contain no raw coordinates. GeoClue sometimes returns a
+  recent hint and ends refinement quickly; Retry then delivered a fresh fix.
 
 ## Follow-up tasks
 
-1. **GPS "find nearest station"** — deliberately removed for Harbour
-   (QtPositioning import + `Location` permission are disallowed).
-   The compute logic is still in place (Rust `nearest_station`,
-   C++ `findNearestStation`/`doFindNearest`); re-add only:
-   - position acquisition (QML `PositionSource` *or* C++ `QGeoPositionInfoSource`)
-   - the picker button + `Location` sailjail permission + `QT += positioning`
+1. **GPS nearby-station lookup** — implemented in v0.5 with explicit
+   one-shot C++ `QGeoPositionInfoSource` acquisition, top-3 results on the map
+   and picker, `Permissions=Internet;Location`, and
+   `QT += positioning` / `pkgconfig(Qt5Positioning)`. Current Harbour allows
+   `Location` and C++ Qt Positioning; QML `QtPositioning`, `QtLocation`, and
+   the deprecated positioning QML package remain unnecessary/disallowed.
+   Device verification covered permission revoke/guidance and cached-hint
+   vs fresh Retry behavior; remaining device checks are tracked in the
+   OpenSpec tasks.
 2. **On-disk `debug.log`** — still not written under sailjail; in-app Logs
    page is the working alternative.
 3. **"file is not stripped" warning** — cosmetic; strip the binary if wanted.
@@ -25,6 +37,8 @@
 
 - `task build` uses `sfdk build --prepare` (needs a **clean git tree** —
   commit first). `sfdk build` without `--prepare` uses a stale source snapshot.
+  Use `sfdk -c no-fix-version build --prepare` for local version checks; the
+  default auto-version can contain branch names and fail Harbour validation.
 - Sailfish sailjail `Permissions` is **semicolon-separated**
   (`Permissions=Internet`), and the desktop `OrganizationName` must match
   the app's runtime org (`org.timgluz`) or cache/settings persistence breaks.

@@ -16,6 +16,14 @@
         <translation>Version</translation>
     </message>
     <message>
+        <source>Location privacy</source>
+        <translation>Standortdatenschutz</translation>
+    </message>
+    <message>
+        <source>Wasserspiegel requests your location only when you tap the GPS button, keeps it in memory for that lookup, and does not save, log, or send raw coordinates. Sailfish Positioning may keep its own last-fix cache outside the app.</source>
+        <translation>Wasserspiegel fragt Ihren Standort nur ab, wenn Sie die GPS-Schaltfläche antippen, behält ihn für diese Abfrage nur im Speicher und speichert, protokolliert oder sendet keine Rohkoordinaten. Sailfish Positioning kann außerhalb der App einen eigenen Cache der letzten Position führen.</translation>
+    </message>
+    <message>
         <source>Links</source>
         <translation>Links</translation>
     </message>
@@ -38,6 +46,26 @@
     <message>
         <source>Changelog</source>
         <translation>Änderungsprotokoll</translation>
+    </message>
+    <message>
+        <source>  - Explicit one-shot GPS nearby stations on the map and picker
+</source>
+        <translation>  - Explizite einmalige GPS-Suche nach nahegelegenen Stationen auf Karte und Auswahl
+</translation>
+    </message>
+    <message>
+        <source>  - Top-3 results with distance, accuracy, cancel, and retry guidance
+</source>
+        <translation>  - Die 3 nächstgelegenen Treffer mit Entfernung, Genauigkeit, Abbrechen und Wiederholen
+</translation>
+    </message>
+    <message>
+        <source>  - Recent-location hint, 15 s deadline, and no raw coordinate persistence
+
+</source>
+        <translation>  - Hinweis auf letzte Position, 15-s-Zeitlimit und keine Speicherung von Rohkoordinaten
+
+</translation>
     </message>
     <message>
         <source>  - Map landing page with offline Germany/river map and station trends
@@ -149,12 +177,24 @@
         <translation>OK – %1 Stationen verfügbar</translation>
     </message>
     <message>
-        <source>API URL is not configured</source>
-        <translation>API-URL ist nicht konfiguriert</translation>
+        <source>No station locations are available. Check your connection and try again.</source>
+        <translation>Keine Stationsstandorte verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</translation>
     </message>
     <message>
-        <source>No geolocated stations available</source>
-        <translation>Keine Stationen mit Standortdaten verfügbar</translation>
+        <source>Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation>Standort ist nicht verfügbar. Prüfen Sie, ob die Ortung für Wasserspiegel in den Sailfish-Einstellungen aktiviert ist, und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Location request timed out. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation>Standortabfrage hat das Zeitlimit überschritten. Prüfen Sie, ob die Ortung für Wasserspiegel in den Sailfish-Einstellungen aktiviert ist, und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Location permission was denied. Allow Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation>Standortberechtigung wurde verweigert. Erlauben Sie die Ortung für Wasserspiegel in den Sailfish-Einstellungen und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation>Ortung ist deaktiviert. Aktivieren Sie die Ortung für Wasserspiegel in den Sailfish-Einstellungen und versuchen Sie es erneut.</translation>
     </message>
 </context>
 <context>
@@ -183,8 +223,24 @@
         <translation>Aktualisieren</translation>
     </message>
     <message>
+        <source>Logs</source>
+        <translation>Protokolle</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Über</translation>
+    </message>
+    <message>
         <source>Wasserspiegel</source>
         <translation>Wasserspiegel</translation>
+    </message>
+    <message>
+        <source>API URL is invalid or unreachable - tap to set up</source>
+        <translation>API-URL ist ungültig oder nicht erreichbar – zum Einrichten tippen</translation>
+    </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
+        <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
     </message>
     <message>
         <source>24 h</source>
@@ -215,28 +271,12 @@
         <translation>Station</translation>
     </message>
     <message>
-        <source>Last measurement</source>
-        <translation>Letzte Messung</translation>
-    </message>
-    <message>
-        <source>Logs</source>
-        <translation>Protokolle</translation>
-    </message>
-    <message>
-        <source>API URL is invalid or unreachable - tap to set up</source>
-        <translation>API-URL ist ungültig oder nicht erreichbar – zum Einrichten tippen</translation>
-    </message>
-    <message>
-        <source>Station not available - tap to choose a station</source>
-        <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>Über</translation>
-    </message>
-    <message>
         <source>from source</source>
         <translation>ab Quelle</translation>
+    </message>
+    <message>
+        <source>Last measurement</source>
+        <translation>Letzte Messung</translation>
     </message>
 </context>
 <context>
@@ -257,56 +297,20 @@
 <context>
     <name>MapPage</name>
     <message>
-        <source>Wasserspiegel</source>
-        <translation>Wasserspiegel</translation>
+        <source>Finding nearby stations…</source>
+        <translation>Nahegelegene Stationen werden gesucht…</translation>
     </message>
     <message>
-        <source>Search stations</source>
-        <translation>Stationen suchen</translation>
+        <source>Refining location…</source>
+        <translation>Standort wird verfeinert…</translation>
     </message>
     <message>
-        <source>Nearest station</source>
-        <translation>Nächste Station</translation>
+        <source>Locating…</source>
+        <translation>Standort wird ermittelt…</translation>
     </message>
     <message>
-        <source>Refresh map</source>
-        <translation>Karte aktualisieren</translation>
-    </message>
-    <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
-    </message>
-    <message>
-        <source>Logs</source>
-        <translation>Protokolle</translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation>Über</translation>
-    </message>
-    <message>
-        <source>Fallback stations - map overview unavailable</source>
-        <translation>Rückfallstationen – Kartenübersicht nicht verfügbar</translation>
-    </message>
-    <message>
-        <source>Cached - data from %1</source>
-        <translation>Zwischengespeichert – Daten vom %1</translation>
-    </message>
-    <message>
-        <source>Data from %1</source>
-        <translation>Daten vom %1</translation>
-    </message>
-    <message>
-        <source>API URL is invalid - tap to set up</source>
-        <translation>API-URL ist ungültig – zum Einrichten tippen</translation>
-    </message>
-    <message>
-        <source>Map overview unavailable - needs API v0.2.0 or newer. Tap to retry.</source>
-        <translation>Kartenübersicht nicht verfügbar – benötigt API v0.2.0 oder neuer. Zum Wiederholen tippen.</translation>
-    </message>
-    <message>
-        <source>tap to retry</source>
-        <translation>zum Wiederholen tippen</translation>
+        <source>Accuracy ±%1 m</source>
+        <translation>Genauigkeit ±%1 m</translation>
     </message>
     <message>
         <source>No station with coordinates available for nearest lookup</source>
@@ -345,6 +349,62 @@
         <translation>Normal</translation>
     </message>
     <message>
+        <source>Search stations</source>
+        <translation>Stationen suchen</translation>
+    </message>
+    <message>
+        <source>Nearest to map center</source>
+        <translation>Nächste Station zur Kartenmitte</translation>
+    </message>
+    <message>
+        <source>Refresh map</source>
+        <translation>Karte aktualisieren</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation>Protokolle</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Über</translation>
+    </message>
+    <message>
+        <source>Wasserspiegel</source>
+        <translation>Wasserspiegel</translation>
+    </message>
+    <message>
+        <source>API URL is invalid - tap to set up</source>
+        <translation>API-URL ist ungültig – zum Einrichten tippen</translation>
+    </message>
+    <message>
+        <source>Map overview unavailable - needs API v0.2.0 or newer. Tap to retry.</source>
+        <translation>Kartenübersicht nicht verfügbar – benötigt API v0.2.0 oder neuer. Zum Wiederholen tippen.</translation>
+    </message>
+    <message>
+        <source>tap to retry</source>
+        <translation>zum Wiederholen tippen</translation>
+    </message>
+    <message>
+        <source>Tap a station or search to see details</source>
+        <translation>Station antippen oder suchen, um Details zu sehen</translation>
+    </message>
+    <message>
+        <source>Fallback stations - map overview unavailable</source>
+        <translation>Rückfallstationen – Kartenübersicht nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Cached - data from %1</source>
+        <translation>Zwischengespeichert – Daten vom %1</translation>
+    </message>
+    <message>
+        <source>Data from %1</source>
+        <translation>Daten vom %1</translation>
+    </message>
+    <message>
         <source>No data / unknown</source>
         <translation>Keine Daten / unbekannt</translation>
     </message>
@@ -353,16 +413,40 @@
         <translation>±5 cm/24 h = stabil</translation>
     </message>
     <message>
-        <source>Tap a station or search to see details</source>
-        <translation>Station antippen oder suchen, um Details zu sehen</translation>
-    </message>
-    <message>
         <source>No map stations available</source>
         <translation>Keine Kartenstationen verfügbar</translation>
     </message>
     <message>
+        <source>Using recent location</source>
+        <translation>Letzte bekannte Position wird verwendet</translation>
+    </message>
+    <message>
+        <source>Using recent location; fresh fix unavailable</source>
+        <translation>Letzte bekannte Position wird verwendet; kein neuer Standort verfügbar</translation>
+    </message>
+    <message>
+        <source>Your location is outside the map area; nearby stations are still listed.</source>
+        <translation>Ihr Standort liegt außerhalb der Kartenfläche; nahegelegene Stationen werden weiterhin angezeigt.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Nearby stations</source>
+        <translation>Nahegelegene Stationen</translation>
+    </message>
+    <message>
+        <source>%1 km from your location</source>
+        <translation>%1 km von Ihrem Standort</translation>
+    </message>
+    <message>
         <source>Trend: %1 · Reference level: %2 · 90-day range: %3</source>
         <translation>Trend: %1 · Referenzpegel: %2 · 90-Tage-Bereich: %3</translation>
+    </message>
+    <message>
+        <source>Open details</source>
+        <translation>Details öffnen</translation>
     </message>
     <message>
         <source>Measured %1</source>
@@ -383,10 +467,6 @@
     <message>
         <source>%1 km from map center</source>
         <translation>%1 km vom Kartenmittelpunkt</translation>
-    </message>
-    <message>
-        <source>Open details</source>
-        <translation>Details öffnen</translation>
     </message>
 </context>
 <context>
@@ -419,32 +499,80 @@
 <context>
     <name>StationPickerPage</name>
     <message>
-        <source>Reload station list</source>
-        <translation>Stationsliste neu laden</translation>
+        <source>Finding nearby stations…</source>
+        <translation>Nahegelegene Stationen werden gesucht…</translation>
+    </message>
+    <message>
+        <source>Refining location…</source>
+        <translation>Standort wird verfeinert…</translation>
+    </message>
+    <message>
+        <source>Locating…</source>
+        <translation>Standort wird ermittelt…</translation>
+    </message>
+    <message>
+        <source>Accuracy ±%1 m</source>
+        <translation>Genauigkeit ±%1 m</translation>
     </message>
     <message>
         <source>Select station</source>
         <translation>Station auswählen</translation>
     </message>
     <message>
-        <source>No matching stations</source>
-        <translation>Keine passenden Stationen</translation>
+        <source>City name or river, e.g. Mannheim</source>
+        <translation>Stadt oder Fluss, z. B. Mannheim</translation>
     </message>
     <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
+        <source>Using recent location</source>
+        <translation>Letzte bekannte Position wird verwendet</translation>
+    </message>
+    <message>
+        <source>Using recent location; fresh fix unavailable</source>
+        <translation>Letzte bekannte Position wird verwendet; kein neuer Standort verfügbar</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Nearby</source>
+        <translation>In der Nähe</translation>
     </message>
     <message>
         <source>Recent</source>
         <translation>Zuletzt verwendet</translation>
     </message>
     <message>
-        <source>City name or river, e.g. Mannheim</source>
-        <translation>Stadt oder Fluss, z. B. Mannheim</translation>
+        <source>Nearby stations (GPS)</source>
+        <translation>Stationen in der Nähe (GPS)</translation>
+    </message>
+    <message>
+        <source>Cancel lookup</source>
+        <translation>Suche abbrechen</translation>
+    </message>
+    <message>
+        <source>Clear nearby results</source>
+        <translation>Ergebnisse in der Nähe löschen</translation>
+    </message>
+    <message>
+        <source>Reload station list</source>
+        <translation>Stationsliste neu laden</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
     </message>
     <message>
         <source>Search by city name or river</source>
         <translation>Nach Stadt oder Fluss suchen</translation>
+    </message>
+    <message>
+        <source>No matching stations</source>
+        <translation>Keine passenden Stationen</translation>
     </message>
 </context>
 </TS>

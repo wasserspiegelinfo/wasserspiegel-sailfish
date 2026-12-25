@@ -8,7 +8,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Version</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Location privacy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wasserspiegel requests your location only when you tap the GPS button, keeps it in memory for that lookup, and does not save, log, or send raw coordinates. Sailfish Positioning may keep its own last-fix cache outside the app.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -24,11 +36,52 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>TRMNL dashboard version</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Changelog</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Explicit one-shot GPS nearby stations on the map and picker
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Top-3 results with distance, accuracy, cancel, and retry guidance
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Recent-location hint, 15 s deadline, and no raw coordinate persistence
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Map landing page with offline Germany/river map and station trends
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Map overview with reference/90-day range statuses and nearest station
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Quick access to recent stations and cached offline map data
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Graceful timeout, error and catalog fallback handling
+
+</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -78,42 +131,13 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>  - Initial release</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>  - Map landing page with offline Germany/river map and station trends
-</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>  - Map overview with reference/90-day range statuses and nearest station
-</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>  - Quick access to recent stations and cached offline map data
-</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>  - Graceful timeout, error and catalog fallback handling
-
-</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>  - About page
 
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)</source>
+        <source>  - Initial release</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -132,11 +156,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>API URL is not configured</source>
+        <source>No station locations are available. Check your connection and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No geolocated stations available</source>
+        <source>Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Location request timed out. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Location permission was denied. Allow Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -166,7 +202,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Wasserspiegel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>API URL is invalid or unreachable - tap to set up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -198,27 +250,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Last measurement</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Logs</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>API URL is invalid or unreachable - tap to set up</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Station not available - tap to choose a station</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>About</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>from source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last measurement</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -239,6 +275,22 @@
 </context>
 <context>
     <name>MapPage</name>
+    <message>
+        <source>Finding nearby stations…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refining location…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Locating…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accuracy ±%1 m</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>No station with coordinates available for nearest lookup</source>
         <translation type="unfinished"></translation>
@@ -280,7 +332,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Nearest station</source>
+        <source>Nearest to map center</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -304,14 +356,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Cached - data from %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Data from %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>API URL is invalid - tap to set up</source>
         <translation type="unfinished"></translation>
     </message>
@@ -324,6 +368,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Tap a station or search to see details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fallback stations - map overview unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cached - data from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Data from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No data / unknown</source>
         <translation type="unfinished"></translation>
     </message>
@@ -332,11 +392,31 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Tap a station or search to see details</source>
+        <source>No map stations available</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No map stations available</source>
+        <source>Using recent location</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Using recent location; fresh fix unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your location is outside the map area; nearby stations are still listed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearby stations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 km from your location</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -365,10 +445,6 @@
     </message>
     <message>
         <source>%1 km from map center</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Fallback stations - map overview unavailable</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -402,7 +478,19 @@
 <context>
     <name>StationPickerPage</name>
     <message>
-        <source>Reload station list</source>
+        <source>Finding nearby stations…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refining location…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Locating…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accuracy ±%1 m</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -410,11 +498,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No matching stations</source>
+        <source>City name or river, e.g. Mannheim</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Settings</source>
+        <source>Using recent location</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Using recent location; fresh fix unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearby</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -422,11 +526,31 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>City name or river, e.g. Mannheim</source>
+        <source>Nearby stations (GPS)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel lookup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear nearby results</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reload station list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Search by city name or river</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No matching stations</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

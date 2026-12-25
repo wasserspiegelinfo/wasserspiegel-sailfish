@@ -233,3 +233,47 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Pin external map-data sources and record generation metadata.** Use immutable Natural Earth
   tags/commits, read inputs explicitly as UTF-8, and record a `generated_at` date in the bundled
   JSON for traceability.
+
+## From implementation, OCR review, and device testing — `add-gps-nearest-stations`
+
+- **Avoid forward references to later sibling ids in QML visibility bindings.** Binding an
+  earlier panel's `visible` to a later sibling's `visible` left the map bottom overlay permanently
+  hidden even though the controller state was correct; bind both panels to page-level state
+  instead (and verify the overlay on device because the QML build does not catch this).
+- **Sailjail permission changes need a real relaunch/profile check.** Upgrading a manifest with
+  `Location` can leave an existing process on the old sandbox profile, and a fresh launch can
+  wait on the OS permission prompt until the user responds. Verify grant, deny, and revoke by
+  relaunching the app after changing permissions; a revoked `Location` grant should surface the
+  in-app Permission/Settings/Retry guidance without crashing.
+- **GeoClue may return a recent hint and report refinement ended quickly.** On Sailfish, a
+  `requestUpdate` can produce a recent last-known hint and provider timeout/refusal well before
+  the app deadline, while a Retry can deliver a fresh fix with accuracy. Keep the hint results
+  visible, label them honestly, keep Retry available, and do not promise fresh refinement until
+  it is observed on device.
+- **Do not treat missing `positionUpdated` timestamps as fresh by default.** Freshness must come
+  from a valid fix timestamp within the request-start window; ignore invalid timestamp updates
+  and let the deadline/Retry path handle them.
+- **Keep provider/permission logging coordinate-free.** The Qt GeoClue backend logs client paths
+  and setup errors, but never pass `QGeoPositionInfo` or coordinates to app logging; verify both
+  QSettings and the in-app debug log after a fix.
+
+## From PR review — `add-gps-nearest-stations` PR #9 (Gemini 4 Neon)
+
+- **Owner-scoped pending state must be cleared and guarded on every terminal path.** A shared
+  pending fix/recent-hint coordinate pair can leak across owners or republish after cancel/error
+  when only the metadata flag is cleared. Clear pending coordinates on cancel, clear, error,
+  reset, and resolution; initialize unset coordinates with `NaN` (never `-1.0`, which is a valid
+  geographic coordinate); guard late hint resolution with the active/busy owner state.
+- **Every completion source for pending metadata must wake settlement.** If a fix waits for
+  metadata and the map-overview request or bundled loader settles first, call the pending
+  resolver from that completion path; catalog failure must settle even if an exception message
+  is empty.
+- **Clear GPU/controller state before a new map lookup and keep picker panels subordinate to
+  manual search.** A new map GPS request should close any preview card and reset the
+  last-centered key (so identical recent coordinates still re-center); a client swap should
+  close GPS-sourced fallback previews. In the picker, hide GPS status/accuracy panels when the
+  user is typing a manual query, make Retry clear the query, and keep `ViewPlaceholder` gating
+  aligned with the trimmed query.
+- **Unset off-map/overlay states need explicit touch/visibility handling on device.** Add
+  pointer-absorbing backgrounds to map overlay panels so taps in padding/labels do not fall
+  through to map pan gestures, and highlight the map GPS button while a lookup is busy.
