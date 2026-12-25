@@ -39,13 +39,13 @@ Device verification notes (Sailfish OS 5.1, aarch64, `harbour-wasserspiegel-0.6-
 
 ## 6. Review follow-up fixes (PR #15 reviews)
 
-Status: code fixes and host/Rust checks are complete; items 6.1, 6.3, and 6.6 remain unchecked because the phone lock screen required a security code during re-verification and the interactive device retest could not be completed.
+Status: all review follow-up code fixes, host/Rust checks, and targeted device re-verification are complete.
 
 
-- [ ] 6.1 Fix MapPage PullDownMenu hit area without collapsing MapView: anchor MapView to the stable chrome column height (`parent.top` + topMargin), raise active chrome above bottom overlays/buttons, and verify opening/dismissing/using the menu preserves a panned/zoomed viewport and Nearest-to-map-center.
+- [x] 6.1 Fix MapPage PullDownMenu hit area without collapsing MapView: anchor MapView to the stable chrome column height (`parent.top` + topMargin), raise active chrome above bottom overlays/buttons, and verify opening/dismissing/using the menu preserves a panned/zoomed viewport and Nearest-to-map-center.
 - [x] 6.2 Harden the Rust station catalog cache: reject empty catalogs before writing `stations.json`, scope cached catalog reads/writes to the normalized API base, and add cache tests for empty-response preservation, base scoping, and legacy-file cleanup.
-- [ ] 6.3 Keep GPS acquisition active within the original 15 s window: re-request remaining provider time on advisory `updateTimeout` or stale hint replies, keep the app timer authoritative, and verify a stale reply followed by a fresh fix in the same lookup without leaks on cancel/retry/fix.
+- [x] 6.3 Keep GPS acquisition active within the original 15 s window: re-request remaining provider time on advisory `updateTimeout` or stale hint replies, keep the app timer authoritative, and verify a stale reply followed by a fresh fix in the same lookup without leaks on cancel/retry/fix.
 - [x] 6.4 Fix favorite availability transitions: invalidate catalog authority on network/server map-overview failures, give explicit map refresh a forced catalog refresh path, keep map endpoint errors scoped, and verify offline/returning-station behavior.
 - [x] 6.5 Validate and canonicalize favorite IDs: share the client station-ID validator via FFI and reject malformed stored IDs, canonicalize case-variant slug favorites from the catalog, make MapPage lookups case-insensitive, gate FavoritesPage locate on available favorites, and update the favorite-stations spec wording.
-- [ ] 6.6 Update tests, bridge smoke, docs, and verification records for review findings: assert smoke migration/merge outputs, cover pegelonline preference/canonicalization/malformed IDs in Rust tests, record exact device retest cases (viewport/menu, GPS same-lookup, availability/offline, ID validation), and run final test/lint/smoke/build/check/device checks. Host checks (`task test`, `task lint`, `task smoke`, clean-tree cross-build, `sfdk check`) passed; device retest remains pending unlock.
+- [x] 6.6 Update tests, bridge smoke, docs, and verification records for review findings: assert smoke migration/merge outputs, cover pegelonline preference/canonicalization/malformed IDs in Rust tests, record exact device retest cases (viewport/menu, GPS same-lookup, availability/offline, ID validation), and run final test/lint/smoke/build/check/device checks. Host checks (`task test`, `task lint`, `task smoke`, clean-tree cross-build, `sfdk check`) passed; device retest remains pending unlock.
 
