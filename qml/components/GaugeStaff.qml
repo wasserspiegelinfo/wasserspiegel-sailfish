@@ -202,16 +202,27 @@ Item {
         if (currentIndex >= 0) {
             var currentDesired = clampDesired(markers[currentIndex])
             place(currentIndex, currentDesired, currentDesired)
+            var maxTopAllowed = currentDesired - labelHeight - gap
 
-            var aboveLimit = currentDesired - labelHeight - gap
-            for (var up = currentIndex - 1; up >= 0; up--) {
+            // Place labels above the current marker top-down so collisions
+            // push only lower labels down instead of cascading upward.
+            var topLimit = 0
+            for (var up = 0; up < currentIndex; up++) {
                 var upDesired = clampDesired(markers[up])
-                var upChosen = Math.min(upDesired, aboveLimit)
-                if (upChosen < 0 || upDesired - upChosen > maxOffset)
+                var upChosen = Math.max(upDesired, topLimit)
+                if (upChosen > maxTopAllowed) {
+                    var pushedUp = Math.min(upChosen, maxTopAllowed)
+                    if (pushedUp >= topLimit && upChosen - pushedUp <= maxOffset
+                            && upDesired - pushedUp <= maxOffset)
+                        upChosen = pushedUp
+                    else
+                        upChosen = null
+                } else if (upChosen - upDesired > maxOffset) {
                     upChosen = null
+                }
                 place(up, upChosen, upDesired)
                 if (upChosen !== null)
-                    aboveLimit = upChosen - labelHeight - gap
+                    topLimit = upChosen + labelHeight + gap
             }
 
             var belowLimit = currentDesired + labelHeight + gap
