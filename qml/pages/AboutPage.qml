@@ -23,7 +23,7 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.primaryColor
-                text: qsTr("Wasserspiegel shows current water levels from the German PEGELONLINE service. Browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.")
+                text: qsTr("Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.")
             }
 
             SectionHeader {
@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.3.0"
+                value: "0.4.0"
             }
 
             SectionHeader {
@@ -73,6 +73,22 @@ Page {
 
             BackgroundItem {
                 width: parent.width
+                onClicked: Qt.openUrlExternally("https://www.naturalearthdata.com/")
+
+                Label {
+                    anchors {
+                        left: parent.left
+                        leftMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    text: qsTr("Map geometry: Natural Earth (public domain)")
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+            }
+
+            BackgroundItem {
+                width: parent.width
                 onClicked: Qt.openUrlExternally("https://github.com/timgluz/wasserspiegel")
 
                 Label {
@@ -97,7 +113,12 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.3.0\n" +
+                text: "0.4.0\n" +
+                      qsTr("  - Map landing page with offline Germany/river map and station trends\n") +
+                      qsTr("  - Map overview with reference/90-day range statuses and nearest station\n") +
+                      qsTr("  - Quick access to recent stations and cached offline map data\n") +
+                      qsTr("  - Graceful timeout, error and catalog fallback handling\n\n") +
+                      "0.3.0\n" +
                       qsTr("  - Migrated to the new api.wasserspiegel.info service\n") +
                       qsTr("  - No API token needed - optional API URL in Settings\n") +
                       qsTr("  - Automatic migration of saved stations to new IDs\n") +
@@ -108,8 +129,7 @@ Page {
                       qsTr("  - Recent stations on the picker\n") +
                       qsTr("  - Find nearest station via GPS\n") +
                       qsTr("  - Logs page\n") +
-                      qsTr("  - About page\n") +
-                      qsTr("  - Demo data fallback\n\n") +
+                      qsTr("  - About page\n\n") +
                       "0.1.0\n" +
                       qsTr("  - Initial release")
             }

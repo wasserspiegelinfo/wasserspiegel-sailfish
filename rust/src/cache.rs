@@ -12,11 +12,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{MeasurementPoint, StationMetrics, StationSummary};
+use crate::domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
 use crate::models::ExternalId;
 
 const CACHE_VERSION_DIR: &str = "v2";
+const MAP_OVERVIEW_SCHEMA_VERSION: u32 = 1;
 
 /// Distinguishes simultaneous tmp files from concurrent workers.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -131,6 +132,122 @@ struct SerializableSummary {
     external_ids: Vec<ExternalId>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct SerializableMapStation {
+    id: String,
+    name: String,
+    water: String,
+    km: Option<f64>,
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+    is_active: bool,
+    is_collectable: bool,
+    is_stale: bool,
+    #[serde(default)]
+    datum: String,
+    has_latest: bool,
+    latest_value: Option<f64>,
+    measured_at_ms: i64,
+    unit: String,
+    change_1day: Option<f64>,
+    change_3day: Option<f64>,
+    change_7day: Option<f64>,
+    has_stats: bool,
+    stats_min: Option<f64>,
+    stats_max: Option<f64>,
+    stats_start_ms: i64,
+    stats_end_ms: i64,
+    stats_observation_count: i64,
+    trend_status: String,
+    level_status: String,
+    range_status: String,
+    marker_state: String,
+}
+
+impl From<&MapStation> for SerializableMapStation {
+    fn from(s: &MapStation) -> Self {
+        SerializableMapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            km: opt_value(s.km),
+            latitude: opt_value(s.latitude),
+            longitude: opt_value(s.longitude),
+            is_active: s.is_active,
+            is_collectable: s.is_collectable,
+            is_stale: s.is_stale,
+            datum: s.datum.clone(),
+            has_latest: s.has_latest,
+            latest_value: opt_value(s.latest_value),
+            measured_at_ms: s.measured_at_ms,
+            unit: s.unit.clone(),
+            change_1day: opt_value(s.change_1day),
+            change_3day: opt_value(s.change_3day),
+            change_7day: opt_value(s.change_7day),
+            has_stats: s.has_stats,
+            stats_min: opt_value(s.stats_min),
+            stats_max: opt_value(s.stats_max),
+            stats_start_ms: s.stats_start_ms,
+            stats_end_ms: s.stats_end_ms,
+            stats_observation_count: s.stats_observation_count,
+            trend_status: s.trend_status.clone(),
+            level_status: s.level_status.clone(),
+            range_status: s.range_status.clone(),
+            marker_state: s.marker_state.clone(),
+        }
+    }
+}
+
+impl From<SerializableMapStation> for MapStation {
+    fn from(s: SerializableMapStation) -> Self {
+        MapStation {
+            id: s.id,
+            name: s.name,
+            water: s.water,
+            km: from_opt(s.km),
+            latitude: from_opt(s.latitude),
+            longitude: from_opt(s.longitude),
+            is_active: s.is_active,
+            is_collectable: s.is_collectable,
+            is_stale: s.is_stale,
+            datum: s.datum,
+            has_latest: s.has_latest,
+            latest_value: from_opt(s.latest_value),
+            measured_at_ms: s.measured_at_ms,
+            unit: s.unit,
+            change_1day: from_opt(s.change_1day),
+            change_3day: from_opt(s.change_3day),
+            change_7day: from_opt(s.change_7day),
+            has_stats: s.has_stats,
+            stats_min: from_opt(s.stats_min),
+            stats_max: from_opt(s.stats_max),
+            stats_start_ms: s.stats_start_ms,
+            stats_end_ms: s.stats_end_ms,
+            stats_observation_count: s.stats_observation_count,
+            trend_status: s.trend_status,
+            level_status: s.level_status,
+            range_status: s.range_status,
+            marker_state: s.marker_state,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SerializableMapOverview {
+    generated_at_ms: i64,
+    period: String,
+    unit: String,
+    stations: Vec<SerializableMapStation>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct MapOverviewEnvelope {
+    schema_version: u32,
+    api_base: String,
+    fetched_at_ms: i64,
+    payload: SerializableMapOverview,
+}
+
 #[derive(Default)]
 pub struct Cache {
     dir: Option<PathBuf>,
@@ -201,6 +318,54 @@ impl Cache {
         let env: CachedEnvelope<SerializableMetrics> = self.read_json(&fname)?;
         let metrics = StationMetrics::from(env.payload);
         Ok((metrics.clone(), metrics.fetched_at_ms))
+    }
+
+    // ---- map overview ----
+
+    pub fn store_map_overview(&self, overview: &MapOverview, api_base: &str) -> CoreResult<()> {
+        let env = MapOverviewEnvelope {
+            schema_version: MAP_OVERVIEW_SCHEMA_VERSION,
+            api_base: api_base.to_string(),
+            fetched_at_ms: overview.fetched_at_ms,
+            payload: SerializableMapOverview {
+                generated_at_ms: overview.generated_at_ms,
+                period: overview.period.clone(),
+                unit: overview.unit.clone(),
+                stations: overview
+                    .stations
+                    .iter()
+                    .map(SerializableMapStation::from)
+                    .collect(),
+            },
+        };
+        self.write_json("map_overview.json", &env)
+    }
+
+    pub fn load_map_overview(&self, api_base: &str) -> CoreResult<MapOverview> {
+        let env: MapOverviewEnvelope = self.read_json("map_overview.json")?;
+        if env.schema_version != MAP_OVERVIEW_SCHEMA_VERSION {
+            return Err(CoreError::Cache(format!(
+                "unsupported map overview cache schema {}",
+                env.schema_version
+            )));
+        }
+        if env.api_base != api_base {
+            return Err(CoreError::NotFound(
+                "no cached map overview for configured API base".into(),
+            ));
+        }
+        Ok(MapOverview {
+            generated_at_ms: env.payload.generated_at_ms,
+            fetched_at_ms: env.fetched_at_ms,
+            period: env.payload.period,
+            unit: env.payload.unit,
+            stations: env
+                .payload
+                .stations
+                .into_iter()
+                .map(MapStation::from)
+                .collect(),
+        })
     }
 
     // ---- helpers ----
@@ -429,5 +594,153 @@ mod tests {
             cache.load_station_metrics("nope"),
             Err(CoreError::NotFound(_))
         ));
+    }
+
+    fn sample_overview() -> MapOverview {
+        MapOverview {
+            generated_at_ms: 1_755_000_000_000,
+            fetched_at_ms: 1_755_000_600_000,
+            period: "P90D".into(),
+            unit: "cm".into(),
+            stations: vec![
+                MapStation {
+                    id: "full".into(),
+                    name: "FULL".into(),
+                    water: "RHEIN".into(),
+                    km: 10.0,
+                    latitude: 49.5,
+                    longitude: 8.5,
+                    is_active: true,
+                    is_collectable: true,
+                    is_stale: false,
+                    datum: "normalnull".into(),
+                    has_latest: true,
+                    latest_value: 200.0,
+                    measured_at_ms: 1_755_000_000_000,
+                    unit: "cm".into(),
+                    change_1day: 6.0,
+                    change_3day: 2.0,
+                    change_7day: -1.0,
+                    has_stats: true,
+                    stats_min: 100.0,
+                    stats_max: 300.0,
+                    stats_start_ms: 1,
+                    stats_end_ms: 2,
+                    stats_observation_count: 10,
+                    trend_status: "rising".into(),
+                    level_status: "near_low".into(),
+                    range_status: "near_high".into(),
+                    marker_state: "rising".into(),
+                },
+                MapStation {
+                    id: "missing".into(),
+                    name: "MISSING".into(),
+                    water: "ELBE".into(),
+                    km: f64::NAN,
+                    latitude: f64::NAN,
+                    longitude: f64::NAN,
+                    is_active: true,
+                    is_collectable: false,
+                    is_stale: true,
+                    datum: String::new(),
+                    has_latest: false,
+                    latest_value: f64::NAN,
+                    measured_at_ms: 0,
+                    unit: "cm".into(),
+                    change_1day: f64::NAN,
+                    change_3day: f64::NAN,
+                    change_7day: 1.5,
+                    has_stats: false,
+                    stats_min: f64::NAN,
+                    stats_max: f64::NAN,
+                    stats_start_ms: 0,
+                    stats_end_ms: 0,
+                    stats_observation_count: 0,
+                    trend_status: "unknown".into(),
+                    level_status: "unknown".into(),
+                    range_status: "unknown".into(),
+                    marker_state: "unknown".into(),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn map_overview_roundtrips_nullable_fields_and_metadata() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let overview = sample_overview();
+        cache
+            .store_map_overview(&overview, "https://api.example")
+            .unwrap();
+        let loaded = cache.load_map_overview("https://api.example").unwrap();
+        assert_eq!(loaded.generated_at_ms, overview.generated_at_ms);
+        assert_eq!(loaded.fetched_at_ms, overview.fetched_at_ms);
+        assert_eq!(loaded.period, "P90D");
+        assert_eq!(loaded.unit, "cm");
+        assert_eq!(loaded.stations.len(), 2);
+        let full = &loaded.stations[0];
+        assert_eq!(full.datum, "normalnull");
+        assert!(full.has_latest);
+        assert!(full.has_stats);
+        assert_eq!(full.stats_observation_count, 10);
+        let missing = &loaded.stations[1];
+        assert!(missing.km.is_nan());
+        assert!(missing.latitude.is_nan());
+        assert!(missing.longitude.is_nan());
+        assert!(missing.latest_value.is_nan());
+        assert!(!missing.has_latest);
+        assert!(!missing.has_stats);
+        assert!(missing.change_1day.is_nan());
+        assert!(missing.change_3day.is_nan());
+        assert_eq!(missing.change_7day, 1.5);
+        assert!(missing.stats_min.is_nan());
+        assert!(missing.stats_max.is_nan());
+        assert_eq!(missing.marker_state, "unknown");
+    }
+
+    #[test]
+    fn map_overview_cache_rejects_other_base_schema_and_corrupt() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        cache
+            .store_map_overview(&sample_overview(), "https://api.example")
+            .unwrap();
+        assert!(matches!(
+            cache.load_map_overview("https://other.example"),
+            Err(CoreError::NotFound(_))
+        ));
+
+        let path = tmp.path().join(CACHE_VERSION_DIR).join("map_overview.json");
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        value["schema_version"] = serde_json::json!(999);
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(matches!(
+            cache.load_map_overview("https://api.example"),
+            Err(CoreError::Cache(_))
+        ));
+
+        fs::write(&path, "{not json").unwrap();
+        assert!(matches!(
+            cache.load_map_overview("https://api.example"),
+            Err(CoreError::Cache(_))
+        ));
+    }
+
+    #[test]
+    fn failed_invalid_overview_refresh_does_not_replace_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let overview = sample_overview();
+        cache
+            .store_map_overview(&overview, "https://api.example")
+            .unwrap();
+        // Parsing an invalid payload fails before any cache write.
+        let bad = serde_json::from_str::<crate::models::MapOverviewResponse>("{not json");
+        assert!(bad.is_err());
+        let loaded = cache.load_map_overview("https://api.example").unwrap();
+        assert_eq!(loaded.stations.len(), 2);
+        assert_eq!(loaded.stations[0].name, "FULL");
     }
 }

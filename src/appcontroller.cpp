@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QList>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPointer>
@@ -12,7 +13,6 @@
 #include <QtConcurrent>
 #include <QTimer>
 
-#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
@@ -225,14 +225,15 @@ void AppController::initialize()
             emit graphSeriesChanged();
             ensureStationListLoaded();
         } else if (state == QStringLiteral("unresolved")) {
-            // migrateSelection already cleared selection and applied demo data
+            // migrateSelection already cleared selection and reset display values
         } else {
             loadCachedIntoView(m_stationId);
             refresh();
         }
     } else {
         migrateSelection(catalogLoaded);
-        applyDemoData();
+        resetDisplayValues();
+        emit graphSeriesChanged();
     }
 
     if (!startupError.isEmpty())
@@ -242,6 +243,7 @@ void AppController::initialize()
 
     emit settingsChanged();
     emit stationChanged();
+    rebuildQuickAccessStations();
 }
 
 bool AppController::createClientFor(const QString &apiBase,
@@ -424,7 +426,8 @@ void AppController::clearSelectionForMissing()
     m_stationName.clear();
     m_water.clear();
     m_legacySelectionPending = false;
-    applyDemoData();
+    resetDisplayValues();
+    rebuildQuickAccessStations();
     setStationMissing(true);
     setError(QString());
     emit stationChanged();
@@ -473,6 +476,7 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
 
     recomputeSeries();
     emit graphSeriesChanged();
+    rebuildQuickAccessStations();
     emit stationChanged();
 }
 
@@ -585,6 +589,7 @@ QString AppController::migrateSelection(bool catalogLoaded)
         m_settings.sync();
     }
     emit recentStationsChanged();
+    rebuildQuickAccessStations();
 
     if (state == QStringLiteral("pending")) {
         m_legacySelectionPending = true;
@@ -605,6 +610,7 @@ QString AppController::migrateSelection(bool catalogLoaded)
         }
     }
 
+    rebuildQuickAccessStations();
     return state;
 }
 
@@ -716,6 +722,9 @@ void AppController::ensureStationListLoaded(bool force)
                     guard->m_pendingNearest = false;
                     guard->doFindNearest(guard->m_pendingLat, guard->m_pendingLon);
                 }
+                if (!guard->m_mapHasOverview
+                    && (guard->m_mapUsingCatalogFallback || guard->m_mapRefreshFailed))
+                    guard->rebuildFallbackMapStations();
                 guard->rerunSearch();
                 emit guard->stationListReady();
             } else if (!error.isEmpty()) {
@@ -799,6 +808,24 @@ void AppController::testConnection()
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
                 emit guard->settingsChanged();
+                ++guard->m_mapRequestGeneration;
+                if (guard->m_mapLoading) {
+                    guard->m_mapLoading = false;
+                    emit guard->mapLoadingChanged();
+                }
+                guard->m_mapHasOverview = false;
+                guard->m_mapUsingCatalogFallback = false;
+                guard->m_mapFromCache = false;
+                guard->m_mapRefreshFailed = false;
+                guard->m_mapGeneratedAtMs = 0;
+                guard->m_mapFetchedAtMs = 0;
+                guard->m_mapStationData.clear();
+                guard->m_mapStations.clear();
+                guard->m_mapError.clear();
+                guard->m_mapErrorKind.clear();
+                emit guard->mapErrorChanged();
+                emit guard->mapOverviewChanged();
+                guard->onMapOpened();
                 if (!guard->m_stationId.isEmpty() && !guard->m_legacySelectionPending)
                     guard->refresh();
             } else if (!guard->m_clientReady) {
@@ -835,36 +862,228 @@ void AppController::setStationMissing(bool value)
     emit stationMissingChanged();
 }
 
-void AppController::applyDemoData()
+// ---- map overview ----
+
+QVariantList AppController::mapStationDataToVariantList() const
+{
+    QVariantList out;
+    out.reserve(static_cast<int>(m_mapStationData.size()));
+    for (const auto &s : m_mapStationData) {
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), rustString(s.id));
+        item.insert(QStringLiteral("name"), rustString(s.name));
+        item.insert(QStringLiteral("water"), rustString(s.water));
+        item.insert(QStringLiteral("km"), s.km);
+        item.insert(QStringLiteral("latitude"), s.latitude);
+        item.insert(QStringLiteral("longitude"), s.longitude);
+        item.insert(QStringLiteral("isActive"), s.is_active);
+        item.insert(QStringLiteral("isCollectable"), s.is_collectable);
+        item.insert(QStringLiteral("isStale"), s.is_stale);
+        item.insert(QStringLiteral("datum"), rustString(s.datum));
+        item.insert(QStringLiteral("hasLatest"), s.has_latest);
+        item.insert(QStringLiteral("latestValue"), s.latest_value);
+        item.insert(QStringLiteral("measuredAtMs"), s.measured_at_ms);
+        item.insert(QStringLiteral("unit"), rustString(s.unit));
+        item.insert(QStringLiteral("change1Day"), s.change_1day);
+        item.insert(QStringLiteral("change3Day"), s.change_3day);
+        item.insert(QStringLiteral("change7Day"), s.change_7day);
+        item.insert(QStringLiteral("hasStats"), s.has_stats);
+        item.insert(QStringLiteral("statsMin"), s.stats_min);
+        item.insert(QStringLiteral("statsMax"), s.stats_max);
+        item.insert(QStringLiteral("statsStartMs"), s.stats_start_ms);
+        item.insert(QStringLiteral("statsEndMs"), s.stats_end_ms);
+        item.insert(QStringLiteral("statsObservationCount"),
+                    static_cast<qlonglong>(s.stats_observation_count));
+        item.insert(QStringLiteral("trendStatus"), rustString(s.trend_status));
+        item.insert(QStringLiteral("levelStatus"), rustString(s.level_status));
+        item.insert(QStringLiteral("rangeStatus"), rustString(s.range_status));
+        item.insert(QStringLiteral("markerState"), rustString(s.marker_state));
+        out.append(item);
+    }
+    return out;
+}
+
+bool AppController::refreshMapFreshnessState()
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    m_stationId.clear();
-    m_stationName = QStringLiteral("Mannheim");
-    m_water = QStringLiteral("Rhein");
-    m_km = 424.7;
-    m_currentLevel = 88.0;
-    m_unit = QStringLiteral("cm");
-    m_change1Day = 3.2;
-    m_change3Day = -1.8;
-    m_change7Day = 16.4;
-    m_fromCache = false;
-    m_lastUpdatedMs = 0;
-    m_measuredAtMs = now; // demo data represents a synthetic recent reading
-    m_hasData = true;
-
-    rust::Vec<wasserspiegel::FfiMeasurementPoint> history;
-    const int points = 288; // ~3 days at 15-minute intervals
-    for (int i = 0; i < points; ++i) {
-        wasserspiegel::FfiMeasurementPoint p;
-        p.timestamp_ms = now - qint64(points - i) * 15 * 60 * 1000LL;
-        p.value = 82.0 + 10.0 * std::sin(i / 16.0) + 3.0 * std::sin(i / 5.0);
-        history.push_back(p);
+    QString next;
+    if (m_mapHasOverview) {
+        next = rustString(wasserspiegel::map_freshness_state(
+            m_mapFetchedAtMs, now, m_mapRefreshFailed));
+    } else {
+        next = m_mapRefreshFailed ? QStringLiteral("failed") : QStringLiteral("stale");
     }
-    m_history = history;
+    if (next == m_mapFreshnessState)
+        return false;
+    m_mapFreshnessState = next;
+    return true;
+}
 
-    recomputeSeries();
-    emit graphSeriesChanged();
-    emit stationChanged();
+void AppController::applyMapOverview(const wasserspiegel::FfiMapOverview &overview,
+                                     bool fromCache)
+{
+    m_mapHasOverview = true;
+    m_mapUsingCatalogFallback = false;
+    m_mapFromCache = fromCache;
+    m_mapRefreshFailed = false;
+    m_mapGeneratedAtMs = overview.generated_at_ms;
+    m_mapFetchedAtMs = overview.fetched_at_ms;
+    m_mapStationData.assign(overview.stations.begin(), overview.stations.end());
+    m_mapStations = mapStationDataToVariantList();
+    if (m_mapError != QString() || m_mapErrorKind != QString()) {
+        m_mapError.clear();
+        m_mapErrorKind.clear();
+        emit mapErrorChanged();
+    }
+    refreshMapFreshnessState();
+    emit mapOverviewChanged();
+}
+
+void AppController::loadCachedMapOverview()
+{
+    if (!m_clientReady || m_mapHasOverview)
+        return;
+    try {
+        const auto overview = m_client->box->load_cached_map_overview();
+        applyMapOverview(overview, true);
+    } catch (const rust::Error &) {
+        // Cache miss: a fresh fetch will populate the map.
+    }
+}
+
+void AppController::rebuildFallbackMapStations()
+{
+    if (m_stationList.empty()) {
+        m_mapStationData.clear();
+        m_mapStations.clear();
+        m_mapUsingCatalogFallback = false;
+        m_mapHasOverview = false;
+        m_mapFromCache = false;
+        m_mapGeneratedAtMs = 0;
+        m_mapFetchedAtMs = 0;
+        refreshMapFreshnessState();
+        emit mapOverviewChanged();
+        return;
+    }
+    const auto neutral = wasserspiegel::catalog_to_map_stations(
+        constSlice<wasserspiegel::FfiStationSummary>(m_stationList));
+    m_mapStationData.assign(neutral.begin(), neutral.end());
+    m_mapStations = mapStationDataToVariantList();
+    m_mapUsingCatalogFallback = true;
+    m_mapHasOverview = false;
+    m_mapFromCache = false;
+    m_mapGeneratedAtMs = 0;
+    m_mapFetchedAtMs = 0;
+    refreshMapFreshnessState();
+    emit mapOverviewChanged();
+}
+
+void AppController::fetchMapOverview()
+{
+    if (!m_clientReady || m_mapLoading)
+        return;
+
+    m_mapLoading = true;
+    emit mapLoadingChanged();
+
+    const quint64 generation = ++m_mapRequestGeneration;
+    const auto clientHolder = m_client;
+    const QPointer<AppController> guard(this);
+
+    QtConcurrent::run([clientHolder, guard, generation]() {
+        auto *client = &*clientHolder->box;
+        std::shared_ptr<wasserspiegel::FfiMapOverview> overview;
+        QString error;
+        QString kind;
+        try {
+            overview = std::make_shared<wasserspiegel::FfiMapOverview>(
+                client->fetch_map_overview());
+        } catch (const rust::Error &e) {
+            error = rustErrorMessage(e);
+            kind = rustErrorKind(e);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+            kind = QStringLiteral("unknown");
+        }
+
+        if (guard.isNull())
+            return;
+        QTimer::singleShot(0, guard, [guard, overview, error, kind, generation]() {
+            if (generation != guard->m_mapRequestGeneration)
+                return;
+            guard->m_mapLoading = false;
+            emit guard->mapLoadingChanged();
+
+            if (overview) {
+                guard->applyMapOverview(*overview, false);
+                return;
+            }
+
+            guard->m_mapError = error;
+            guard->m_mapErrorKind = kind;
+            guard->m_mapRefreshFailed = true;
+            emit guard->mapErrorChanged();
+            if (guard->m_mapHasOverview) {
+                guard->refreshMapFreshnessState();
+                emit guard->mapOverviewChanged();
+            } else {
+                guard->rebuildFallbackMapStations();
+            }
+        });
+    });
+}
+
+void AppController::maybeRefreshMapOverview()
+{
+    if (!m_clientReady)
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const bool stale = !m_mapHasOverview
+        || wasserspiegel::map_overview_needs_refresh(m_mapFetchedAtMs, now);
+    if (refreshMapFreshnessState())
+        emit mapOverviewChanged();
+    if (stale && !m_mapLoading)
+        fetchMapOverview();
+}
+
+void AppController::onMapOpened()
+{
+    if (!m_clientReady)
+        return;
+    loadCachedMapOverview();
+    ensureStationListLoaded();
+    maybeRefreshMapOverview();
+}
+
+void AppController::onMapActivated()
+{
+    maybeRefreshMapOverview();
+}
+
+void AppController::reloadMapOverview()
+{
+    if (!m_clientReady || m_mapLoading)
+        return;
+    fetchMapOverview();
+}
+
+QVariantMap AppController::findNearestMapStation(double lat, double lon)
+{
+    QVariantMap out;
+    out.insert(QStringLiteral("found"), false);
+    if (m_mapStationData.empty())
+        return out;
+    const auto nearest = wasserspiegel::nearest_map_station(
+        constSlice<wasserspiegel::FfiMapStation>(m_mapStationData), lat, lon);
+    if (nearest.empty())
+        return out;
+    const auto &s = nearest.at(0);
+    out.insert(QStringLiteral("found"), true);
+    out.insert(QStringLiteral("id"), rustString(s.id));
+    out.insert(QStringLiteral("name"), rustString(s.name));
+    out.insert(QStringLiteral("water"), rustString(s.water));
+    out.insert(QStringLiteral("distanceKm"), s.distance_km);
+    return out;
 }
 
 QString AppController::logText() const
@@ -901,7 +1120,41 @@ void AppController::rememberRecentStation(const QString &id, const QString &name
     m_visibleRecentStations = visible;
     m_settings.setValue(QStringLiteral("stations/recent"), list);
     m_settings.sync();
+    rebuildQuickAccessStations();
     emit recentStationsChanged();
+}
+
+void AppController::rebuildQuickAccessStations()
+{
+    QVariantList out;
+    QList<QString> seen;
+
+    auto addStation = [&](const QString &id, const QString &name, const QString &water) {
+        if (id.isEmpty() || seen.contains(id) || out.size() >= 3)
+            return;
+        if (wasserspiegel::is_legacy_station_id(id.toStdString()))
+            return;
+        seen.append(id);
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), id);
+        item.insert(QStringLiteral("name"), name);
+        item.insert(QStringLiteral("water"), water);
+        out.append(item);
+    };
+
+    if (!m_stationId.isEmpty() && !m_legacySelectionPending)
+        addStation(m_stationId, m_stationName, m_water);
+    for (const QVariant &v : m_visibleRecentStations) {
+        const QVariantMap m = v.toMap();
+        addStation(m.value(QStringLiteral("id")).toString(),
+                   m.value(QStringLiteral("name")).toString(),
+                   m.value(QStringLiteral("water")).toString());
+    }
+
+    if (out == m_quickAccessStations)
+        return;
+    m_quickAccessStations = out;
+    emit quickAccessChanged();
 }
 
 void AppController::findNearestStation(double lat, double lon)

@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::time::Duration;
 
-use crate::domain::{StationMetrics, StationSummary};
+use crate::domain::{MapOverview, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
-use crate::models::{ApiError, StationListResponse, StationSummaryResponse};
+use crate::models::{ApiError, MapOverviewResponse, StationListResponse, StationSummaryResponse};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const GLOBAL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -76,6 +76,14 @@ impl Client {
         let summary: StationSummaryResponse = self.get_json(&url)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
         Ok(StationMetrics::from_summary(&summary, now_ms))
+    }
+
+    /// GET /api/v1/map/overview?period=P90D
+    pub fn fetch_map_overview(&self) -> CoreResult<MapOverview> {
+        let url = map_overview_url(&self.api_base);
+        let response: MapOverviewResponse = self.get_json(&url)?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        MapOverview::from_response(&response, now_ms)
     }
 
     fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> CoreResult<T> {
@@ -185,6 +193,10 @@ fn station_list_url(api_base: &str, limit: i64, offset: i64) -> String {
 
 fn station_summary_url(api_base: &str, station_id: &str) -> String {
     format!("{api_base}/api/v1/stations/{station_id}/summary?period=P10D")
+}
+
+fn map_overview_url(api_base: &str) -> String {
+    format!("{api_base}/api/v1/map/overview?period=P90D")
 }
 
 /// Map an HTTP error response into a stable error category. Uses the
@@ -338,6 +350,17 @@ mod tests {
             station_summary_url(base, "rhein-mannheim"),
             "https://api.wasserspiegel.info/api/v1/stations/rhein-mannheim/summary?period=P10D"
         );
+        assert_eq!(
+            map_overview_url(base),
+            "https://api.wasserspiegel.info/api/v1/map/overview?period=P90D"
+        );
+    }
+
+    #[test]
+    fn transport_uses_bounded_timeouts() {
+        assert_eq!(CONNECT_TIMEOUT, Duration::from_secs(15));
+        assert_eq!(GLOBAL_TIMEOUT, Duration::from_secs(30));
+        assert!(GLOBAL_TIMEOUT > CONNECT_TIMEOUT);
     }
 
     #[test]

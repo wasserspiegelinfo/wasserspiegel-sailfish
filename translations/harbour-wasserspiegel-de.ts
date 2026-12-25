@@ -8,8 +8,8 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
-        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Durchsuchen Sie Messstationen, verfolgen Sie Wasserstandstrends (24 h / 3 d / 7 d) und behalten Sie Ihre Lieblingsstation auf dem Startbildschirm-Cover.</translation>
+        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
+        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Öffnen Sie die Karte, um Flüsse und Stationen zu finden, Messstationen zu durchsuchen, Wasserstandstrends (24 h / 3 d / 7 d) zu verfolgen und Ihre Lieblingsstation auf dem Startbildschirm-Cover zu behalten.</translation>
     </message>
     <message>
         <source>Version</source>
@@ -28,12 +28,42 @@
         <translation>Datenquelle: PEGELONLINE</translation>
     </message>
     <message>
+        <source>Map geometry: Natural Earth (public domain)</source>
+        <translation>Kartengeometrie: Natural Earth (gemeinfrei)</translation>
+    </message>
+    <message>
         <source>TRMNL dashboard version</source>
         <translation>TRMNL-Dashboard-Version</translation>
     </message>
     <message>
         <source>Changelog</source>
         <translation>Änderungsprotokoll</translation>
+    </message>
+    <message>
+        <source>  - Map landing page with offline Germany/river map and station trends
+</source>
+        <translation>  - Kartenstartseite mit Offline-Deutschland-/Flusskarte und Stationstrends
+</translation>
+    </message>
+    <message>
+        <source>  - Map overview with reference/90-day range statuses and nearest station
+</source>
+        <translation>  - Kartenübersicht mit Referenz-/90-Tage-Bereichsstatus und nächster Station
+</translation>
+    </message>
+    <message>
+        <source>  - Quick access to recent stations and cached offline map data
+</source>
+        <translation>  - Schnellzugriff auf zuletzt verwendete Stationen und zwischengespeicherte Offline-Kartendaten
+</translation>
+    </message>
+    <message>
+        <source>  - Graceful timeout, error and catalog fallback handling
+
+</source>
+        <translation>  - Saubere Behandlung von Zeitüberschreitungen, Fehlern und Katalog-Rückfall
+
+</translation>
     </message>
     <message>
         <source>  - Migrated to the new api.wasserspiegel.info service
@@ -93,15 +123,9 @@
     </message>
     <message>
         <source>  - About page
-</source>
-        <translation>  - Über-Seite
-</translation>
-    </message>
-    <message>
-        <source>  - Demo data fallback
 
 </source>
-        <translation>  - Rückfall auf Beispieldaten
+        <translation>  - Über-Seite
 
 </translation>
     </message>
@@ -211,10 +235,6 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>Sample data - pick a station for live readings</source>
-        <translation>Beispieldaten – Station für Live-Werte auswählen</translation>
-    </message>
-    <message>
         <source>from source</source>
         <translation>ab Quelle</translation>
     </message>
@@ -232,6 +252,149 @@
     <message>
         <source>Copy</source>
         <translation>Kopieren</translation>
+    </message>
+</context>
+<context>
+    <name>MapPage</name>
+    <message>
+        <source>Wasserspiegel</source>
+        <translation>Wasserspiegel</translation>
+    </message>
+    <message>
+        <source>Search stations</source>
+        <translation>Stationen suchen</translation>
+    </message>
+    <message>
+        <source>Nearest station</source>
+        <translation>Nächste Station</translation>
+    </message>
+    <message>
+        <source>Refresh map</source>
+        <translation>Karte aktualisieren</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation>Protokolle</translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation>Über</translation>
+    </message>
+    <message>
+        <source>Search station</source>
+        <translation>Station suchen</translation>
+    </message>
+    <message>
+        <source>Catalog fallback - map overview unavailable</source>
+        <translation>Katalog-Rückfall – Kartenübersicht nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Cached - data from %1</source>
+        <translation>Zwischengespeichert – Daten vom %1</translation>
+    </message>
+    <message>
+        <source>Data from %1</source>
+        <translation>Daten vom %1</translation>
+    </message>
+    <message>
+        <source>API URL is invalid - tap to set up</source>
+        <translation>API-URL ist ungültig – zum Einrichten tippen</translation>
+    </message>
+    <message>
+        <source>Map overview unavailable - needs API v0.2.0 or newer. Tap to retry.</source>
+        <translation>Kartenübersicht nicht verfügbar – benötigt API v0.2.0 oder neuer. Zum Wiederholen tippen.</translation>
+    </message>
+    <message>
+        <source>tap to retry</source>
+        <translation>zum Wiederholen tippen</translation>
+    </message>
+    <message>
+        <source>No station with coordinates available for nearest lookup</source>
+        <translation>Keine Station mit Koordinaten für die Nächste-Suche verfügbar</translation>
+    </message>
+    <message>
+        <source>above NN</source>
+        <translation>über NN</translation>
+    </message>
+    <message>
+        <source>Rising</source>
+        <translation>Steigend</translation>
+    </message>
+    <message>
+        <source>Falling</source>
+        <translation>Fallen</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stabil</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <source>Near low</source>
+        <translation>Nahe Niedrigwasser</translation>
+    </message>
+    <message>
+        <source>Near high</source>
+        <translation>Nahe Hochwasser</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>No data / unknown</source>
+        <translation>Keine Daten / unbekannt</translation>
+    </message>
+    <message>
+        <source>±5 cm/24 h = stable</source>
+        <translation>±5 cm/24 h = stabil</translation>
+    </message>
+    <message>
+        <source>Tap a station or search to see details</source>
+        <translation>Station antippen oder suchen, um Details zu sehen</translation>
+    </message>
+    <message>
+        <source>No map stations available</source>
+        <translation>Keine Kartenstationen verfügbar</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Trend: %1 · Reference level: %2 · 90-day range: %3</source>
+        <translation>Trend: %1 · Referenzpegel: %2 · 90-Tage-Bereich: %3</translation>
+    </message>
+    <message>
+        <source>Measured %1</source>
+        <translation>Gemessen %1</translation>
+    </message>
+    <message>
+        <source>No measurement</source>
+        <translation>Keine Messung</translation>
+    </message>
+    <message>
+        <source>Stale data</source>
+        <translation>Veraltete Daten</translation>
+    </message>
+    <message>
+        <source>No current data</source>
+        <translation>Keine aktuellen Daten</translation>
+    </message>
+    <message>
+        <source>%1 km from map center</source>
+        <translation>%1 km vom Kartenmittelpunkt</translation>
+    </message>
+    <message>
+        <source>Open details</source>
+        <translation>Details öffnen</translation>
     </message>
 </context>
 <context>

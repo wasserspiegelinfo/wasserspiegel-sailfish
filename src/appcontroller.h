@@ -54,6 +54,18 @@ class AppController : public QObject
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(bool stationsLoading READ stationsLoading NOTIFY stationsLoadingChanged)
     Q_PROPERTY(QVariantList recentStations READ recentStations NOTIFY recentStationsChanged)
+    Q_PROPERTY(QVariantList quickAccessStations READ quickAccessStations NOTIFY quickAccessChanged)
+
+    // map landing overview
+    Q_PROPERTY(QVariantList mapStations READ mapStations NOTIFY mapOverviewChanged)
+    Q_PROPERTY(bool mapUsingCatalogFallback READ mapUsingCatalogFallback NOTIFY mapOverviewChanged)
+    Q_PROPERTY(bool mapLoading READ mapLoading NOTIFY mapLoadingChanged)
+    Q_PROPERTY(bool mapFromCache READ mapFromCache NOTIFY mapOverviewChanged)
+    Q_PROPERTY(QString mapFreshnessState READ mapFreshnessState NOTIFY mapOverviewChanged)
+    Q_PROPERTY(qint64 mapGeneratedAtMs READ mapGeneratedAtMs NOTIFY mapOverviewChanged)
+    Q_PROPERTY(qint64 mapFetchedAtMs READ mapFetchedAtMs NOTIFY mapOverviewChanged)
+    Q_PROPERTY(QString mapError READ mapError NOTIFY mapErrorChanged)
+    Q_PROPERTY(QString mapErrorKind READ mapErrorKind NOTIFY mapErrorChanged)
 
     // settings (QSettings-backed; API URL override only, no token)
     Q_PROPERTY(QString apiBase READ apiBase WRITE setApiBase NOTIFY settingsChanged)
@@ -77,6 +89,10 @@ public:
     Q_INVOKABLE void onStationPickerOpened();
     Q_INVOKABLE QString logText() const;
     Q_INVOKABLE void findNearestStation(double lat, double lon);
+    Q_INVOKABLE void onMapOpened();
+    Q_INVOKABLE void onMapActivated();
+    Q_INVOKABLE void reloadMapOverview();
+    Q_INVOKABLE QVariantMap findNearestMapStation(double lat, double lon);
 
     // property getters
     QString stationId() const { return m_stationId; }
@@ -104,6 +120,16 @@ public:
     QVariantList searchResults() const { return m_searchResults; }
     bool stationsLoading() const { return m_stationsLoading; }
     QVariantList recentStations() const { return m_visibleRecentStations; }
+    QVariantList quickAccessStations() const { return m_quickAccessStations; }
+    QVariantList mapStations() const { return m_mapStations; }
+    bool mapUsingCatalogFallback() const { return m_mapUsingCatalogFallback; }
+    bool mapLoading() const { return m_mapLoading; }
+    bool mapFromCache() const { return m_mapFromCache; }
+    QString mapFreshnessState() const { return m_mapFreshnessState; }
+    qint64 mapGeneratedAtMs() const { return m_mapGeneratedAtMs; }
+    qint64 mapFetchedAtMs() const { return m_mapFetchedAtMs; }
+    QString mapError() const { return m_mapError; }
+    QString mapErrorKind() const { return m_mapErrorKind; }
     QString apiBase() const { return m_apiBase; }
     bool configured() const { return !m_apiBase.isEmpty(); }
     bool needsConfig() const { return m_needsConfig; }
@@ -124,6 +150,10 @@ signals:
     void stationListReady();
     void needsConfigChanged();
     void recentStationsChanged();
+    void quickAccessChanged();
+    void mapOverviewChanged();
+    void mapLoadingChanged();
+    void mapErrorChanged();
     void nearestStationFound();
 
 private:
@@ -139,9 +169,16 @@ private:
     void setError(const QString &message, const QString &kind = QString());
     void setNeedsConfig(bool value);
     void setStationMissing(bool value);
-    void applyDemoData();
     void doFindNearest(double lat, double lon);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
+    void rebuildQuickAccessStations();
+    void loadCachedMapOverview();
+    void applyMapOverview(const wasserspiegel::FfiMapOverview &overview, bool fromCache);
+    void fetchMapOverview();
+    void maybeRefreshMapOverview();
+    void rebuildFallbackMapStations();
+    bool refreshMapFreshnessState();
+    QVariantList mapStationDataToVariantList() const;
     bool createClientFor(const QString &apiBase,
                          std::shared_ptr<ClientHolder> &out,
                          QString &errorMessage,
@@ -194,6 +231,21 @@ private:
     // and the display list with unresolved legacy entries hidden.
     QVariantList m_recentStations;
     QVariantList m_visibleRecentStations;
+    QVariantList m_quickAccessStations;
+
+    std::vector<wasserspiegel::FfiMapStation> m_mapStationData;
+    QVariantList m_mapStations;
+    bool m_mapHasOverview = false;
+    bool m_mapUsingCatalogFallback = false;
+    bool m_mapLoading = false;
+    bool m_mapFromCache = false;
+    bool m_mapRefreshFailed = false;
+    QString m_mapFreshnessState = QStringLiteral("stale");
+    qint64 m_mapGeneratedAtMs = 0;
+    qint64 m_mapFetchedAtMs = 0;
+    QString m_mapError;
+    QString m_mapErrorKind;
+    quint64 m_mapRequestGeneration = 0;
 
     double m_pendingLat = 0.0;
     double m_pendingLon = 0.0;

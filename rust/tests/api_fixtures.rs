@@ -5,9 +5,11 @@ use std::fs;
 use std::path::PathBuf;
 
 use wasserspiegel_core::client::Client;
-use wasserspiegel_core::domain::{parse_timestamp_ms, StationMetrics, StationSummary};
+use wasserspiegel_core::domain::{parse_timestamp_ms, MapOverview, StationMetrics, StationSummary};
 use wasserspiegel_core::error::CoreError;
-use wasserspiegel_core::models::{ApiError, StationListResponse, StationSummaryResponse};
+use wasserspiegel_core::models::{
+    ApiError, MapOverviewResponse, StationListResponse, StationSummaryResponse,
+};
 
 fn fixture(name: &str) -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -147,4 +149,58 @@ fn client_rejects_bad_base_urls_and_normalizes_v1() {
     ));
     let client = Client::new(" https://x.example/api/v1/ ").unwrap();
     assert_eq!(client.api_base(), "https://x.example");
+}
+
+#[test]
+fn parses_map_overview_fixture_with_missing_fields_and_unknown_status() {
+    let response: MapOverviewResponse =
+        serde_json::from_str(&fixture("map_overview_v1.json")).unwrap();
+    let overview = MapOverview::from_response(&response, 1_755_000_600_000).unwrap();
+    assert_eq!(
+        overview.generated_at_ms,
+        parse_timestamp_ms("2026-12-25T08:30:17Z").unwrap()
+    );
+    assert_eq!(overview.fetched_at_ms, 1_755_000_600_000);
+    assert_eq!(overview.period, "P90D");
+    assert_eq!(overview.unit, "cm");
+    assert_eq!(overview.stations.len(), 3);
+
+    let mannheim = &overview.stations[0];
+    assert_eq!(mannheim.name, "MANNHEIM");
+    assert_eq!(mannheim.datum, "gauge");
+    assert!(mannheim.has_latest);
+    assert_eq!(mannheim.latest_value, 211.0);
+    assert_eq!(mannheim.change_1day, 6.5);
+    assert_eq!(mannheim.stats_observation_count, 100);
+    assert_eq!(mannheim.marker_state, "rising");
+    assert_eq!(mannheim.range_status, "near_high");
+
+    let nn = &overview.stations[1];
+    assert_eq!(nn.datum, "normalnull");
+    assert!(nn.km.is_nan());
+    assert!(nn.change_3day.is_nan());
+    assert_eq!(nn.change_7day, 1.0);
+    assert!(!nn.has_stats);
+    assert_eq!(nn.marker_state, "falling");
+
+    let no_datum = &overview.stations[2];
+    assert_eq!(no_datum.datum, "");
+    assert!(!no_datum.has_latest);
+    assert!(no_datum.latest_value.is_nan());
+    assert!(no_datum.latitude.is_nan());
+    assert_eq!(no_datum.trend_status, "unknown");
+    assert_eq!(no_datum.level_status, "unknown");
+    assert_eq!(no_datum.range_status, "unknown");
+    assert_eq!(no_datum.marker_state, "unknown");
+}
+
+#[test]
+fn map_overview_envelope_requires_required_fields() {
+    let missing_stations = r#"{"generated_at":"2026-12-25T08:30:17Z","period":"P90D","unit":"cm"}"#;
+    assert!(serde_json::from_str::<MapOverviewResponse>(missing_stations).is_err());
+    let malformed = r#"{"generated_at":"2026-12-25T08:30:17Z","period":"P90D","unit":"cm","stations":[{"id":"x"}]}"#;
+    let response: MapOverviewResponse = serde_json::from_str(malformed).unwrap();
+    let overview = MapOverview::from_response(&response, 1).unwrap();
+    assert_eq!(overview.stations.len(), 1);
+    assert_eq!(overview.stations[0].marker_state, "unknown");
 }

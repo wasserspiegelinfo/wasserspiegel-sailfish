@@ -115,6 +115,70 @@ pub struct StationSummaryResponse {
     pub water_level: WaterLevelSummary,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MapTrends {
+    #[serde(default)]
+    pub p1d: Option<f64>,
+    #[serde(default)]
+    pub p3d: Option<f64>,
+    #[serde(default)]
+    pub p7d: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MapStats {
+    #[serde(default)]
+    pub start: String,
+    #[serde(default)]
+    pub end: String,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+    #[serde(default)]
+    pub observation_count: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MapOverviewStation {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub water: String,
+    #[serde(default)]
+    pub location: Location,
+    #[serde(default)]
+    pub is_active: bool,
+    #[serde(default)]
+    pub is_collectable: bool,
+    #[serde(default)]
+    pub datum: Option<String>,
+    #[serde(default)]
+    pub is_stale: bool,
+    #[serde(default)]
+    pub latest: Option<ObservationItem>,
+    #[serde(default)]
+    pub trend: MapTrends,
+    #[serde(default)]
+    pub stats: Option<MapStats>,
+    #[serde(default)]
+    pub trend_status: String,
+    #[serde(default)]
+    pub level_status: String,
+    #[serde(default)]
+    pub range_status: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct MapOverviewResponse {
+    pub generated_at: String,
+    pub period: String,
+    pub unit: String,
+    pub stations: Vec<MapOverviewStation>,
+}
+
 /// Error envelope: `{"error": "..."}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiError {

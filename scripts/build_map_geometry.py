@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Build the bundled offline Germany/river map geometry from Natural Earth.
+
+Natural Earth vector data is public domain (https://www.naturalearthdata.com/).
+This script is a manual maintenance/derivation tool; it is not run during the
+normal qmake build and the generated JSON is committed in the repo.
+"""
+
+import argparse
+import json
+import tempfile
+import urllib.request
+from pathlib import Path
+
+COUNTRIES_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
+    "geojson/ne_10m_admin_0_countries.geojson"
+)
+RIVERS_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
+    "geojson/ne_10m_rivers_lake_centerlines.geojson"
+)
+BBOX = {"min_lon": 5.4, "min_lat": 46.8, "max_lon": 15.6, "max_lat": 55.6}
+SIMPLIFY_EPS_DEG = 0.02
+
+
+def download(url: str, target: Path) -> None:
+    if target.exists():
+        return
+    print(f"downloading {url}")
+    urllib.request.urlretrieve(url, target)
+
+
+def simplify(points, eps):
+    if len(points) < 3:
+        return points
+
+    def recurse(pts):
+        if len(pts) < 3:
+            return pts
+        a, b = pts[0], pts[-1]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        den = dx * dx + dy * dy
+        max_d2 = -1.0
+        index = 0
+        for i in range(1, len(pts) - 1):
+            x, y = pts[i]
+            if den == 0:
+                d2 = (x - a[0]) ** 2 + (y - a[1]) ** 2
+            else:
+                t = max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / den))
+                px, py = a[0] + t * dx, a[1] + t * dy
+                d2 = (x - px) ** 2 + (y - py) ** 2
+            if d2 > max_d2:
+                max_d2 = d2
+                index = i
+        if max_d2 > eps * eps:
+            left = recurse(pts[: index + 1])
+            right = recurse(pts[index:])
+            return left[:-1] + right
+        return [a, b]
+
+    return recurse(points)
+
+
+def point_in_bbox(point):
+    lon, lat = point[:2]
+    return (
+        BBOX["min_lon"] <= lon <= BBOX["max_lon"]
+        and BBOX["min_lat"] <= lat <= BBOX["max_lat"]
+    )
+
+
+def round_ring(points):
+    return [[round(x, 4), round(y, 4)] for x, y in points]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--countries", type=Path)
+    parser.add_argument("--rivers", type=Path)
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=Path(__file__).resolve().parent.parent / "qml/data/germany-map.json",
+    )
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmpdir = Path(tmp)
+        countries_path = args.countries or (tmpdir / "countries.geojson")
+        rivers_path = args.rivers or (tmpdir / "rivers.geojson")
+        download(COUNTRIES_URL, countries_path)
+        download(RIVERS_URL, rivers_path)
+        countries = json.loads(countries_path.read_text())
+        rivers = json.loads(rivers_path.read_text())
+
+    germany = next(
+        f for f in countries["features"] if f["properties"].get("ISO_A3") == "DEU"
+    )
+    outline = []
+    for polygon in germany["geometry"]["coordinates"]:
+        ring = simplify(polygon[0], SIMPLIFY_EPS_DEG)
+        if len(ring) >= 3:
+            outline.append(round_ring(ring))
+
+    river_lines = []
+    for feature in rivers["features"]:
+        geometry = feature.get("geometry")
+        if not geometry:
+            continue
+        if geometry["type"] == "LineString":
+            lines = [geometry["coordinates"]]
+        elif geometry["type"] == "MultiLineString":
+            lines = geometry["coordinates"]
+        else:
+            continue
+        for line in lines:
+            if not any(point_in_bbox(p) for p in line):
+                continue
+            simplified = simplify(line, SIMPLIFY_EPS_DEG)
+            if len(simplified) >= 2:
+                river_lines.append(round_ring(simplified))
+
+    data = {
+        "attribution": (
+            "Map geometry derived from Natural Earth public-domain data "
+            "(naturalearthdata.com): ne_10m_admin_0_countries and "
+            "ne_10m_rivers_lake_centerlines, simplified."
+        ),
+        "bbox": BBOX,
+        "outline": outline,
+        "rivers": river_lines,
+    }
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    vertices = sum(len(r) for r in outline) + sum(len(r) for r in river_lines)
+    print(
+        f"wrote {args.out}: {len(outline)} outline rings, "
+        f"{len(river_lines)} river lines, {vertices} vertices, "
+        f"{args.out.stat().st_size} bytes"
+    )
+
+
+if __name__ == "__main__":
+    main()

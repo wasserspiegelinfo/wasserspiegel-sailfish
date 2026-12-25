@@ -23,12 +23,15 @@ HEADERS += src/appcontroller.h
 
 DISTFILES += qml/harbour-wasserspiegel.qml \
     qml/cover/CoverPage.qml \
+    qml/pages/MapPage.qml \
     qml/pages/DashboardPage.qml \
     qml/pages/StationPickerPage.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/AboutPage.qml \
     qml/pages/LogsPage.qml \
     qml/pages/TrendGraph.qml \
+    qml/components/MapView.qml \
+    qml/data/germany-map.json \
     rpm/wasserspiegel.changes.in \
     rpm/wasserspiegel.changes.run.in \
     rpm/wasserspiegel.spec \
