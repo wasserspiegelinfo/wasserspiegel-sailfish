@@ -3,7 +3,8 @@
 Shows the current water level, trend deltas (24 h / 3 d / 7 d) and a level
 history graph for a PegelOnline measurement station (e.g. Mannheim / Rhein)
 on an offline map landing page, plus an active cover with the current
-reading. Works offline from cache; the last selected station is remembered.
+reading. Works offline from cache; the last selected station and favorite
+stations are remembered locally.
 
 Data comes from the public wasserspiegel API at
 `https://api.wasserspiegel.info` (source: `../wasserspiegel-api`). Public
@@ -202,10 +203,22 @@ new build). Then launch **Wasserspiegel** from the app grid.
 3. Tap a marker to preview a station card (latest level, 24 h delta,
    trend/reference/90-day range statuses, measurement time, stale/no-data
    state) without changing recents. **Open details** commits the station and
-   opens the existing dashboard. Recent stations appear in the quick-access
-   strip (primary tap opens dashboard, locate centers the station when it has
-   coordinates); with no history yet, two suggested stations from the bundled
-   location snapshot fill the strip. **Nearest to map center** finds the
+   opens the existing dashboard. Recent stations appear first in the
+   quick-access strip (primary tap opens dashboard, locate centers the station
+   when it has coordinates), followed by favorite stations filling remaining
+   slots up to the cap of three; suggestions from the bundled location
+   snapshot appear only when there are no saved, recent, or favorite
+   stations. Unavailable favorites remain stored as dimmed/removable chips.
+   **Favorites** in the pull-down menu lists every favorite, opens the
+   dashboard on tap when available, removes favorites in place, and locates
+   favorites with finite map coordinates. Star buttons on the map preview
+   card, dashboard header, and picker rows toggle favorites locally
+   (`stations/favorites` in settings); legacy UUID favorites migrate like
+   saved/recent stations. Favorites stay usable offline from stored/cached or
+   bundled metadata; a missing slug favorite is marked unavailable only after
+   a successful non-empty network catalog fetch, remains removable, and
+   resets to available after restart or offline/fetch failure until the next
+   successful catalog fetch. **Nearest to map center** finds the
    closest geolocated station to the current map center using cached
    coordinates without starting device location acquisition.
 4. **Nearby stations (GPS)** is an explicit one-shot lookup started from the
@@ -233,10 +246,12 @@ new build). Then launch **Wasserspiegel** from the app grid.
    RHEIN); selecting a station there commits it and opens the dashboard.
    The full catalog is fetched across `/api/v1/stations` pages and cached;
    the picker refreshes a cached catalog older than 24 hours in the
-   background. Nearby ranking works offline from cached catalog or bundled
-   locations when available.
+   background. Picker rows have a star button to favorite/unfavorite without
+   selecting or closing the picker. Nearby ranking works offline from cached
+   catalog or bundled locations when available.
 6. The dashboard shows the current level, measurement time, deltas and the
-   trend graph (24 h / 3 d / 10 d). Back returns to the preserved map
+   trend graph (24 h / 3 d / 10 d), with a star button beside the header to
+   favorite/unfavorite the selected station. Back returns to the preserved map
    viewport/preview. Pull down for Refresh / Change station / Settings.
 7. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
@@ -249,8 +264,8 @@ new build). Then launch **Wasserspiegel** from the app grid.
    `QtLocation` or QML `QtPositioning` dependency. The C++ controller uses
    `QGeoPositionInfoSource` (`QT += positioning` / allowed
    `pkgconfig(Qt5Positioning)`), with only the `Location` Sailjail
-   permission. Favorites/star toggles, shippability claims, colored river
-   segments and map filters/layers are out of scope for this iteration.
+   permission. Shippability claims, colored river segments and map
+   filters/layers are out of scope for this iteration.
 9. The live combined service reports v0.3.0 via `/healthz`; unified
    `datum`/Normalnull fields were added after the deployed v0.3.0 version
    bump and may be absent from the live overview until that backend deploy
@@ -432,4 +447,3 @@ rpm --import keyfile.gpg
 ## Roadmap
 
 - Background cover refresh
-- Multiple favourites (issue #7)

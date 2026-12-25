@@ -277,3 +277,25 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Unset off-map/overlay states need explicit touch/visibility handling on device.** Add
   pointer-absorbing backgrounds to map overlay panels so taps in padding/labels do not fall
   through to map pan gestures, and highlight the map GPS button while a lookup is busy.
+
+## From implementation — `add-favorite-stations`
+
+- **Run the build/lupdate before finalizing `.ts` files.** `lupdate` can reorder contexts and
+  fill duplicate-source translations via its same-text heuristic while marking them
+  `type="unfinished"`; after a build, grep the German catalog for `unfinished` and clear any
+  markers on non-empty translations before committing, or `lrelease -nounfinished` will skip
+  those strings. Verify the clean-tree build leaves `.ts` files unchanged.
+
+
+## From device verification — `add-favorite-stations`
+
+- **Treat provider `QGeoPositionInfoSource::updateTimeout` as advisory, not the app deadline.** Sailfish GeoClue can emit `updateTimeout` within seconds even when `requestUpdate(15000)` was requested; wiring it straight to the terminal timeout handler aborted lookups before the app-owned 15 s deadline and made Retry look ineffective. Keep the app timer authoritative, ignore early provider timeouts, and show an inline `BusyIndicator` with the locating/refining text and Cancel until the app deadline or a fix arrives.
+- **A `PullDownMenu` inside a short chrome `Flickable` needs a full-height hit area only after the drag finishes.** Menu items rendered below the flickable height were visible but received no touch events (taps fell through to the map). Expand the flickable height while the menu is active, but gate it on `!flickable.dragging` so height changes do not disturb the pull-down gesture; verify all menu entries from the map page on device.
+
+
+## From PR reviews — `add-favorite-stations` PR #15 (Gemini Helium + GPT Sol)
+
+- **A hit-area-only overlay must not change the underlying map's layout.** Expanding a chrome `Flickable` over the map to make pull-down menu items tappable collapsed `MapView` when it was anchored to `chromeFlickable.bottom`, resetting the viewport via `clampHeight`. Anchor the map to a stable chrome height and only raise/expand the menu overlay's hit area/z-order; verify pan/zoom survival and Nearest-to-map-center with the menu open.
+- **Reject empty catalogs before writing cache and scope catalog caches by normalized API base.** Writing `stations.json` before rejecting `[]` destroys the last offline catalog/legacy mapping; an unscoped catalog cache can let a previous server overwrite or destructively migrate favorites after a client swap. Use a versioned envelope with normalized `api_base` (like the overview cache), fail closed on empty writes, and test offline reload after a rejected empty response.
+- **Persisted IDs need the client's validation and canonical catalog spelling.** Case-variant slugs can match case-insensitively for availability but fail exact map lookup/API requests; malformed IDs can be stored and later fail as configuration errors. Reuse one Rust validator across persistence/FFI, canonicalize slug favorites from catalog metadata, and normalize map/QML lookup keys.
+- **A provider timeout is advisory; keep acquisition bounded within the app window.** Ignoring early `updateTimeout` alone can leave a spinner running after GeoClue stops a one-shot request or returns a stale hint; re-request the remaining time within the original deadline and stop on first fresh fix/cancel/expiry. Also gate UI actions like Locate on availability, not just coordinates.

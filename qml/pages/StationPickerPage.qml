@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: page
@@ -125,13 +126,25 @@ Page {
                 width: parent.width - 2 * Theme.paddingMedium
                 spacing: Theme.paddingSmall
 
-                Label {
+                Row {
                     visible: page.pickerStatusText() !== ""
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.highlightColor
-                    text: page.pickerStatusText()
+                    spacing: Theme.paddingSmall
+
+                    BusyIndicator {
+                        id: pickerStatusBusy
+                        size: BusyIndicatorSize.ExtraSmall
+                        running: page.pickerBusy
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        width: parent.width - parent.spacing - pickerStatusBusy.width
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.highlightColor
+                        text: page.pickerStatusText()
+                    }
                 }
 
                 Label {
@@ -266,7 +279,7 @@ Page {
                 anchors {
                     left: parent.left
                     leftMargin: Theme.horizontalPageMargin
-                    right: distanceLabel.left
+                    right: trailingRow.left
                     rightMargin: Theme.paddingMedium
                     verticalCenter: parent.verticalCenter
                 }
@@ -275,18 +288,33 @@ Page {
                 truncationMode: TruncationMode.Fade
             }
 
-            Label {
-                id: distanceLabel
-                visible: delegate.hasDistance
+            Row {
+                id: trailingRow
                 anchors {
                     right: parent.right
                     rightMargin: Theme.horizontalPageMargin
                     verticalCenter: parent.verticalCenter
                 }
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: delegate.hasDistance
-                      ? Number(modelData.distanceKm).toFixed(1) + " km" : ""
+                spacing: Theme.paddingSmall
+
+                Label {
+                    id: distanceLabel
+                    visible: delegate.hasDistance
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: delegate.hasDistance
+                          ? Number(modelData.distanceKm).toFixed(1) + " km" : ""
+                }
+
+                FavoriteButton {
+                    width: Theme.itemSizeSmall
+                    height: Theme.itemSizeSmall
+                    favorite: appController.favoriteIds.indexOf(
+                                  (modelData.id || "").toLowerCase()) !== -1
+                    onClicked: appController.toggleFavorite(
+                                   modelData.id, modelData.name, modelData.water)
+                }
             }
 
             onClicked: {

@@ -17,7 +17,7 @@ Page {
     property string lastUserCenterKey: ""
     property bool nearbyListDismissed: false
 
-    readonly property var previewStation: page.stationById[page.previewStationId]
+    readonly property var previewStation: page.stationForId(page.previewStationId)
         || ((page.previewFallbackStation
              && page.previewFallbackStation.id === page.previewStationId)
             ? page.previewFallbackStation : null)
@@ -78,11 +78,11 @@ Page {
         var lookup = {}
         for (var i = 0; i < list.length; ++i) {
             if (list[i] && list[i].id)
-                lookup[list[i].id] = list[i]
+                lookup[String(list[i].id).toLowerCase()] = list[i]
         }
         stationList = list
         stationById = lookup
-        if (previewStationId !== "" && !lookup[previewStationId]
+        if (previewStationId !== "" && !lookup[String(previewStationId).toLowerCase()]
                 && !(previewFallbackStation && previewFallbackStation.id === previewStationId)) {
             closePreview()
         }
@@ -164,8 +164,14 @@ Page {
             || appController.mapUsingCatalogFallback
     }
 
+    function stationForId(id) {
+        if (!id)
+            return null
+        return page.stationById[String(id).toLowerCase()] || null
+    }
+
     function hasCoordinates(id) {
-        var s = stationById[id]
+        var s = stationForId(id)
         return !!(s && isFinite(s.latitude) && isFinite(s.longitude))
     }
 
@@ -186,7 +192,7 @@ Page {
     function locateStation(station) {
         if (!station)
             return
-        var s = stationById[station.id]
+        var s = stationForId(station.id)
         if (!s || !isFinite(s.latitude) || !isFinite(s.longitude))
             return
         mapView.centerOn(s.latitude, s.longitude)
@@ -200,7 +206,7 @@ Page {
         var center = mapView.centerLatLon()
         var result = appController.findNearestMapStation(center.lat, center.lon)
         if (result.found) {
-            var s = stationById[result.id]
+            var s = stationForId(result.id)
             if (s && isFinite(s.latitude) && isFinite(s.longitude))
                 mapView.centerOn(s.latitude, s.longitude)
             previewFallbackStation = null
@@ -286,17 +292,24 @@ Page {
             left: parent.left
             right: parent.right
         }
-        height: chromeColumn.height
+        height: (chromeMenu.active && !chromeFlickable.dragging) ? parent.height : chromeColumn.height
+        z: chromeMenu.active ? 30 : 0
         contentHeight: chromeColumn.height
         interactive: true
         flickableDirection: Flickable.VerticalFlick
 
         PullDownMenu {
+            id: chromeMenu
             busy: appController.mapLoading
             MenuItem {
                 text: qsTr("Search stations")
                 onClicked: pageStack.push(Qt.resolvedUrl("StationPickerPage.qml"),
                                           { openDashboardOnSelect: true })
+            }
+            MenuItem {
+                text: qsTr("Favorites")
+                onClicked: pageStack.push(Qt.resolvedUrl("FavoritesPage.qml"),
+                                          { mapPage: page })
             }
             MenuItem {
                 text: qsTr("Nearest to map center")
@@ -340,10 +353,15 @@ Page {
 
                 delegate: BackgroundItem {
                     id: quickDelegate
+                    readonly property bool isFavoriteItem: modelData.isFavorite === true
+                    readonly property bool isAvailable: modelData.available !== false
+                    readonly property bool showLocate: isAvailable
+                        && page.hasCoordinates(modelData.id)
+                    readonly property bool showRemove: isFavoriteItem && !isAvailable
                     width: Math.max(Theme.itemSizeLarge * 2,
                                     quickNameLabel.implicitWidth
-                                    + (page.hasCoordinates(modelData.id)
-                                       ? Theme.itemSizeSmall : 0)
+                                    + (showLocate ? Theme.itemSizeSmall : 0)
+                                    + (showRemove ? Theme.itemSizeSmall : 0)
                                     + 2 * Theme.horizontalPageMargin)
                     height: Theme.itemSizeSmall
 
@@ -355,20 +373,36 @@ Page {
                             verticalCenter: parent.verticalCenter
                         }
                         font.pixelSize: Theme.fontSizeExtraSmall
-                        color: quickDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        color: (quickDelegate.highlighted && quickDelegate.isAvailable)
+                               ? Theme.highlightColor
+                               : (quickDelegate.isAvailable
+                                  ? Theme.primaryColor : Theme.secondaryColor)
                         text: modelData.name + " / " + modelData.water
+                              + (quickDelegate.isAvailable ? "" : " · " + qsTr("Unavailable"))
                     }
 
                     IconButton {
                         anchors.right: parent.right
                         width: Theme.itemSizeSmall
                         height: Theme.itemSizeSmall
-                        visible: page.hasCoordinates(modelData.id)
+                        visible: quickDelegate.showLocate
                         icon.source: "image://theme/icon-m-location"
                         onClicked: page.locateStation(modelData)
                     }
 
-                    onClicked: page.commitStation(modelData)
+                    FavoriteButton {
+                        anchors.right: parent.right
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        visible: quickDelegate.showRemove
+                        favorite: true
+                        onClicked: appController.removeFavorite(modelData.id)
+                    }
+
+                    onClicked: {
+                        if (quickDelegate.isAvailable)
+                            page.commitStation(modelData)
+                    }
                 }
             }
 
@@ -498,7 +532,8 @@ Page {
     MapView {
         id: mapView
         anchors {
-            top: chromeFlickable.bottom
+            top: parent.top
+            topMargin: chromeColumn.height
             left: parent.left
             right: parent.right
             bottom: parent.bottom
@@ -506,7 +541,7 @@ Page {
         stations: page.stationList
         selectedStationId: page.previewStationId
         fallbackSelectedStation: (page.previewStation
-            && !page.stationById[page.previewStationId]) ? page.previewStation : null
+            && !page.stationForId(page.previewStationId)) ? page.previewStation : null
         userLatitude: appController.mapUserLatitude
         userLongitude: appController.mapUserLongitude
         userAccuracyM: appController.mapUserAccuracyM
@@ -604,13 +639,25 @@ Page {
                     }
                 }
 
-                Label {
+                Row {
                     visible: page.mapLocationStatusText() !== ""
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.highlightColor
-                    text: page.mapLocationStatusText()
+                    spacing: Theme.paddingSmall
+
+                    BusyIndicator {
+                        id: mapStatusBusy
+                        size: BusyIndicatorSize.ExtraSmall
+                        running: page.mapLocationBusy
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+
+                    Label {
+                        width: parent.width - parent.spacing - mapStatusBusy.width
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.highlightColor
+                        text: page.mapLocationStatusText()
+                    }
                 }
 
                 Label {
@@ -726,7 +773,8 @@ Page {
                     Label {
                         id: cardTitle
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - cardCloseButton.width - parent.spacing
+                        width: parent.width - cardFavoriteButton.width
+                               - cardCloseButton.width - 2 * parent.spacing
                         font.pixelSize: Theme.fontSizeMedium
                         font.bold: true
                         color: Theme.highlightColor
@@ -734,6 +782,23 @@ Page {
                         text: page.previewStation
                               ? page.previewStation.name + " / " + page.previewStation.water
                               : ""
+                    }
+                    FavoriteButton {
+                        id: cardFavoriteButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        visible: page.previewStation !== null
+                        favorite: page.previewStation !== null
+                                  && appController.favoriteIds.indexOf(
+                                         (page.previewStation.id || "").toLowerCase()) !== -1
+                        onClicked: {
+                            if (page.previewStation) {
+                                appController.toggleFavorite(
+                                    page.previewStation.id,
+                                    page.previewStation.name,
+                                    page.previewStation.water)
+                            }
+                        }
                     }
                     IconButton {
                         id: cardCloseButton

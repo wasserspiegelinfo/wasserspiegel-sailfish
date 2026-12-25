@@ -116,7 +116,7 @@ The app SHALL NOT auto-delete stored slug favorites whose ID is absent from a lo
 
 ### Requirement: Favorites page lists and manages all favorites
 
-The app SHALL provide a Favorites page reachable from the map PullDownMenu entry **Favorites** listing every visible favorite in stored order, including unavailable ones. Rows SHALL show name/river, allow removal always, open the dashboard on primary tap only when available, offer locate when the station has finite coordinates in the current map display (returning to the map and centering/highlighting/previewing), show an empty state, and work offline.
+The app SHALL provide a Favorites page reachable from the map PullDownMenu entry **Favorites** listing every visible favorite in stored order, including unavailable ones. Rows SHALL show name/river, allow removal always, open the dashboard on primary tap only when available, offer locate only for available favorites with finite coordinates in the current map display (returning to the map and centering/highlighting/previewing), show an empty state, and work offline.
 
 #### Scenario: Map menu opens the favorites page
 - **WHEN** the user selects **Favorites** from the map PullDownMenu
@@ -135,11 +135,11 @@ The app SHALL provide a Favorites page reachable from the map PullDownMenu entry
 - **THEN** primary tap does not open its dashboard, the row shows its unavailable state, and its remove action still works
 
 #### Scenario: Locate from the favorites page centers the station
-- **WHEN** the user activates locate on a favorite whose station has finite coordinates in the current map data (`appController.mapStations` / MapPage station lookup)
+- **WHEN** the user activates locate on an available favorite whose station has finite coordinates in the current map data (`appController.mapStations` / MapPage station lookup)
 - **THEN** the app returns to the map, centers and highlights that station, and opens its preview card
 
-#### Scenario: Locate is unavailable without coordinates
-- **WHEN** a favorite's station has missing/non-finite coordinates or is absent from current map data
+#### Scenario: Locate is unavailable without coordinates or when unavailable
+- **WHEN** a favorite's station has missing/non-finite coordinates, is absent from current map data, or the favorite is marked unavailable
 - **THEN** its locate action is hidden or disabled while its remove action remains available
 
 #### Scenario: Empty favorites page is clear

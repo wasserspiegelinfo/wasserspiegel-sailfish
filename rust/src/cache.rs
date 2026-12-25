@@ -18,6 +18,7 @@ use crate::models::ExternalId;
 
 const CACHE_VERSION_DIR: &str = "v2";
 const MAP_OVERVIEW_SCHEMA_VERSION: u32 = 1;
+const STATIONS_SCHEMA_VERSION: u32 = 1;
 
 /// Distinguishes simultaneous tmp files from concurrent workers.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -248,6 +249,14 @@ struct MapOverviewEnvelope {
     payload: SerializableMapOverview,
 }
 
+#[derive(Serialize, Deserialize)]
+struct StationsEnvelope {
+    schema_version: u32,
+    api_base: String,
+    fetched_at_ms: i64,
+    payload: Vec<SerializableSummary>,
+}
+
 #[derive(Default)]
 pub struct Cache {
     dir: Option<PathBuf>,
@@ -262,9 +271,16 @@ impl Cache {
 
     // ---- stations list ----
 
-    pub fn store_stations(&self, stations: &[StationSummary]) -> CoreResult<i64> {
+    pub fn store_stations(&self, stations: &[StationSummary], api_base: &str) -> CoreResult<i64> {
+        if stations.is_empty() {
+            return Err(CoreError::IncompleteCatalog(
+                "refusing to cache an empty station catalog".into(),
+            ));
+        }
         let now = chrono::Utc::now().timestamp_millis();
-        let env = CachedEnvelope {
+        let env = StationsEnvelope {
+            schema_version: STATIONS_SCHEMA_VERSION,
+            api_base: api_base.to_string(),
             fetched_at_ms: now,
             payload: stations
                 .iter()
@@ -283,8 +299,19 @@ impl Cache {
         Ok(now)
     }
 
-    pub fn load_stations(&self) -> CoreResult<(Vec<StationSummary>, i64)> {
-        let env: CachedEnvelope<Vec<SerializableSummary>> = self.read_json("stations.json")?;
+    pub fn load_stations(&self, api_base: &str) -> CoreResult<(Vec<StationSummary>, i64)> {
+        let env: StationsEnvelope = self.read_json("stations.json")?;
+        if env.schema_version != STATIONS_SCHEMA_VERSION {
+            return Err(CoreError::Cache(format!(
+                "unsupported station cache schema {}",
+                env.schema_version
+            )));
+        }
+        if env.api_base != api_base {
+            return Err(CoreError::NotFound(
+                "no cached station list for configured API base".into(),
+            ));
+        }
         Ok((
             env.payload
                 .into_iter()
@@ -474,6 +501,8 @@ mod tests {
         }
     }
 
+    const BASE: &str = "https://api.example";
+
     fn temp_cache(dir: &std::path::Path) -> Cache {
         let mut c = Cache::default();
         c.set_dir(dir.to_string_lossy().into());
@@ -506,8 +535,8 @@ mod tests {
                 id: "uuid-bonn".into(),
             }],
         }];
-        cache.store_stations(&stations).unwrap();
-        let (loaded, _) = cache.load_stations().unwrap();
+        cache.store_stations(&stations, BASE).unwrap();
+        let (loaded, _) = cache.load_stations(BASE).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].name, "BONN");
         assert_eq!(loaded[0].external_ids[0].id, "uuid-bonn");
@@ -552,8 +581,8 @@ mod tests {
             longitude: f64::NAN,
             external_ids: vec![],
         }];
-        cache.store_stations(&stations).unwrap();
-        let (loaded, _) = cache.load_stations().unwrap();
+        cache.store_stations(&stations, BASE).unwrap();
+        let (loaded, _) = cache.load_stations(BASE).unwrap();
         assert!(loaded[0].km.is_nan());
         assert!(loaded[0].latitude.is_nan());
         assert!(loaded[0].longitude.is_nan());
@@ -570,7 +599,65 @@ mod tests {
         let cache = temp_cache(tmp.path());
         assert!(!legacy_stations.exists());
         assert!(!legacy_metrics.exists());
-        assert!(matches!(cache.load_stations(), Err(CoreError::NotFound(_))));
+        assert!(matches!(
+            cache.load_stations(BASE),
+            Err(CoreError::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn empty_station_catalog_does_not_replace_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let stations = vec![StationSummary {
+            id: "rhein-bonn".into(),
+            name: "BONN".into(),
+            water: "RHEIN".into(),
+            km: 654.3,
+            latitude: 1.0,
+            longitude: 2.0,
+            external_ids: vec![],
+        }];
+        let stored_at = cache.store_stations(&stations, BASE).unwrap();
+        let err = cache.store_stations(&[], BASE).unwrap_err();
+        assert!(matches!(err, CoreError::IncompleteCatalog(_)));
+        let (loaded, fetched_at) = cache.load_stations(BASE).unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "rhein-bonn");
+        assert_eq!(fetched_at, stored_at);
+    }
+
+    #[test]
+    fn station_cache_is_scoped_to_api_base() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let station = |id: &str| StationSummary {
+            id: id.into(),
+            name: id.to_uppercase(),
+            water: "RIVER".into(),
+            km: f64::NAN,
+            latitude: f64::NAN,
+            longitude: f64::NAN,
+            external_ids: vec![],
+        };
+        cache
+            .store_stations(&[station("from-a")], "https://a.example")
+            .unwrap();
+        assert!(matches!(
+            cache.load_stations("https://b.example"),
+            Err(CoreError::NotFound(_))
+        ));
+        let (loaded, _) = cache.load_stations("https://a.example").unwrap();
+        assert_eq!(loaded[0].id, "from-a");
+        cache
+            .store_stations(&[station("from-b")], "https://b.example")
+            .unwrap();
+        let (loaded, _) = cache.load_stations("https://b.example").unwrap();
+        assert_eq!(loaded[0].id, "from-b");
+        assert!(matches!(
+            cache.load_stations("https://a.example"),
+            Err(CoreError::NotFound(_))
+        ));
     }
 
     #[test]
@@ -583,7 +670,10 @@ mod tests {
             "{not json",
         )
         .unwrap();
-        assert!(matches!(cache.load_stations(), Err(CoreError::Cache(_))));
+        assert!(matches!(
+            cache.load_stations(BASE),
+            Err(CoreError::Cache(_))
+        ));
     }
 
     #[test]

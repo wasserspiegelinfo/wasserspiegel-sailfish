@@ -23,7 +23,7 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.primaryColor
-                text: qsTr("Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.")
+                text: qsTr("Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d), star favorite stations for quick map access, and keep your favourite station on the home screen cover.")
             }
 
             SectionHeader {
@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.5.0"
+                value: "0.6.0"
             }
 
             SectionHeader {
@@ -126,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.5.0\n" +
+                text: "0.6.0\n" +
+                      qsTr("  - Favorite stations with star toggles on dashboard, map preview, and picker\n") +
+                      qsTr("  - Favorites page with remove, open, and locate actions\n") +
+                      qsTr("  - Favorite stations in quick access with offline and migration support\n\n") +
+                      "0.5.0\n" +
                       qsTr("  - Explicit one-shot GPS nearby stations on the map and picker\n") +
                       qsTr("  - Top-3 results with distance, accuracy, cancel, and retry guidance\n") +
                       qsTr("  - Recent-location hint, 15 s deadline, and no raw coordinate persistence\n\n") +

@@ -8,7 +8,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
+        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d), star favorite stations for quick map access, and keep your favourite station on the home screen cover.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -140,6 +140,22 @@
         <source>  - Initial release</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - Favorite stations with star toggles on dashboard, map preview, and picker
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Favorites page with remove, open, and locate actions
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Favorite stations in quick access with offline and migration support
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -173,6 +189,10 @@
     </message>
     <message>
         <source>Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Station catalog was empty</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -255,6 +275,32 @@
     </message>
     <message>
         <source>Last measurement</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FavoriteButton</name>
+    <message>
+        <source>Add to favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FavoritesPage</name>
+    <message>
+        <source>Favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No favorite stations yet</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -445,6 +491,14 @@
     </message>
     <message>
         <source>%1 km from map center</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -33,6 +33,18 @@ pub struct MigrationResult {
     pub catalog_applied: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct FavoriteMigrationResult {
+    /// Favorite records suitable for display/persisting; unresolved legacy
+    /// UUIDs are hidden or removed as defined by `migrate_favorites`.
+    pub favorites: Vec<RecentStation>,
+    /// True when a complete non-empty catalog was available and legacy
+    /// cleanup may be persisted.
+    pub catalog_applied: bool,
+    /// True when legacy UUID favorites are still hidden pending a catalog.
+    pub has_pending_legacy: bool,
+}
+
 /// Legacy station IDs are UUID-shaped: 8-4-4-4-12 hex characters.
 pub fn is_legacy_uuid(id: &str) -> bool {
     let bytes = id.as_bytes();
@@ -54,6 +66,13 @@ pub fn is_legacy_uuid(id: &str) -> bool {
         }
     }
     true
+}
+
+fn find_by_station_id(catalog: &[StationSummary], id: &str) -> Option<StationSummary> {
+    catalog
+        .iter()
+        .find(|station| station.id.eq_ignore_ascii_case(id))
+        .cloned()
 }
 
 fn find_by_external_id(catalog: &[StationSummary], external_id: &str) -> Option<StationSummary> {
@@ -98,9 +117,110 @@ fn migrate_recents(
             out.push(recent.clone());
         }
     }
-    // Preserve order while deduplicating by resolved ID.
+    // Preserve order while deduplicating case-insensitively by resolved ID.
+    dedupe_recent_case_insensitive(out)
+}
+
+fn dedupe_recent_case_insensitive(items: Vec<RecentStation>) -> Vec<RecentStation> {
     let mut seen = std::collections::HashSet::new();
-    out.retain(|recent| seen.insert(recent.id.clone()));
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        if seen.insert(item.id.to_ascii_lowercase()) {
+            out.push(item);
+        }
+    }
+    out
+}
+
+/// Migrate favorite records. While no complete non-empty catalog is available,
+/// legacy UUID entries are hidden without being dropped; once one is available
+/// they resolve to slug IDs or are dropped, while non-legacy slug favorites are
+/// kept even when absent from the catalog.
+pub fn migrate_favorites(
+    favorites: &[RecentStation],
+    catalog: Option<&[StationSummary]>,
+) -> FavoriteMigrationResult {
+    let favorites: Vec<RecentStation> = favorites
+        .iter()
+        .filter(|f| crate::client::is_valid_station_id(&f.id))
+        .cloned()
+        .collect();
+    let has_pending_legacy = favorites.iter().any(|f| is_legacy_uuid(&f.id));
+    let Some(catalog) = catalog.filter(|catalog| !catalog.is_empty()) else {
+        let visible = favorites
+            .iter()
+            .filter(|f| !is_legacy_uuid(&f.id))
+            .cloned()
+            .collect();
+        return FavoriteMigrationResult {
+            favorites: dedupe_recent_case_insensitive(visible),
+            catalog_applied: false,
+            has_pending_legacy,
+        };
+    };
+
+    let mut resolved = Vec::with_capacity(favorites.len());
+    for favorite in favorites {
+        if is_legacy_uuid(&favorite.id) {
+            if let Some(station) = find_by_external_id(catalog, &favorite.id) {
+                resolved.push(RecentStation {
+                    id: station.id,
+                    name: station.name,
+                    water: station.water,
+                });
+            }
+        } else if let Some(station) = find_by_station_id(catalog, &favorite.id) {
+            resolved.push(RecentStation {
+                id: station.id,
+                name: station.name,
+                water: station.water,
+            });
+        } else {
+            resolved.push(favorite.clone());
+        }
+    }
+    FavoriteMigrationResult {
+        favorites: dedupe_recent_case_insensitive(resolved),
+        catalog_applied: true,
+        has_pending_legacy: false,
+    }
+}
+
+/// Resolve a legacy station ID through the catalog. Returns None when no
+/// complete non-empty catalog is available, when the ID is not legacy, or
+/// when the catalog has no matching external ID.
+pub fn resolve_legacy_station_id(
+    id: &str,
+    catalog: Option<&[StationSummary]>,
+) -> Option<StationSummary> {
+    if !is_legacy_uuid(id) {
+        return None;
+    }
+    let catalog = catalog.filter(|catalog| !catalog.is_empty())?;
+    find_by_external_id(catalog, id)
+}
+
+/// Merge last, recent, and favorite entries preserving source order, skipping
+/// empty/legacy IDs, deduplicating case-insensitively, and capping at `limit`.
+pub fn merge_quick_access(
+    last: &[RecentStation],
+    recents: &[RecentStation],
+    favorites: &[RecentStation],
+    limit: usize,
+) -> Vec<RecentStation> {
+    let mut out = Vec::with_capacity(limit.min(last.len() + recents.len() + favorites.len()));
+    let mut seen = std::collections::HashSet::new();
+    for item in last.iter().chain(recents.iter()).chain(favorites.iter()) {
+        if out.len() >= limit {
+            break;
+        }
+        if item.id.is_empty() || is_legacy_uuid(&item.id) {
+            continue;
+        }
+        if seen.insert(item.id.to_ascii_lowercase()) {
+            out.push(item.clone());
+        }
+    }
     out
 }
 
@@ -266,5 +386,126 @@ mod tests {
         assert_eq!(result.state, MigrationState::Resolved);
         assert!(result.resolved.is_none());
         assert!(!result.catalog_applied);
+    }
+
+    fn favorite(id: &str, name: &str) -> RecentStation {
+        RecentStation {
+            id: id.into(),
+            name: name.into(),
+            water: "RIVER".into(),
+        }
+    }
+
+    #[test]
+    fn favorites_migrate_legacy_ids_case_insensitively_and_dedupe() {
+        let catalog = vec![
+            station("other-match", "other", UUID),
+            station("rhein-mannheim", "pegelonline", UUID),
+            station("bonn", "pegelonline", "other-uuid"),
+        ];
+        let favorites = vec![
+            favorite(&UUID.to_ascii_uppercase(), "OLD"),
+            favorite("Rhein-Mannheim", "DUP"),
+            favorite("BONN", "DUP"),
+            favorite("bonn", "BONN"),
+            favorite("kept-slug", "KEPT"),
+        ];
+        let result = migrate_favorites(&favorites, Some(catalog.as_slice()));
+        assert!(result.catalog_applied);
+        assert!(!result.has_pending_legacy);
+        assert_eq!(
+            result
+                .favorites
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["rhein-mannheim", "bonn", "kept-slug"]
+        );
+        // pegelonline mapping wins and slug case is canonicalized.
+        assert_eq!(result.favorites[0].name, "RHEIN-MANNHEIM");
+        // Non-legacy slug absent from catalog is retained.
+        assert!(result.favorites.iter().any(|f| f.id == "kept-slug"));
+    }
+
+    #[test]
+    fn favorites_drop_malformed_ids() {
+        let catalog = vec![station("bonn", "pegelonline", "other-uuid")];
+        let favorites = vec![
+            favorite("bad/id", "BAD"),
+            favorite("a b", "BAD"),
+            favorite("missing-slug", "MISSING"),
+        ];
+        let result = migrate_favorites(&favorites, Some(catalog.as_slice()));
+        assert_eq!(
+            result
+                .favorites
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["missing-slug"]
+        );
+    }
+
+    #[test]
+    fn favorites_pending_hides_legacy_without_rewriting() {
+        let favorites = vec![favorite(UUID, "OLD"), favorite("bonn", "BONN")];
+        let pending = migrate_favorites(&favorites, None);
+        assert!(!pending.catalog_applied);
+        assert!(pending.has_pending_legacy);
+        assert_eq!(pending.favorites.len(), 1);
+        assert_eq!(pending.favorites[0].id, "bonn");
+
+        let empty_catalog = migrate_favorites(&favorites, Some(&[]));
+        assert_eq!(empty_catalog, pending);
+    }
+
+    #[test]
+    fn favorites_drop_unresolved_legacy_only_with_usable_catalog() {
+        let catalog = vec![station("bonn", "pegelonline", "different")];
+        let favorites = vec![favorite(UUID, "OLD"), favorite("missing-slug", "MISSING")];
+        let result = migrate_favorites(&favorites, Some(catalog.as_slice()));
+        assert!(result.catalog_applied);
+        assert!(!result.has_pending_legacy);
+        assert_eq!(result.favorites.len(), 1);
+        assert_eq!(result.favorites[0].id, "missing-slug");
+    }
+
+    #[test]
+    fn resolve_legacy_station_id_handles_pending_and_uppercase() {
+        let catalog = vec![station("rhein-mannheim", "pegelonline", UUID)];
+        let resolved =
+            resolve_legacy_station_id(&UUID.to_ascii_uppercase(), Some(catalog.as_slice()))
+                .unwrap();
+        assert_eq!(resolved.id, "rhein-mannheim");
+        assert!(resolve_legacy_station_id(UUID, None).is_none());
+        assert!(resolve_legacy_station_id(UUID, Some(&[])).is_none());
+        assert!(resolve_legacy_station_id("rhein-mannheim", Some(catalog.as_slice())).is_none());
+    }
+
+    #[test]
+    fn merge_quick_access_orders_dedupes_and_caps_case_insensitively() {
+        let last = vec![favorite("last", "LAST")];
+        let recents = vec![
+            favorite("LAST", "DUP"),
+            favorite("recent-a", "A"),
+            favorite("recent-b", "B"),
+        ];
+        let favorites = vec![
+            favorite("RECENT-A", "DUP"),
+            favorite("fav-a", "FAV"),
+            favorite("fav-b", "FAV2"),
+        ];
+        let merged = merge_quick_access(&last, &recents, &favorites, 3);
+        assert_eq!(
+            merged.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(),
+            vec!["last", "recent-a", "recent-b"]
+        );
+        let merged = merge_quick_access(&[], &[], &favorites, 3);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].id, "RECENT-A");
+        assert_eq!(merged[1].id, "fav-a");
+        assert_eq!(merged[2].id, "fav-b");
+        assert!(merge_quick_access(&[], &[], &[], 3).is_empty());
+        assert!(merge_quick_access(&last, &recents, &favorites, 0).is_empty());
     }
 }
