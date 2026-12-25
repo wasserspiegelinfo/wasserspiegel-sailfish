@@ -1079,7 +1079,7 @@ void AppController::setBundledMapStations(const QVariantList &stations)
         parsed.push_back(s);
     }
     m_bundledMapStationData = std::move(parsed);
-    m_bundledStationsSettled = true;
+    m_bundledStationsLoading = false;
     rebuildQuickAccessStations();
     if (!m_mapHasOverview && !m_mapUsingCatalogFallback
         && m_mapStationData.empty() && !m_bundledMapStationData.empty()) {
@@ -1091,9 +1091,14 @@ void AppController::setBundledMapStations(const QVariantList &stations)
     maybeResolvePendingLocation();
 }
 
+void AppController::setBundledStationsLoading()
+{
+    m_bundledStationsLoading = true;
+}
+
 void AppController::setBundledStationsUnavailable()
 {
-    m_bundledStationsSettled = true;
+    m_bundledStationsLoading = false;
     maybeResolvePendingLocation();
 }
 
@@ -1494,7 +1499,7 @@ std::vector<wasserspiegel::FfiStationSummary> AppController::locationCandidateSt
 
 bool AppController::locationMetadataInFlight() const
 {
-    return !m_catalogStationsSettled || !m_bundledStationsSettled;
+    return !m_catalogStationsSettled || m_bundledStationsLoading;
 }
 
 QVariantList AppController::nearbyStationsToVariantList(
@@ -1692,11 +1697,11 @@ void AppController::clearNearbyStations(const QString &requester)
 {
     if (requester != QStringLiteral("map") && requester != QStringLiteral("picker"))
         return;
-    if (requester == m_locationOwner
-        && (m_positionSource || m_locationPendingMetadata || ownerIsBusy(requester))) {
-        cancelLocationLookup(requester);
+    if (requester == m_locationOwner) {
+        if (m_positionSource || m_locationPendingMetadata || ownerIsBusy(requester))
+            cancelLocationLookup(requester);
+        m_locationPendingMetadata = false;
     }
-    m_locationPendingMetadata = false;
     clearOwnerLocationState(requester, true);
     emitLocationChanged(requester);
 }

@@ -500,6 +500,7 @@ Page {
             page.previewDistanceKm = -1
             page.previewDistanceSource = ""
         }
+        onBundledStationsLoading: appController.setBundledStationsLoading()
         onBundledStationsLoaded: appController.setBundledMapStations(stations)
         onBundledStationsUnavailable: appController.setBundledStationsUnavailable()
     }

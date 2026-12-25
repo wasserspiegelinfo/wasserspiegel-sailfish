@@ -35,7 +35,7 @@
 
 
 Device verification results so far (Sailfish OS 5.1, aarch64):
-- Passed: package install/upgrade, no GPS on launch, map GPS icon + picker GPS icon/PullDown menu, fresh fix centers map with user marker/accuracy/top-3 nearby list, nearby row preview/card/close returns to list, "from your location" distance label, map-center menu label, picker nearby list/selection/dashboard, revoked Location permission guidance + Retry, timeout guidance + Retry, recent hint state + Retry, no raw coordinates in QSettings/logs.
+- Passed: package install/upgrade, no GPS on launch, map GPS icon + visible picker GPS icon/PullDown menu (both trigger lookup), fresh fix centers map with user marker/accuracy/top-3 nearby list, nearby row preview/card/close returns to list, "from your location" distance label, map-center menu label, picker nearby list/selection/dashboard, revoked Location permission guidance + Retry, timeout guidance + Retry, recent hint state + Retry, no raw coordinates in QSettings/logs.
 - Remaining device-only edge checks: out-of-bounds fix notice, catalog-only neutral preview surviving refresh, pending-metadata settlement, cancel during slow acquisition, repeated taps/late callbacks/client swap, query whitespace/one-char interactions, German UI spot-check. These paths are covered by code review/unit tests where applicable and left explicit here.
 
 ## Workflow follow-up

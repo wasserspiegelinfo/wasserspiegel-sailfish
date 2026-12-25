@@ -33,6 +33,7 @@ Item {
     signal viewportChanged(double centerLat, double centerLon)
     signal bundledStationsLoaded(var stations)
     signal bundledStationsUnavailable()
+    signal bundledStationsLoading()
 
     Component.onCompleted: {
         centerX = worldWidth / 2
@@ -52,6 +53,7 @@ Item {
 
     function loadGeometry() {
         var xhr = new XMLHttpRequest()
+        bundledStationsLoading()
         xhr.open("GET", Qt.resolvedUrl("../data/germany-map.json"))
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE)

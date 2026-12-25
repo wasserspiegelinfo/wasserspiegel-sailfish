@@ -120,6 +120,7 @@ public:
     Q_INVOKABLE void reloadMapOverview();
     Q_INVOKABLE QVariantMap findNearestMapStation(double lat, double lon);
     Q_INVOKABLE void setBundledMapStations(const QVariantList &stations);
+    Q_INVOKABLE void setBundledStationsLoading();
     Q_INVOKABLE void setBundledStationsUnavailable();
     Q_INVOKABLE void requestNearestStations(const QString &requester);
     Q_INVOKABLE void cancelLocationLookup(const QString &requester);
@@ -343,7 +344,7 @@ private:
     bool m_locationPendingMetadata = false;
     double m_locationPendingLatitude = -1.0;
     double m_locationPendingLongitude = -1.0;
-    bool m_bundledStationsSettled = false;
+    bool m_bundledStationsLoading = false;
     bool m_catalogStationsSettled = false;
 
     bool m_mapLocationLocating = false;
