@@ -15,6 +15,7 @@ Page {
     property bool showCachedNotice: false
     property bool legendVisible: false
     property string lastUserCenterKey: ""
+    property bool nearbyListDismissed: false
 
     readonly property var previewStation: page.stationById[page.previewStationId]
         || ((page.previewFallbackStation
@@ -33,6 +34,8 @@ Page {
         || appController.mapLocationError !== ""
         || (appController.mapLocationUsingRecentHint && !mapLocationBusy)
         || userLocationOutOfBounds
+    readonly property bool showNearbyPanel: appController.mapNearbyStations.length > 0
+        && page.previewStation === null && !page.nearbyListDismissed
     readonly property double bottomOverlayHeight: bottomColumn.visible ? bottomColumn.height : 0
 
     Component.onCompleted: {
@@ -85,6 +88,10 @@ Page {
         updateDerivedState()
     }
 
+    function dismissNearbyList() {
+        nearbyListDismissed = true
+    }
+
     function closePreview() {
         previewStationId = ""
         previewDistanceKm = -1
@@ -93,6 +100,8 @@ Page {
     }
 
     function handleMapLocationUpdate() {
+        if (page.mapLocationBusy)
+            nearbyListDismissed = false
         var hasFix = appController.mapLocationHasFix
         var lat = appController.mapUserLatitude
         var lon = appController.mapUserLongitude
@@ -527,7 +536,7 @@ Page {
         id: bottomColumn
         z: 10
         visible: page.mapLocationShowStatus
-                 || appController.mapNearbyStations.length > 0
+                 || page.showNearbyPanel
                  || page.previewStation !== null
         height: implicitHeight
         anchors {
@@ -632,8 +641,7 @@ Page {
 
         PanelBackground {
             id: nearbyPanel
-            visible: appController.mapNearbyStations.length > 0
-                     && page.previewStation === null
+            visible: page.showNearbyPanel
             width: parent.width
             height: visible ? nearbyColumn.height + 2 * Theme.paddingMedium : 0
 
@@ -644,12 +652,26 @@ Page {
                 width: parent.width - 2 * Theme.paddingMedium
                 spacing: Theme.paddingSmall
 
-                Label {
+                Row {
                     width: parent.width
-                    font.pixelSize: Theme.fontSizeSmall
-                    font.bold: true
-                    color: Theme.highlightColor
-                    text: qsTr("Nearby stations")
+                    spacing: Theme.paddingSmall
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - nearbyCloseButton.width - parent.spacing
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.bold: true
+                        color: Theme.highlightColor
+                        text: qsTr("Nearby stations")
+                    }
+
+                    IconButton {
+                        id: nearbyCloseButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        icon.source: "image://theme/icon-m-close"
+                        onClicked: page.dismissNearbyList()
+                    }
                 }
 
                 Label {
