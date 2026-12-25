@@ -70,7 +70,7 @@ int main(int argc, char **argv)
         auto nearby = wasserspiegel::nearest_stations(
             rust::Slice<const wasserspiegel::FfiStationSummary>(stations), 49.5, 8.5, 3);
         std::printf("nearby stations: %zu\n", (size_t) nearby.size());
-        for (const auto &item : nearby) {
+        for (auto &item : nearby) {
             std::printf("  %s / %s: %.1f km\n", item.name.c_str(),
                         item.water.c_str(), item.distance_km);
         }
