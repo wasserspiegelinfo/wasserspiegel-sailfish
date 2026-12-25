@@ -11,6 +11,7 @@ Page {
     property var stationById: ({})
     property string freshnessTimeText: ""
     property bool showCachedNotice: false
+    property bool legendVisible: false
 
     readonly property var previewStation: page.stationById[page.previewStationId] || null
 
@@ -214,16 +215,9 @@ Page {
                 x: Theme.horizontalPageMargin
                 spacing: Theme.paddingMedium
 
-                Button {
-                    id: searchButton
-                    height: Theme.itemSizeSmall
-                    text: qsTr("Search station")
-                    onClicked: pageStack.push(Qt.resolvedUrl("StationPickerPage.qml"),
-                                              { openDashboardOnSelect: true })
-                }
                 Label {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - searchButton.width - Theme.paddingMedium
+                    width: parent.width - legendButton.width - Theme.paddingMedium
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: page.showCachedNotice ? Theme.secondaryHighlightColor : Theme.secondaryColor
                     wrapMode: Text.Wrap
@@ -236,6 +230,13 @@ Page {
                             ? qsTr("Cached - data from %1").arg(page.freshnessTimeText)
                             : qsTr("Data from %1").arg(page.freshnessTimeText)
                     }
+                }
+                IconButton {
+                    id: legendButton
+                    width: Theme.itemSizeSmall
+                    height: Theme.itemSizeSmall
+                    icon.source: "image://theme/icon-m-about"
+                    onClicked: page.legendVisible = !page.legendVisible
                 }
             }
 
@@ -343,6 +344,7 @@ Page {
             }
 
             Flow {
+                visible: page.legendVisible
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
                 spacing: Theme.paddingMedium

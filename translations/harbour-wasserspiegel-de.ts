@@ -285,10 +285,6 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>Search station</source>
-        <translation>Station suchen</translation>
-    </message>
-    <message>
         <source>Catalog fallback - map overview unavailable</source>
         <translation>Katalog-Rückfall – Kartenübersicht nicht verfügbar</translation>
     </message>

@@ -32,7 +32,7 @@ The app SHALL open the map landing page as its initial page on fresh installs an
 
 ### Requirement: Map provides station search through the existing picker
 
-The map SHALL offer a visible action that opens the existing station picker for local search and recent-station selection, and selecting a station from that picker SHALL commit the selection and open the station dashboard; returning from the picker without selecting SHALL leave the map viewport and preview unchanged.
+The map SHALL offer a search action in its pull-down menu that opens the existing station picker for local search and recent-station selection, and selecting a station from that picker SHALL commit the selection and open the station dashboard; returning from the picker without selecting SHALL leave the map viewport and preview unchanged.
 
 #### Scenario: Search opens picker and selection opens dashboard
 - **WHEN** the user opens search from the map, picks a station, and then navigates back
