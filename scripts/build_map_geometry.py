@@ -8,24 +8,19 @@ normal qmake build and the generated JSON is committed in the repo.
 """
 
 import argparse
+import datetime
 import json
 import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-COUNTRIES_URL = (
-    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
-    "geojson/ne_10m_admin_0_countries.geojson"
+NATURAL_EARTH_BASE = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/"
 )
-RIVERS_URL = (
-    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
-    "geojson/ne_10m_rivers_lake_centerlines.geojson"
-)
-PLACES_URL = (
-    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
-    "geojson/ne_10m_populated_places.geojson"
-)
+COUNTRIES_URL = NATURAL_EARTH_BASE + "ne_10m_admin_0_countries.geojson"
+RIVERS_URL = NATURAL_EARTH_BASE + "ne_10m_rivers_lake_centerlines.geojson"
+PLACES_URL = NATURAL_EARTH_BASE + "ne_10m_populated_places.geojson"
 OSM_RIVERS_URL = "https://overpass-api.de/api/interpreter"
 STATIONS_URL = "https://api.wasserspiegel.info/api/v1/stations"
 OSM_RIVER_NAMES = (
@@ -135,6 +130,35 @@ def round_ring(points):
     return [[round(x, 4), round(y, 4)] for x, y in points]
 
 
+def merge_consecutive(lines):
+    """Join consecutive member ways that share endpoints before simplification."""
+    def same(a, b):
+        return abs(a[0] - b[0]) < 1e-7 and abs(a[1] - b[1]) < 1e-7
+
+    merged = []
+    current = []
+    for line in lines:
+        if len(line) < 2:
+            continue
+        if not current:
+            current = list(line)
+            continue
+        if same(current[-1], line[0]):
+            current.extend(line[1:])
+        elif same(current[-1], line[-1]):
+            current.extend(list(reversed(line))[1:])
+        elif same(current[0], line[-1]):
+            current = list(line[:-1]) + current
+        elif same(current[0], line[0]):
+            current = list(reversed(line))[:-1] + current
+        else:
+            merged.append(current)
+            current = list(line)
+    if current:
+        merged.append(current)
+    return merged
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--countries", type=Path)
@@ -161,11 +185,11 @@ def main():
         download(PLACES_URL, places_path)
         download_osm_rivers(osm_rivers_path)
         fetch_stations(stations_path)
-        countries = json.loads(countries_path.read_text())
-        rivers = json.loads(rivers_path.read_text())
-        places = json.loads(places_path.read_text())
-        osm_rivers = json.loads(osm_rivers_path.read_text())
-        station_payload = json.loads(stations_path.read_text())
+        countries = json.loads(countries_path.read_text(encoding="utf-8"))
+        rivers = json.loads(rivers_path.read_text(encoding="utf-8"))
+        places = json.loads(places_path.read_text(encoding="utf-8"))
+        osm_rivers = json.loads(osm_rivers_path.read_text(encoding="utf-8"))
+        station_payload = json.loads(stations_path.read_text(encoding="utf-8"))
 
     germany = next(
         f for f in countries["features"] if f["properties"].get("ISO_A3") == "DEU"
@@ -180,8 +204,13 @@ def main():
         if not any(point_in_bbox(point) for point in line):
             return
         simplified = simplify(line, SIMPLIFY_EPS_DEG)
-        if len(simplified) >= 2:
-            groups.setdefault(name, []).append(round_ring(simplified))
+        rounded = round_ring(simplified)
+        distinct = []
+        for point in rounded:
+            if not distinct or point != distinct[-1]:
+                distinct.append(point)
+        if len(distinct) >= 2:
+            groups.setdefault(name, []).append(distinct)
 
     river_groups = {}
     natural_earth_aliases = {"Rhin": "Rhein", "Rhine": "Rhein"}
@@ -215,13 +244,15 @@ def main():
                 len(member.get("geometry") or []) for member in r.get("members", [])
             ),
         )
+        member_lines = []
         for member in relation.get("members", []):
             if member.get("role") not in ("main_stream", ""):
                 continue
             geometry = member.get("geometry") or []
             if len(geometry) < 2:
                 continue
-            line = [(point["lon"], point["lat"]) for point in geometry]
+            member_lines.append([(point["lon"], point["lat"]) for point in geometry])
+        for line in merge_consecutive(member_lines):
             add_river_line(river_groups, name, line)
 
     river_groups = [
@@ -278,6 +309,7 @@ def main():
             "OpenStreetMap river data (© OpenStreetMap contributors, ODbL), "
             "and a PEGELONLINE station catalog location snapshot."
         ),
+        "generated_at": datetime.date.today().isoformat(),
         "bbox": BBOX,
         "outline": outline,
         "rivers": river_groups,

@@ -736,9 +736,17 @@ mod tests {
         cache
             .store_map_overview(&overview, "https://api.example")
             .unwrap();
-        // Parsing an invalid payload fails before any cache write.
-        let bad = serde_json::from_str::<crate::models::MapOverviewResponse>("{not json");
-        assert!(bad.is_err());
+        // Validation failures in the mapping path never reach a cache write.
+        let bad: crate::models::MapOverviewResponse = serde_json::from_str(
+            r#"{"generated_at":"not-a-date","period":"P90D","unit":"cm","stations":[]}"#,
+        )
+        .unwrap();
+        assert!(crate::domain::MapOverview::from_response(&bad, 1).is_err());
+        let bad_unit: crate::models::MapOverviewResponse = serde_json::from_str(
+            r#"{"generated_at":"2026-12-25T08:30:17Z","period":"P90D","unit":" ","stations":[]}"#,
+        )
+        .unwrap();
+        assert!(crate::domain::MapOverview::from_response(&bad_unit, 1).is_err());
         let loaded = cache.load_map_overview("https://api.example").unwrap();
         assert_eq!(loaded.stations.len(), 2);
         assert_eq!(loaded.stations[0].name, "FULL");

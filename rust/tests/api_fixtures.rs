@@ -163,7 +163,7 @@ fn parses_map_overview_fixture_with_missing_fields_and_unknown_status() {
     assert_eq!(overview.fetched_at_ms, 1_755_000_600_000);
     assert_eq!(overview.period, "P90D");
     assert_eq!(overview.unit, "cm");
-    assert_eq!(overview.stations.len(), 3);
+    assert_eq!(overview.stations.len(), 4);
 
     let mannheim = &overview.stations[0];
     assert_eq!(mannheim.name, "MANNHEIM");
@@ -192,6 +192,12 @@ fn parses_map_overview_fixture_with_missing_fields_and_unknown_status() {
     assert_eq!(no_datum.level_status, "unknown");
     assert_eq!(no_datum.range_status, "unknown");
     assert_eq!(no_datum.marker_state, "unknown");
+
+    let null_datum = &overview.stations[3];
+    assert_eq!(null_datum.datum, "");
+    assert_eq!(null_datum.stats_observation_count, 0);
+    assert_eq!(null_datum.latest_value, 120.0);
+    assert_eq!(null_datum.marker_state, "stable");
 }
 
 #[test]

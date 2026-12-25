@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
-        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Öffnen Sie die Karte, um Flüsse und Stationen zu finden, Messstationen zu durchsuchen, Wasserstandstrends (24 h / 3 d / 7 d) zu verfolgen und Ihre Lieblingsstation auf dem Startbildschirm-Cover zu behalten.</translation>
+        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Öffnen Sie die Karte, um Flüsse und Stationen zu finden, durchsuchen Sie Messstationen, verfolgen Sie Wasserstandstrends (24 h / 3 d / 7 d) und behalten Sie Ihre Lieblingsstation auf dem Startbildschirm-Cover.</translation>
     </message>
     <message>
         <source>Version</source>
@@ -285,8 +285,8 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>Catalog fallback - map overview unavailable</source>
-        <translation>Katalog-Rückfall – Kartenübersicht nicht verfügbar</translation>
+        <source>Fallback stations - map overview unavailable</source>
+        <translation>Rückfallstationen – Kartenübersicht nicht verfügbar</translation>
     </message>
     <message>
         <source>Cached - data from %1</source>
@@ -322,7 +322,7 @@
     </message>
     <message>
         <source>Falling</source>
-        <translation>Fallen</translation>
+        <translation>Fallend</translation>
     </message>
     <message>
         <source>Stable</source>
@@ -334,11 +334,11 @@
     </message>
     <message>
         <source>Near low</source>
-        <translation>Nahe Niedrigwasser</translation>
+        <translation>Nahe Tiefststand</translation>
     </message>
     <message>
         <source>Near high</source>
-        <translation>Nahe Hochwasser</translation>
+        <translation>Nahe Höchststand</translation>
     </message>
     <message>
         <source>Normal</source>

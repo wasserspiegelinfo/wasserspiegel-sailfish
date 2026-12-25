@@ -17,12 +17,12 @@ Item {
     property var cities: []
     property double lastPinchTime: 0
 
-    readonly property double cosMidLat: Math.cos((47.1 + 55.15) * 0.5 * Math.PI / 180.0)
+    property var bbox: ({ "min_lon": 5.65, "min_lat": 47.1, "max_lon": 15.2, "max_lat": 55.15 })
+    readonly property double cosMidLat: Math.cos((bbox.min_lat + bbox.max_lat) * 0.5 * Math.PI / 180.0)
     readonly property double worldWidth: (bbox.max_lon - bbox.min_lon) * cosMidLat
     readonly property double worldHeight: bbox.max_lat - bbox.min_lat
     readonly property double baseScale: Math.min(width / worldWidth, height / worldHeight)
     readonly property double verticalBias: 0.65
-    property var bbox: ({ "min_lon": 5.65, "min_lat": 47.1, "max_lon": 15.2, "max_lat": 55.15 })
 
     signal stationTapped(string stationId)
     signal viewportChanged(double centerLat, double centerLon)

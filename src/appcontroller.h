@@ -178,6 +178,7 @@ private:
     void fetchMapOverview();
     void maybeRefreshMapOverview();
     void rebuildFallbackMapStations();
+    void resetMapStateForClientChange();
     bool refreshMapFreshnessState();
     QVariantList mapStationDataToVariantList() const;
     bool createClientFor(const QString &apiBase,
@@ -225,6 +226,7 @@ private:
     QVariantList m_searchResults;
     QString m_lastSearchQuery;
     bool m_stationsLoading = false;
+    quint64 m_stationListGeneration = 0;
     std::vector<wasserspiegel::FfiStationSummary> m_stationList;
     qint64 m_stationListFetchedAtMs = 0;
 

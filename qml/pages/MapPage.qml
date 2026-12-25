@@ -31,6 +31,14 @@ Page {
         onMapErrorChanged: page.syncMapState()
     }
 
+    Connections {
+        target: Qt.application
+        onStateChanged: {
+            if (Qt.application.state === Qt.ApplicationActive)
+                appController.onMapActivated()
+        }
+    }
+
     function syncMapState() {
         var list = appController.mapStations
         var lookup = {}
@@ -331,7 +339,7 @@ Page {
                 wrapMode: Text.Wrap
                 text: {
                     if (appController.mapUsingCatalogFallback && appController.mapFetchedAtMs <= 0)
-                        return qsTr("Catalog fallback - map overview unavailable")
+                        return qsTr("Fallback stations - map overview unavailable")
                     if (page.freshnessTimeText === "")
                         return ""
                     return page.showCachedNotice

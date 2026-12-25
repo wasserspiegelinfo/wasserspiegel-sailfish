@@ -592,7 +592,6 @@ QString AppController::migrateSelection(bool catalogLoaded)
         m_settings.sync();
     }
     emit recentStationsChanged();
-    rebuildQuickAccessStations();
 
     if (state == QStringLiteral("pending")) {
         m_legacySelectionPending = true;
@@ -685,6 +684,7 @@ void AppController::ensureStationListLoaded(bool force)
     m_stationsLoading = true;
     emit stationsLoadingChanged();
 
+    const quint64 generation = ++m_stationListGeneration;
     const auto clientHolder = m_client;
     const QPointer<AppController> guard(this);
     QtConcurrent::run([clientHolder, guard]() {
@@ -707,7 +707,9 @@ void AppController::ensureStationListLoaded(bool force)
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, list, error, kind]() {
+        QTimer::singleShot(0, guard, [guard, list, error, kind, generation]() {
+            if (generation != guard->m_stationListGeneration)
+                return;
             guard->m_stationsLoading = false;
             emit guard->stationsLoadingChanged();
             if (list) {
@@ -808,26 +810,10 @@ void AppController::testConnection()
                     guard->m_settings.setValue(QStringLiteral("api/url"), effective);
                 guard->m_settings.sync();
 
+                guard->resetMapStateForClientChange();
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
                 emit guard->settingsChanged();
-                ++guard->m_mapRequestGeneration;
-                if (guard->m_mapLoading) {
-                    guard->m_mapLoading = false;
-                    emit guard->mapLoadingChanged();
-                }
-                guard->m_mapHasOverview = false;
-                guard->m_mapUsingCatalogFallback = false;
-                guard->m_mapFromCache = false;
-                guard->m_mapRefreshFailed = false;
-                guard->m_mapGeneratedAtMs = 0;
-                guard->m_mapFetchedAtMs = 0;
-                guard->m_mapStationData.clear();
-                guard->m_mapStations.clear();
-                guard->m_mapError.clear();
-                guard->m_mapErrorKind.clear();
-                emit guard->mapErrorChanged();
-                emit guard->mapOverviewChanged();
                 guard->onMapOpened();
                 if (!guard->m_stationId.isEmpty() && !guard->m_legacySelectionPending)
                     guard->refresh();
@@ -959,12 +945,10 @@ void AppController::loadCachedMapOverview()
 
 void AppController::rebuildFallbackMapStations()
 {
-    bool usedCatalog = false;
     if (!m_stationList.empty()) {
         const auto neutral = wasserspiegel::catalog_to_map_stations(
             constSlice<wasserspiegel::FfiStationSummary>(m_stationList));
         m_mapStationData.assign(neutral.begin(), neutral.end());
-        usedCatalog = true;
     } else if (!m_bundledMapStationData.empty()) {
         m_mapStationData = m_bundledMapStationData;
     } else {
@@ -980,12 +964,45 @@ void AppController::rebuildFallbackMapStations()
         return;
     }
     m_mapStations = mapStationDataToVariantList();
-    m_mapUsingCatalogFallback = usedCatalog;
+    m_mapUsingCatalogFallback = true;
     m_mapHasOverview = false;
     m_mapFromCache = false;
     m_mapGeneratedAtMs = 0;
     m_mapFetchedAtMs = 0;
     refreshMapFreshnessState();
+    emit mapOverviewChanged();
+}
+
+void AppController::resetMapStateForClientChange()
+{
+    m_stationList.clear();
+    m_stationListFetchedAtMs = 0;
+    m_pendingNearest = false;
+    ++m_stationListGeneration;
+    if (m_stationsLoading) {
+        m_stationsLoading = false;
+        emit stationsLoadingChanged();
+    }
+    ++m_mapRequestGeneration;
+    if (m_mapLoading) {
+        m_mapLoading = false;
+        emit mapLoadingChanged();
+    }
+    m_mapHasOverview = false;
+    m_mapUsingCatalogFallback = false;
+    m_mapFromCache = false;
+    m_mapRefreshFailed = false;
+    m_mapGeneratedAtMs = 0;
+    m_mapFetchedAtMs = 0;
+    m_mapError.clear();
+    m_mapErrorKind.clear();
+    if (!m_bundledMapStationData.empty())
+        m_mapStationData = m_bundledMapStationData;
+    else
+        m_mapStationData.clear();
+    m_mapStations = mapStationDataToVariantList();
+    refreshMapFreshnessState();
+    emit mapErrorChanged();
     emit mapOverviewChanged();
 }
 

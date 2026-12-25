@@ -158,6 +158,7 @@ impl MapStation {
     fn from_api(s: &crate::models::MapOverviewStation, response_unit: &str) -> Self {
         let trend_status = normalize_trend_status(&s.trend_status);
         let level_status = normalize_level_status(&s.level_status);
+        // Range and level statuses share the same enum values.
         let range_status = normalize_level_status(&s.range_status);
         let has_latest = s.latest.is_some();
         let (latest_value, measured_at_ms, latest_unit) = match s.latest.as_ref() {

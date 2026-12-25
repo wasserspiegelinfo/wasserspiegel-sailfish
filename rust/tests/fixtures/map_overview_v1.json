@@ -55,6 +55,22 @@
       "trend_status": "unexpected",
       "level_status": "unexpected",
       "range_status": ""
+    },
+    {
+      "id": "null-datum",
+      "name": "NULL DATUM",
+      "water": "WESER",
+      "location": {"km": 5.0, "latitude": 52.0, "longitude": 9.0},
+      "is_active": true,
+      "is_collectable": true,
+      "datum": null,
+      "is_stale": false,
+      "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 120.0, "unit": "cm"},
+      "trend": {"p1d": 0.0},
+      "stats": {"start": "2026-12-25T08:00:00Z", "end": "2026-12-25T08:00:00Z", "min": 120.0, "max": 120.0},
+      "trend_status": "stable",
+      "level_status": "normal",
+      "range_status": "unknown"
     }
   ]
 }
