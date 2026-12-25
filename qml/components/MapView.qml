@@ -328,8 +328,8 @@ Item {
                         else ctx.lineTo(x3, y3)
                     }
                 }
-                ctx.lineWidth = 1
-                ctx.strokeStyle = Theme.rgba(Theme.highlightColor, 0.35)
+                ctx.lineWidth = 1.2
+                ctx.strokeStyle = Theme.rgba(Theme.highlightColor, 0.5)
                 ctx.stroke()
             }
         }

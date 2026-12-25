@@ -86,10 +86,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Map geometry: Natural Earth (public domain)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>  - Map landing page with offline Germany/river map and station trends
 </source>
         <translation type="unfinished"></translation>
@@ -114,6 +110,10 @@
         <source>  - About page
 
 </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
