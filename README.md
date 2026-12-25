@@ -209,7 +209,8 @@ new build). Then launch **Wasserspiegel** from the app grid.
    closest geolocated station to the current map center using cached
    coordinates without starting device location acquisition.
 4. **Nearby stations (GPS)** is an explicit one-shot lookup started from the
-   map bottom-left GPS button or the station picker pull-down menu. The app
+   map bottom-left GPS button, the matching GPS icon beside the station
+   picker search field, or the picker pull-down menu. The app
    requests one fix with a 15 s deadline and a recent last-known fix (at most
    5 minutes old) may appear as an immediate hint while a fresh fix is
    requested. Results show up to three distinct nearest stations with

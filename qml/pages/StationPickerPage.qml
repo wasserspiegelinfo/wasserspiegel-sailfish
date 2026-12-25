@@ -82,18 +82,32 @@ Page {
             title: qsTr("Select station")
         }
 
-        SearchField {
-            id: searchField
+        Row {
             width: parent.width
-            placeholderText: qsTr("City name or river, e.g. Mannheim")
-            onTextChanged: {
-                page.searchText = text
-                appController.searchStations(text)
+            spacing: Theme.paddingSmall
+
+            SearchField {
+                id: searchField
+                width: parent.width - gpsButton.width - parent.spacing
+                placeholderText: qsTr("City name or river, e.g. Mannheim")
+                onTextChanged: {
+                    page.searchText = text
+                    appController.searchStations(text)
+                }
+
+                EnterKey.enabled: text.length > 0
+                EnterKey.iconSource: "image://theme/icon-m-search"
+                EnterKey.onClicked: appController.searchStations(text)
             }
 
-            EnterKey.enabled: text.length > 0
-            EnterKey.iconSource: "image://theme/icon-m-search"
-            EnterKey.onClicked: appController.searchStations(text)
+            IconButton {
+                id: gpsButton
+                width: Theme.itemSizeMedium
+                height: Theme.itemSizeMedium
+                icon.source: "image://theme/icon-m-gps"
+                highlighted: page.pickerBusy
+                onClicked: page.startPickerLocation()
+            }
         }
 
         PanelBackground {
