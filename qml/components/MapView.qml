@@ -15,6 +15,7 @@ Item {
     property bool geometryReady: false
     property var geometryData: null
     property var cities: []
+    property double lastPinchTime: 0
 
     readonly property double cosMidLat: Math.cos((47.1 + 55.15) * 0.5 * Math.PI / 180.0)
     readonly property double worldWidth: (bbox.max_lon - bbox.min_lon) * cosMidLat
