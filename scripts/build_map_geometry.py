@@ -22,6 +22,7 @@ RIVERS_URL = (
     "geojson/ne_10m_rivers_lake_centerlines.geojson"
 )
 OSM_RIVERS_URL = "https://overpass-api.de/api/interpreter"
+STATIONS_URL = "https://api.wasserspiegel.info/api/v1/stations"
 OSM_RIVER_NAMES = (
     "Neckar|Saar|Saale|Havel|Spree|Lahn|Ruhr|Fulda|Werra|Eder|Diemel|Hunte|"
     "Aller|Leine|Eider|Trave|Warnow|Peene|Treene|Wümme|Stör|Ohre|Ilmenau|"
@@ -37,6 +38,29 @@ def download(url: str, target: Path) -> None:
         return
     print(f"downloading {url}")
     urllib.request.urlretrieve(url, target)
+
+
+def fetch_stations(target: Path) -> None:
+    if target.exists():
+        return
+    print("downloading station catalog metadata from wasserspiegel-api")
+    stations = []
+    offset = 0
+    limit = 200
+    while True:
+        url = f"{STATIONS_URL}?limit={limit}&offset={offset}"
+        request = urllib.request.Request(
+            url, headers={"User-Agent": "wasserspiegel-app-dev/1.0", "Accept": "application/json"}
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            payload = json.loads(response.read())
+        page = payload.get("stations", [])
+        stations.extend(page)
+        total = payload.get("pagination", {}).get("total", 0)
+        offset += len(page)
+        if not page or offset >= total:
+            break
+    target.write_text(json.dumps({"stations": stations}))
 
 
 def download_osm_rivers(target: Path) -> None:
@@ -111,6 +135,7 @@ def main():
     parser.add_argument("--countries", type=Path)
     parser.add_argument("--rivers", type=Path)
     parser.add_argument("--osm-rivers", type=Path)
+    parser.add_argument("--stations", type=Path)
     parser.add_argument(
         "--out",
         type=Path,
@@ -123,12 +148,15 @@ def main():
         countries_path = args.countries or (tmpdir / "countries.geojson")
         rivers_path = args.rivers or (tmpdir / "rivers.geojson")
         osm_rivers_path = args.osm_rivers or (tmpdir / "osm_rivers.json")
+        stations_path = args.stations or (tmpdir / "stations.json")
         download(COUNTRIES_URL, countries_path)
         download(RIVERS_URL, rivers_path)
         download_osm_rivers(osm_rivers_path)
+        fetch_stations(stations_path)
         countries = json.loads(countries_path.read_text())
         rivers = json.loads(rivers_path.read_text())
         osm_rivers = json.loads(osm_rivers_path.read_text())
+        station_payload = json.loads(stations_path.read_text())
 
     germany = next(
         f for f in countries["features"] if f["properties"].get("ISO_A3") == "DEU"
@@ -182,15 +210,36 @@ def main():
             if len(simplified) >= 2:
                 river_lines.append(round_ring(simplified))
 
+    stations = []
+    for station in station_payload.get("stations", []):
+        location = station.get("location") or {}
+        latitude = location.get("latitude")
+        longitude = location.get("longitude")
+        if latitude is None or longitude is None:
+            continue
+        stations.append(
+            {
+                "id": station.get("id", ""),
+                "name": station.get("name", ""),
+                "water": station.get("water", ""),
+                "km": location.get("km"),
+                "latitude": latitude,
+                "longitude": longitude,
+            }
+        )
+    stations.sort(key=lambda s: (s["name"].casefold(), s["id"]))
+
     data = {
         "attribution": (
             "Map geometry derived from Natural Earth public-domain data "
-            "(naturalearthdata.com) and OpenStreetMap river data "
-            "(© OpenStreetMap contributors, ODbL), simplified."
+            "(naturalearthdata.com), OpenStreetMap river data "
+            "(© OpenStreetMap contributors, ODbL), and a PEGELONLINE station "
+            "catalog location snapshot."
         ),
         "bbox": BBOX,
         "outline": outline,
         "rivers": river_lines,
+        "stations": stations,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
@@ -198,7 +247,7 @@ def main():
     print(
         f"wrote {args.out}: {len(outline)} outline rings, "
         f"{len(river_lines)} river lines, {vertices} vertices, "
-        f"{args.out.stat().st_size} bytes"
+        f"{len(stations)} stations, {args.out.stat().st_size} bytes"
     )
 
 

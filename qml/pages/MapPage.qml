@@ -390,6 +390,7 @@ Page {
             page.previewStationId = stationId
             page.previewDistanceKm = -1
         }
+        onBundledStationsLoaded: appController.setBundledMapStations(stations)
     }
 
     BusyIndicator {

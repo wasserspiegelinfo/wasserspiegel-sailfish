@@ -93,6 +93,7 @@ public:
     Q_INVOKABLE void onMapActivated();
     Q_INVOKABLE void reloadMapOverview();
     Q_INVOKABLE QVariantMap findNearestMapStation(double lat, double lon);
+    Q_INVOKABLE void setBundledMapStations(const QVariantList &stations);
 
     // property getters
     QString stationId() const { return m_stationId; }
@@ -234,6 +235,7 @@ private:
     QVariantList m_quickAccessStations;
 
     std::vector<wasserspiegel::FfiMapStation> m_mapStationData;
+    std::vector<wasserspiegel::FfiMapStation> m_bundledMapStationData;
     QVariantList m_mapStations;
     bool m_mapHasOverview = false;
     bool m_mapUsingCatalogFallback = false;

@@ -189,14 +189,16 @@ new build). Then launch **Wasserspiegel** from the app grid.
    API URL and tap **Save & test**; leave the field empty to reset to the
    default.
 2. The app opens on the **map landing page** (Germany overview, no demo
-   data). It loads `GET /api/v1/map/overview?period=P90D` as one gzip-aware
-   request, shows cached overview data immediately (1-hour freshness window,
-   refresh on page/app activation or **Refresh map**), and falls back to
-   cached station-catalog markers with neutral status plus a notice if the
-   overview endpoint is unavailable (for example on an older server before
-   API v0.2.0). Overview requests use the client's bounded timeouts
-   (15 s connect / 30 s global); timeout or network failures clear loading
-   and keep cached/fallback data with retry.
+   data). Bundled station locations from `germany-map.json` render neutral
+   markers immediately on first launch while the API loads, so the map is
+   not empty. It loads `GET /api/v1/map/overview?period=P90D` as one
+   gzip-aware request, shows cached overview data immediately (1-hour
+   freshness window, refresh on page/app activation or **Refresh map**),
+   and falls back to cached station-catalog or bundled station markers
+   with neutral status plus a notice if the overview endpoint is unavailable
+   (for example on an older server before API v0.2.0). Overview requests use
+   the client's bounded timeouts (15 s connect / 30 s global); timeout or
+   network failures clear loading and keep cached/fallback data with retry.
 3. Tap a marker to preview a station card (latest level, 24 h delta,
    trend/reference/90-day range statuses, measurement time, stale/no-data
    state) without changing recents. **Open details** commits the station and
@@ -215,10 +217,12 @@ new build). Then launch **Wasserspiegel** from the app grid.
    viewport/preview. Pull down for Refresh / Change station / Settings.
 6. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
-7. Map geometry is bundled from Natural Earth public-domain data
-   (`naturalearthdata.com`) and OpenStreetMap river data
-   (`© OpenStreetMap contributors`, ODbL, simplified) - no online tiles
-   and no `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
+7. Map geometry and a static PEGELONLINE station-location snapshot are
+   bundled from Natural Earth public-domain data
+   (`naturalearthdata.com`), OpenStreetMap river data
+   (`© OpenStreetMap contributors`, ODbL, simplified), and the station
+   catalog - no online tiles and no `QtLocation`/`QtPositioning`
+   dependency. Favorites/star toggles, GPS
    nearest lookup, shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
 8. The live combined service reports v0.3.0 via `/healthz`; unified

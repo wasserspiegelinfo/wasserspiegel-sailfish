@@ -13,6 +13,7 @@
 #include <QtConcurrent>
 #include <QTimer>
 
+#include <cmath>
 #include <cstdio>
 #include <limits>
 #include <stdexcept>
@@ -956,7 +957,15 @@ void AppController::loadCachedMapOverview()
 
 void AppController::rebuildFallbackMapStations()
 {
-    if (m_stationList.empty()) {
+    bool usedCatalog = false;
+    if (!m_stationList.empty()) {
+        const auto neutral = wasserspiegel::catalog_to_map_stations(
+            constSlice<wasserspiegel::FfiStationSummary>(m_stationList));
+        m_mapStationData.assign(neutral.begin(), neutral.end());
+        usedCatalog = true;
+    } else if (!m_bundledMapStationData.empty()) {
+        m_mapStationData = m_bundledMapStationData;
+    } else {
         m_mapStationData.clear();
         m_mapStations.clear();
         m_mapUsingCatalogFallback = false;
@@ -968,17 +977,72 @@ void AppController::rebuildFallbackMapStations()
         emit mapOverviewChanged();
         return;
     }
-    const auto neutral = wasserspiegel::catalog_to_map_stations(
-        constSlice<wasserspiegel::FfiStationSummary>(m_stationList));
-    m_mapStationData.assign(neutral.begin(), neutral.end());
     m_mapStations = mapStationDataToVariantList();
-    m_mapUsingCatalogFallback = true;
+    m_mapUsingCatalogFallback = usedCatalog;
     m_mapHasOverview = false;
     m_mapFromCache = false;
     m_mapGeneratedAtMs = 0;
     m_mapFetchedAtMs = 0;
     refreshMapFreshnessState();
     emit mapOverviewChanged();
+}
+
+void AppController::setBundledMapStations(const QVariantList &stations)
+{
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    std::vector<wasserspiegel::FfiMapStation> parsed;
+    parsed.reserve(static_cast<size_t>(stations.size()));
+    for (const QVariant &v : stations) {
+        const QVariantMap m = v.toMap();
+        const QString id = m.value(QStringLiteral("id")).toString();
+        const QVariant latValue = m.value(QStringLiteral("latitude"));
+        const QVariant lonValue = m.value(QStringLiteral("longitude"));
+        if (id.isEmpty() || !latValue.isValid() || latValue.isNull()
+            || !lonValue.isValid() || lonValue.isNull())
+            continue;
+        const double lat = latValue.toDouble();
+        const double lon = lonValue.toDouble();
+        if (!std::isfinite(lat) || !std::isfinite(lon))
+            continue;
+        const QVariant kmValue = m.value(QStringLiteral("km"));
+        wasserspiegel::FfiMapStation s;
+        s.id = id.toStdString();
+        s.name = m.value(QStringLiteral("name")).toString().toStdString();
+        s.water = m.value(QStringLiteral("water")).toString().toStdString();
+        s.km = (kmValue.isValid() && !kmValue.isNull()) ? kmValue.toDouble() : nan;
+        s.latitude = lat;
+        s.longitude = lon;
+        s.is_active = true;
+        s.is_collectable = false;
+        s.is_stale = false;
+        s.datum = std::string();
+        s.has_latest = false;
+        s.latest_value = nan;
+        s.measured_at_ms = 0;
+        s.unit = std::string("cm");
+        s.change_1day = nan;
+        s.change_3day = nan;
+        s.change_7day = nan;
+        s.has_stats = false;
+        s.stats_min = nan;
+        s.stats_max = nan;
+        s.stats_start_ms = 0;
+        s.stats_end_ms = 0;
+        s.stats_observation_count = 0;
+        s.trend_status = std::string("unknown");
+        s.level_status = std::string("unknown");
+        s.range_status = std::string("unknown");
+        s.marker_state = std::string("unknown");
+        parsed.push_back(s);
+    }
+    m_bundledMapStationData = std::move(parsed);
+    if (!m_mapHasOverview && !m_mapUsingCatalogFallback
+        && m_mapStationData.empty() && !m_bundledMapStationData.empty()) {
+        m_mapStationData = m_bundledMapStationData;
+        m_mapStations = mapStationDataToVariantList();
+        refreshMapFreshnessState();
+        emit mapOverviewChanged();
+    }
 }
 
 void AppController::fetchMapOverview()

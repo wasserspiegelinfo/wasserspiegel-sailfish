@@ -24,6 +24,7 @@ Item {
 
     signal stationTapped(string stationId)
     signal viewportChanged(double centerLat, double centerLon)
+    signal bundledStationsLoaded(var stations)
 
     Component.onCompleted: {
         centerX = worldWidth / 2
@@ -53,6 +54,7 @@ Item {
                     }
                     geometryReady = true
                     layoutChanged()
+                    bundledStationsLoaded(data.stations || [])
                 } catch (e) {
                     console.warn("MapView: failed to parse geometry: " + e)
                 }
