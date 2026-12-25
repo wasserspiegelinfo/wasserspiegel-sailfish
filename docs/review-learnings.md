@@ -277,3 +277,11 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Unset off-map/overlay states need explicit touch/visibility handling on device.** Add
   pointer-absorbing backgrounds to map overlay panels so taps in padding/labels do not fall
   through to map pan gestures, and highlight the map GPS button while a lookup is busy.
+
+## From implementation — `add-favorite-stations`
+
+- **Run the build/lupdate before finalizing `.ts` files.** `lupdate` can reorder contexts and
+  fill duplicate-source translations via its same-text heuristic while marking them
+  `type="unfinished"`; after a build, grep the German catalog for `unfinished` and clear any
+  markers on non-empty translations before committing, or `lrelease -nounfinished` will skip
+  those strings. Verify the clean-tree build leaves `.ts` files unchanged.
