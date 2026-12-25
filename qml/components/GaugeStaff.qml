@@ -172,58 +172,85 @@ Item {
             }
         }
         markers.sort(function(a, b) {
-            if (a.priority !== b.priority)
-                return a.priority - b.priority
             if (a.y !== b.y)
                 return a.y - b.y
+            if (a.priority !== b.priority)
+                return a.priority - b.priority
             return (a.text || "").localeCompare(b.text || "")
         })
 
         var maxY = Math.max(height - labelHeight, 0)
+        var gap = Math.max(labelStep - labelHeight, 0)
+        var maxOffset = labelStep * 3
         var placements = []
-        var labels = []
-        function overlaps(candidate) {
-            var gap = labelStep - labelHeight
-            for (var i = 0; i < placements.length; i++) {
-                var other = placements[i]
-                if (candidate < other + labelHeight + gap
-                        && candidate + labelHeight + gap > other)
-                    return true
+        var currentIndex = -1
+        for (var ci = 0; ci < markers.length; ci++) {
+            if (markers[ci].kind === "current") {
+                currentIndex = ci
+                break
             }
-            return false
+        }
+        function clampDesired(marker) {
+            return Math.max(0, Math.min(marker.y - labelHeight / 2, maxY))
+        }
+        function place(index, chosen, desired) {
+            placements[index] = chosen !== null
+                    ? { visible: true, y: chosen }
+                    : { visible: false, y: desired }
         }
 
-        for (var m = 0; m < markers.length; m++) {
-            var marker = markers[m]
-            var desired = Math.max(0, Math.min(marker.y - labelHeight / 2, maxY))
-            var chosen = null
-            if (marker.priority === 0) {
-                chosen = desired
-            } else {
-                // Nudge up/down within a bounded range; leader lines make any
-                // offset explicit, and labels that still collide are skipped
-                // while their markers and reference-list values remain.
-                var offsets = [0, -1, 1, -2, 2, -3, 3]
-                for (var o = 0; o < offsets.length; o++) {
-                    var candidate = Math.max(0, Math.min(
-                                               desired + offsets[o] * labelStep, maxY))
-                    if (!overlaps(candidate)) {
-                        chosen = candidate
-                        break
-                    }
-                }
+        if (currentIndex >= 0) {
+            var currentDesired = clampDesired(markers[currentIndex])
+            place(currentIndex, currentDesired, currentDesired)
+
+            var aboveLimit = currentDesired - labelHeight - gap
+            for (var up = currentIndex - 1; up >= 0; up--) {
+                var upDesired = clampDesired(markers[up])
+                var upChosen = Math.min(upDesired, aboveLimit)
+                if (upChosen < 0 || upDesired - upChosen > maxOffset)
+                    upChosen = null
+                place(up, upChosen, upDesired)
+                if (upChosen !== null)
+                    aboveLimit = upChosen - labelHeight - gap
             }
-            if (chosen !== null)
-                placements.push(chosen)
+
+            var belowLimit = currentDesired + labelHeight + gap
+            for (var down = currentIndex + 1; down < markers.length; down++) {
+                var downDesired = clampDesired(markers[down])
+                var downChosen = Math.max(downDesired, belowLimit)
+                if (downChosen > maxY || downChosen - downDesired > maxOffset)
+                    downChosen = null
+                place(down, downChosen, downDesired)
+                if (downChosen !== null)
+                    belowLimit = downChosen + labelHeight + gap
+            }
+        } else {
+            var limit = 0
+            for (var m = 0; m < markers.length; m++) {
+                var marker = markers[m]
+                var desired = clampDesired(marker)
+                var chosen = Math.max(desired, limit)
+                if (chosen > maxY || chosen - desired > maxOffset)
+                    chosen = null
+                place(m, chosen, desired)
+                if (chosen !== null)
+                    limit = chosen + labelHeight + gap
+            }
+        }
+
+        var labels = []
+        for (var l = 0; l < markers.length; l++) {
+            var item = markers[l]
+            var placement = placements[l]
             labels.push({
-                kind: marker.kind,
-                shortname: marker.shortname,
-                value: marker.value,
-                style: marker.style,
-                visible: chosen !== null,
-                y: chosen !== null ? chosen : desired,
-                markerY: marker.y,
-                text: marker.text
+                kind: item.kind,
+                shortname: item.shortname,
+                value: item.value,
+                style: item.style,
+                visible: placement.visible,
+                y: placement.y,
+                markerY: item.y,
+                text: item.text
             })
         }
         return labels
