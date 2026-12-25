@@ -15,11 +15,12 @@ Item {
     property bool geometryReady: false
     property var geometryData: null
 
-    readonly property double cosMidLat: Math.cos((46.8 + 55.6) * 0.5 * Math.PI / 180.0)
+    readonly property double cosMidLat: Math.cos((47.1 + 55.15) * 0.5 * Math.PI / 180.0)
     readonly property double worldWidth: (bbox.max_lon - bbox.min_lon) * cosMidLat
     readonly property double worldHeight: bbox.max_lat - bbox.min_lat
     readonly property double baseScale: Math.min(width / worldWidth, height / worldHeight)
-    property var bbox: ({ "min_lon": 5.4, "min_lat": 46.8, "max_lon": 15.6, "max_lat": 55.6 })
+    readonly property double verticalBias: 0.65
+    property var bbox: ({ "min_lon": 5.65, "min_lat": 47.1, "max_lon": 15.2, "max_lat": 55.15 })
 
     signal stationTapped(string stationId)
     signal viewportChanged(double centerLat, double centerLon)
@@ -98,7 +99,7 @@ Item {
             centerX = Math.max(halfW, Math.min(worldWidth - halfW, centerX))
         }
         if (worldHeight <= 2 * halfH) {
-            centerY = worldHeight / 2
+            centerY = worldHeight / 2 + verticalBias * (halfH - worldHeight / 2)
         } else {
             centerY = Math.max(halfH, Math.min(worldHeight - halfH, centerY))
         }

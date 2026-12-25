@@ -28,7 +28,7 @@ OSM_RIVER_NAMES = (
     "Oste|Jade|Hase|Nahe|Lippe|Sieg|Wupper|Unstrut|Mulde|Altmühl|Lech|Isar|"
     "Regen|Naab"
 )
-BBOX = {"min_lon": 5.4, "min_lat": 46.8, "max_lon": 15.6, "max_lat": 55.6}
+BBOX = {"min_lon": 5.65, "min_lat": 47.1, "max_lon": 15.2, "max_lat": 55.15}
 SIMPLIFY_EPS_DEG = 0.02
 
 
