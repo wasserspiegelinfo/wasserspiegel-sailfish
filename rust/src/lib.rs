@@ -251,6 +251,9 @@ mod ffi {
         /// True when the id has legacy 8-4-4-4-12 UUID shape.
         fn is_legacy_station_id(id: &str) -> bool;
 
+        /// True when the id matches the client's station-ID validation rules.
+        fn is_valid_station_id(id: &str) -> bool;
+
         /// Pure migration state machine for saved station/recents.
         fn migrate_station_selection(
             saved_id: &str,
@@ -475,19 +478,26 @@ impl CoreClient {
     fn fetch_stations(&self) -> CoreResult<Vec<ffi::FfiStationSummary>> {
         let client = read_client(&self.client);
         let stations = client.list_stations()?;
-        if let Err(e) = self.cache.store_stations(&stations) {
+        if stations.is_empty() {
+            return Err(CoreError::IncompleteCatalog(
+                "station catalog was empty".into(),
+            ));
+        }
+        if let Err(e) = self.cache.store_stations(&stations, client.api_base()) {
             log_cache_failure("station list", &e);
         }
         Ok(stations.iter().map(Into::into).collect())
     }
 
     fn load_cached_stations(&self) -> CoreResult<Vec<ffi::FfiStationSummary>> {
-        let (stations, _) = self.cache.load_stations()?;
+        let client = read_client(&self.client);
+        let (stations, _) = self.cache.load_stations(client.api_base())?;
         Ok(stations.iter().map(Into::into).collect())
     }
 
     fn load_cached_stations_meta(&self) -> CoreResult<ffi::FfiCachedStations> {
-        let (stations, fetched_at_ms) = self.cache.load_stations()?;
+        let client = read_client(&self.client);
+        let (stations, fetched_at_ms) = self.cache.load_stations(client.api_base())?;
         Ok(ffi::FfiCachedStations {
             stations: stations.iter().map(Into::into).collect(),
             fetched_at_ms,
@@ -658,6 +668,10 @@ fn error_message(message: &str) -> String {
 
 fn is_legacy_station_id(id: &str) -> bool {
     migration::is_legacy_uuid(id)
+}
+
+fn is_valid_station_id(id: &str) -> bool {
+    client::is_valid_station_id(id)
 }
 
 fn migrate_station_selection(
@@ -871,6 +885,17 @@ mod tests {
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].id, "rhein-mannheim");
         assert_eq!(merged[1].id, "bonn");
+    }
+
+    #[test]
+    fn station_id_validation_ffi_matches_client_rules() {
+        assert!(is_valid_station_id("rhein-mannheim"));
+        assert!(is_valid_station_id("57090802-C51A-4D09-8340-B4453CD0E1F5"));
+        assert!(!is_valid_station_id(""));
+        assert!(!is_valid_station_id("bad/id"));
+        assert!(!is_valid_station_id("../admin"));
+        assert!(!is_valid_station_id("a b"));
+        assert!(!is_valid_station_id(&"a".repeat(129)));
     }
 
     #[test]

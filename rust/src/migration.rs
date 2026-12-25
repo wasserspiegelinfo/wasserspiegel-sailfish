@@ -68,6 +68,13 @@ pub fn is_legacy_uuid(id: &str) -> bool {
     true
 }
 
+fn find_by_station_id(catalog: &[StationSummary], id: &str) -> Option<StationSummary> {
+    catalog
+        .iter()
+        .find(|station| station.id.eq_ignore_ascii_case(id))
+        .cloned()
+}
+
 fn find_by_external_id(catalog: &[StationSummary], external_id: &str) -> Option<StationSummary> {
     catalog
         .iter()
@@ -133,6 +140,11 @@ pub fn migrate_favorites(
     favorites: &[RecentStation],
     catalog: Option<&[StationSummary]>,
 ) -> FavoriteMigrationResult {
+    let favorites: Vec<RecentStation> = favorites
+        .iter()
+        .filter(|f| crate::client::is_valid_station_id(&f.id))
+        .cloned()
+        .collect();
     let has_pending_legacy = favorites.iter().any(|f| is_legacy_uuid(&f.id));
     let Some(catalog) = catalog.filter(|catalog| !catalog.is_empty()) else {
         let visible = favorites
@@ -157,6 +169,12 @@ pub fn migrate_favorites(
                     water: station.water,
                 });
             }
+        } else if let Some(station) = find_by_station_id(catalog, &favorite.id) {
+            resolved.push(RecentStation {
+                id: station.id,
+                name: station.name,
+                water: station.water,
+            });
         } else {
             resolved.push(favorite.clone());
         }
@@ -381,14 +399,15 @@ mod tests {
     #[test]
     fn favorites_migrate_legacy_ids_case_insensitively_and_dedupe() {
         let catalog = vec![
+            station("other-match", "other", UUID),
             station("rhein-mannheim", "pegelonline", UUID),
-            station("Rhein-Mannheim", "other", "other-uuid"),
+            station("bonn", "pegelonline", "other-uuid"),
         ];
         let favorites = vec![
             favorite(&UUID.to_ascii_uppercase(), "OLD"),
             favorite("Rhein-Mannheim", "DUP"),
-            favorite("bonn", "BONN"),
             favorite("BONN", "DUP"),
+            favorite("bonn", "BONN"),
             favorite("kept-slug", "KEPT"),
         ];
         let result = migrate_favorites(&favorites, Some(catalog.as_slice()));
@@ -402,9 +421,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["rhein-mannheim", "bonn", "kept-slug"]
         );
+        // pegelonline mapping wins and slug case is canonicalized.
         assert_eq!(result.favorites[0].name, "RHEIN-MANNHEIM");
         // Non-legacy slug absent from catalog is retained.
         assert!(result.favorites.iter().any(|f| f.id == "kept-slug"));
+    }
+
+    #[test]
+    fn favorites_drop_malformed_ids() {
+        let catalog = vec![station("bonn", "pegelonline", "other-uuid")];
+        let favorites = vec![
+            favorite("bad/id", "BAD"),
+            favorite("a b", "BAD"),
+            favorite("missing-slug", "MISSING"),
+        ];
+        let result = migrate_favorites(&favorites, Some(catalog.as_slice()));
+        assert_eq!(
+            result
+                .favorites
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["missing-slug"]
+        );
     }
 
     #[test]

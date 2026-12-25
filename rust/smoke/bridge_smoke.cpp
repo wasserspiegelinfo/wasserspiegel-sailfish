@@ -131,6 +131,10 @@ int main(int argc, char **argv)
         std::printf("favorite migration: %zu favorites, applied=%d pending=%d\n",
                     (size_t) migrated.favorites.size(), migrated.catalog_applied,
                     migrated.has_pending_legacy);
+        if (!migrated.catalog_applied || migrated.has_pending_legacy) {
+            std::fprintf(stderr, "favorite migration state is invalid\n");
+            return 1;
+        }
         if (!legacyId.empty()) {
             if (migrated.favorites.empty()
                 || std::string(migrated.favorites[0].id) != legacySlug) {
@@ -147,6 +151,17 @@ int main(int argc, char **argv)
                 return 1;
             }
         }
+        bool currentInMigrated = false;
+        for (auto &item : migrated.favorites) {
+            if (std::string(item.id) == id) {
+                currentInMigrated = true;
+                break;
+            }
+        }
+        if (!currentInMigrated) {
+            std::fprintf(stderr, "current favorite missing after migration\n");
+            return 1;
+        }
         rust::Vec<wasserspiegel::FfiRecentStation> last;
         last.push_back(current);
         rust::Vec<wasserspiegel::FfiRecentStation> emptyList;
@@ -154,8 +169,22 @@ int main(int argc, char **argv)
             rust::Slice<const wasserspiegel::FfiRecentStation>(last),
             rust::Slice<const wasserspiegel::FfiRecentStation>(emptyList),
             rust::Slice<const wasserspiegel::FfiRecentStation>(favorites), 3);
+        if (quickAccess.empty() || std::string(quickAccess[0].id) != id) {
+            std::fprintf(stderr, "quick access merge lost last station\n");
+            return 1;
+        }
         std::printf("quick access merge: %zu entries (first=%s)\n",
                     (size_t) quickAccess.size(), quickAccess[0].id.c_str());
+        if (quickAccess.size() != 1) {
+            std::fprintf(stderr, "quick access merge did not deduplicate case variants\n");
+            return 1;
+        }
+        const bool isFavoriteValid = wasserspiegel::is_valid_station_id(id);
+        const bool isFavoriteInvalid = wasserspiegel::is_valid_station_id("bad/id");
+        if (!isFavoriteValid || isFavoriteInvalid) {
+            std::fprintf(stderr, "station id validation helper failed\n");
+            return 1;
+        }
 
         auto m = client->fetch_station(id);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts\n",

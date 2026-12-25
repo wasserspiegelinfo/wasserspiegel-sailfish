@@ -261,6 +261,8 @@ private:
     void onPositionUpdated(quint64 generation, double latitude, double longitude,
                            double accuracyM, qint64 timestampMs, bool hasAccuracy);
     void onPositionTimeout(quint64 generation);
+    void onProviderTimeout(quint64 generation);
+    void scheduleLocationProviderRetry(quint64 generation);
     void onPositionError(quint64 generation, int errorCode);
     void applyHintOrStaleFix(double latitude, double longitude, double accuracyM,
                              qint64 timestampMs, bool hasAccuracy);
@@ -366,6 +368,7 @@ private:
     quint64 m_locationRequestGeneration = 0;
     quint64 m_locationDeadlineGeneration = 0;
     qint64 m_locationRequestStartedMs = 0;
+    bool m_locationProviderRetryPending = false;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;
     double m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();

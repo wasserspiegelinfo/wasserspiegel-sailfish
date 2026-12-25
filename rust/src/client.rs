@@ -235,13 +235,16 @@ pub(crate) fn map_error(status: u16, body: &str) -> CoreError {
 
 /// Station ids are backend slugs; anything that could alter the URL path
 /// (separators, query or fragment characters) is rejected outright.
-fn validate_station_id(id: &str) -> CoreResult<&str> {
-    let valid = !id.is_empty()
+pub fn is_valid_station_id(id: &str) -> bool {
+    !id.is_empty()
         && id.len() <= 128
         && id
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if valid {
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn validate_station_id(id: &str) -> CoreResult<&str> {
+    if is_valid_station_id(id) {
         Ok(id)
     } else {
         Err(CoreError::Config(format!("invalid station id: {id:?}")))

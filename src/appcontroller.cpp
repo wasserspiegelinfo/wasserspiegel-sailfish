@@ -37,6 +37,8 @@ namespace {
 
 const char kFallbackApiBase[] = "https://api.wasserspiegel.info";
 const qint64 kStationCacheMaxAgeMs = 24LL * 60 * 60 * 1000;
+const int kLocationTimeoutMs = 15000;
+const int kLocationProviderRetryDelayMs = 500;
 
 QString defaultApiBase()
 {
@@ -100,7 +102,8 @@ QVariantList sanitizedFavoriteList(const QVariant &value)
             continue;
         const QVariantMap m = v.toMap();
         const QString id = m.value(QStringLiteral("id")).toString().trimmed();
-        if (id.isEmpty())
+        if (id.isEmpty()
+            || !wasserspiegel::is_valid_station_id(id.toStdString()))
             continue;
         const QString key = id.toLower();
         if (seen.contains(key))
@@ -754,7 +757,7 @@ bool AppController::migrateFavorites(bool catalogLoaded)
         constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
         catalogLoaded);
     const QVariantList records = recentStationsToVariantList(result.favorites);
-    if (result.catalog_applied) {
+    if (result.catalog_applied && records != m_favoriteStations) {
         m_favoriteStations = records;
         persistFavorites();
     }
@@ -1347,6 +1350,11 @@ void AppController::fetchMapOverview()
             guard->m_mapError = error;
             guard->m_mapErrorKind = kind;
             guard->m_mapRefreshFailed = true;
+            if (kind == QStringLiteral("network") || kind == QStringLiteral("server")
+                || kind == QStringLiteral("redirect")) {
+                guard->m_networkCatalogAuthoritative = false;
+                guard->refreshFavoriteAvailability();
+            }
             emit guard->mapErrorChanged();
             if (guard->m_mapHasOverview) {
                 guard->refreshMapFreshnessState();
@@ -1389,6 +1397,7 @@ void AppController::reloadMapOverview()
 {
     if (!m_clientReady || m_mapLoading)
         return;
+    ensureStationListLoaded(true);
     fetchMapOverview();
 }
 
@@ -1558,6 +1567,7 @@ void AppController::releasePositionSource()
     if (m_locationDeadlineTimer)
         m_locationDeadlineTimer->stop();
     m_locationDeadlineGeneration = 0;
+    m_locationProviderRetryPending = false;
     if (m_positionSource) {
         QGeoPositionInfoSource *source = m_positionSource;
         m_positionSource = nullptr;
@@ -1880,8 +1890,10 @@ void AppController::requestNearestStations(const QString &requester)
         onPositionUpdated(generation, coord.latitude(), coord.longitude(),
                           accuracyM, timestampMs, hasAccuracy);
     });
-    // GeoClue may report updateTimeout well before the app-owned deadline; only
-    // the app timer is authoritative so the lookup cannot end prematurely.
+    // GeoClue may report updateTimeout or a stale hint well before the app-owned
+    // deadline; only the app timer is terminal, and we re-request remaining time.
+    connect(source, &QGeoPositionInfoSource::updateTimeout, this,
+            [this, generation]() { onProviderTimeout(generation); });
     connect(source,
             static_cast<void (QGeoPositionInfoSource::*)(QGeoPositionInfoSource::Error)>(
                 &QGeoPositionInfoSource::error),
@@ -1911,8 +1923,8 @@ void AppController::requestNearestStations(const QString &requester)
 
     emitLocationChanged(requester);
     m_locationDeadlineGeneration = generation;
-    m_locationDeadlineTimer->start(15000);
-    source->requestUpdate(15000);
+    m_locationDeadlineTimer->start(kLocationTimeoutMs);
+    source->requestUpdate(kLocationTimeoutMs);
 }
 
 void AppController::cancelLocationLookup(const QString &requester)
@@ -1965,7 +1977,37 @@ void AppController::onPositionUpdated(quint64 generation, double latitude, doubl
         if (!wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs))
             return;
         applyHintOrStaleFix(latitude, longitude, accuracyM, timestampMs, hasAccuracy);
+        scheduleLocationProviderRetry(generation);
     }
+}
+
+void AppController::onProviderTimeout(quint64 generation)
+{
+    if (generation != m_locationRequestGeneration || !m_positionSource)
+        return;
+    scheduleLocationProviderRetry(generation);
+}
+
+void AppController::scheduleLocationProviderRetry(quint64 generation)
+{
+    if (generation != m_locationRequestGeneration || !m_positionSource
+        || m_locationProviderRetryPending)
+        return;
+    const qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - m_locationRequestStartedMs;
+    const qint64 remaining = kLocationTimeoutMs - elapsed;
+    if (remaining <= 0)
+        return;
+    m_locationProviderRetryPending = true;
+    QTimer::singleShot(kLocationProviderRetryDelayMs, this, [this, generation]() {
+        m_locationProviderRetryPending = false;
+        if (generation != m_locationRequestGeneration || !m_positionSource)
+            return;
+        const qint64 elapsedNow = QDateTime::currentMSecsSinceEpoch() - m_locationRequestStartedMs;
+        const qint64 remainingNow = kLocationTimeoutMs - elapsedNow;
+        if (remainingNow <= 0)
+            return;
+        m_positionSource->requestUpdate(static_cast<int>(remainingNow));
+    });
 }
 
 void AppController::applyHintOrStaleFix(double latitude, double longitude, double accuracyM,

@@ -17,7 +17,7 @@ Page {
     property string lastUserCenterKey: ""
     property bool nearbyListDismissed: false
 
-    readonly property var previewStation: page.stationById[page.previewStationId]
+    readonly property var previewStation: page.stationForId(page.previewStationId)
         || ((page.previewFallbackStation
              && page.previewFallbackStation.id === page.previewStationId)
             ? page.previewFallbackStation : null)
@@ -78,11 +78,11 @@ Page {
         var lookup = {}
         for (var i = 0; i < list.length; ++i) {
             if (list[i] && list[i].id)
-                lookup[list[i].id] = list[i]
+                lookup[String(list[i].id).toLowerCase()] = list[i]
         }
         stationList = list
         stationById = lookup
-        if (previewStationId !== "" && !lookup[previewStationId]
+        if (previewStationId !== "" && !lookup[String(previewStationId).toLowerCase()]
                 && !(previewFallbackStation && previewFallbackStation.id === previewStationId)) {
             closePreview()
         }
@@ -164,8 +164,14 @@ Page {
             || appController.mapUsingCatalogFallback
     }
 
+    function stationForId(id) {
+        if (!id)
+            return null
+        return page.stationById[String(id).toLowerCase()] || null
+    }
+
     function hasCoordinates(id) {
-        var s = stationById[id]
+        var s = stationForId(id)
         return !!(s && isFinite(s.latitude) && isFinite(s.longitude))
     }
 
@@ -186,7 +192,7 @@ Page {
     function locateStation(station) {
         if (!station)
             return
-        var s = stationById[station.id]
+        var s = stationForId(station.id)
         if (!s || !isFinite(s.latitude) || !isFinite(s.longitude))
             return
         mapView.centerOn(s.latitude, s.longitude)
@@ -200,7 +206,7 @@ Page {
         var center = mapView.centerLatLon()
         var result = appController.findNearestMapStation(center.lat, center.lon)
         if (result.found) {
-            var s = stationById[result.id]
+            var s = stationForId(result.id)
             if (s && isFinite(s.latitude) && isFinite(s.longitude))
                 mapView.centerOn(s.latitude, s.longitude)
             previewFallbackStation = null
@@ -287,6 +293,7 @@ Page {
             right: parent.right
         }
         height: (chromeMenu.active && !chromeFlickable.dragging) ? parent.height : chromeColumn.height
+        z: chromeMenu.active ? 30 : 0
         contentHeight: chromeColumn.height
         interactive: true
         flickableDirection: Flickable.VerticalFlick
@@ -525,7 +532,8 @@ Page {
     MapView {
         id: mapView
         anchors {
-            top: chromeFlickable.bottom
+            top: parent.top
+            topMargin: chromeColumn.height
             left: parent.left
             right: parent.right
             bottom: parent.bottom
@@ -533,7 +541,7 @@ Page {
         stations: page.stationList
         selectedStationId: page.previewStationId
         fallbackSelectedStation: (page.previewStation
-            && !page.stationById[page.previewStationId]) ? page.previewStation : null
+            && !page.stationForId(page.previewStationId)) ? page.previewStation : null
         userLatitude: appController.mapUserLatitude
         userLongitude: appController.mapUserLongitude
         userAccuracyM: appController.mapUserAccuracyM

@@ -21,7 +21,8 @@ Page {
             contentHeight: Theme.itemSizeMedium
 
             readonly property bool available: modelData.available !== false
-            readonly property bool canLocate: page.mapPage !== null
+            readonly property bool canLocate: favoriteRow.available
+                && page.mapPage !== null
                 && page.mapPage.hasCoordinates(modelData.id)
 
             Label {
