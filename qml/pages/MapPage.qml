@@ -524,7 +524,9 @@ Page {
 
     Column {
         id: bottomColumn
+        z: 10
         visible: gpsStatusPanel.visible || nearbyPanel.visible || stationCard.visible
+        height: implicitHeight
         anchors {
             left: parent.left
             right: parent.right
