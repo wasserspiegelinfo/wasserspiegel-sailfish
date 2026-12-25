@@ -286,12 +286,13 @@ Page {
             left: parent.left
             right: parent.right
         }
-        height: chromeColumn.height
+        height: chromeMenu.active ? parent.height : chromeColumn.height
         contentHeight: chromeColumn.height
         interactive: true
         flickableDirection: Flickable.VerticalFlick
 
         PullDownMenu {
+            id: chromeMenu
             busy: appController.mapLoading
             MenuItem {
                 text: qsTr("Search stations")
