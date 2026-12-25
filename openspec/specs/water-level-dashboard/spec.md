@@ -88,3 +88,182 @@ The active cover SHALL display the latest level and 24 h trend from the same mig
 #### Scenario: Selection cleared after missing station
 - **WHEN** the selected station is cleared as missing or unresolvable
 - **THEN** the app shows the map landing page with a pick-station hint (closing any open dashboard), does not show demo/sample data, and the cover shows the non-station placeholder rather than stale readings
+
+### Requirement: Dashboard shows compact hero and vertical gauge staff
+
+The station dashboard SHALL show the current level in a compact split hero with stacked 24 h/3 d/7 d deltas and a vertical Sailfish-styled gauge staff for available gauge-height characteristics plus the current level. Gauge-height eligibility SHALL be case-insensitive and unit-compatible, excluding depth values (`TuGLW`, `TuRNW`) and unknown shortnames from shared scales; missing markers/staff are omitted rather than invented.
+
+#### Scenario: Full gauge staff is rendered
+- **WHEN** a station provides gauge-height characteristics such as NNW/NW, MNW, GlW, MW, MHW, M_I/M_II, HSW, HW, and HHW plus a current level
+- **THEN** the vertical staff spans those values with a labeled current-level marker and labeled reference markers
+
+#### Scenario: Fairway-depth values are excluded from gauge height
+- **WHEN** the station includes `TuGLW`, `TuRNW`, or another non-gauge-height depth/unknown characteristic
+- **THEN** those values are not plotted on the gauge-height staff but remain visible in reference values/legend
+
+#### Scenario: Incompatible units are excluded from shared scales
+- **WHEN** a characteristic unit differs from the summary's `water_level.unit`
+- **THEN** it is not plotted on the shared gauge staff/chart and remains shown in the reference list with its own unit
+
+#### Scenario: Hero MW comparison requires matching unit
+- **WHEN** the current level and the `MW` characteristic are both finite but their units differ
+- **THEN** the hero does not calculate or display a numeric difference versus MW
+
+#### Scenario: Partial or missing characteristics
+- **WHEN** a station provides a subset of gauge-height characteristics or none at all
+- **THEN** the staff plots/hides only available markers without fabricated ticks, and hides cleanly when no gauge-height values exist
+
+#### Scenario: Current level outside reference range
+- **WHEN** the finite current level is below the lowest or above the highest available reference value, including zero or negative gauge readings
+- **THEN** the staff range extends to include the current marker and its label remains visible without treating zero/negative as missing
+
+#### Scenario: Single, equal, or coincident marker values
+- **WHEN** only one reference exists, all references share a value, or current/reference values coincide so min equals max
+- **THEN** the staff applies deterministic padded range handling without division by zero, keeps coincident markers/labels readable, and prioritizes the current-level label before secondary labels
+
+#### Scenario: Dense marker labels remain readable
+- **WHEN** several characteristic values are close together on the staff
+- **THEN** secondary labels are deterministically nudged, skipped, or merged visually with non-color marker-style differences while every value remains listed in reference values and the current label is never obscured
+
+### Requirement: Dashboard groups reference values with metadata
+
+The dashboard SHALL group available characteristics into averages (MNW/MW/MHW with timespan), shipping and flood marks (GlW/TuGLW/M_I/HSW/M_II and other shipping/depth marks), and historical extremes (NNW/NW/HW/HHW with occurrences), preserving each API entry's own value, unit, and metadata without lossy merging. Empty groups and empty metadata lines SHALL be omitted; unknown shortnames appear in a generic group.
+
+#### Scenario: Complete reference groups are shown
+- **WHEN** the station summary contains full characteristic values
+- **THEN** all applicable groups show each entry's value/unit and present timespan, valid-from, and occurrence metadata
+
+#### Scenario: Distinct values or metadata are never merged lossily
+- **WHEN** characteristics such as HSW/M_II or NNW/NW have different values, dates, or metadata
+- **THEN** each entry keeps its own value and metadata (values may not be collapsed into a shared row that hides differences)
+
+#### Scenario: Partial groups are omitted cleanly
+- **WHEN** a station is missing all characteristics of one group
+- **THEN** that empty group is not shown while available groups render normally
+
+#### Scenario: Empty reference section is hidden
+- **WHEN** a station has no characteristic values at all
+- **THEN** the reference-values heading and all reference groups are omitted while the graph and legend remain usable
+
+#### Scenario: Unknown shortname or empty longname falls back
+- **WHEN** the API returns an unknown shortname or an empty/missing longname
+- **THEN** it appears in a generic reference group using the API longname when present, or the shortname alone when longname is empty, without inventing a description
+- **AND** only recognized depth names (`TuGLW`/`TuRNW`) receive depth wording/grouping; unknown `Tu*`/`M_*` names use the generic group and fallback text
+
+#### Scenario: Multiple occurrences format cleanly
+- **WHEN** an entry provides multiple occurrence dates
+- **THEN** the dates are displayed in localized comma-separated order without dropping any date
+
+### Requirement: Trend graph overlays contextual reference thresholds
+
+The period-selectable trend graph SHALL retain its observation slicing/downsampling and empty-history behavior while overlaying labeled, unit-compatible gauge-height thresholds chosen by a deterministic bounded contextual window around the observed series; far historical extremes SHALL not flatten the series, and absent/depth/mismatched-unit thresholds produce no line.
+
+#### Scenario: Contextual thresholds overlay the graph
+- **WHEN** a station has observations and unit-compatible gauge-height thresholds near the observed series (for example MNW/MW/GlW for Mannheim)
+- **THEN** those threshold lines and compact labels are drawn over the graph while the observation curve stays readable
+
+#### Scenario: Far historical extremes do not flatten the graph
+- **WHEN** HHW/HW/NNW are far outside the observed series range
+- **THEN** the contextual chart window keeps a readable range and omits far extremes from the graph while retaining them on the gauge staff/reference list
+
+#### Scenario: Flat, short, or missing history
+- **WHEN** observations are flat or very short-span, empty, or fewer than two points
+- **THEN** the contextual window enforces a minimum floor span without division by zero where a graph renders, and fewer than two points still shows the empty graph per existing behavior
+
+#### Scenario: Depth or unit-mismatched thresholds are not charted
+- **WHEN** `TuGLW`/`TuRNW` or a threshold with unit different from the summary unit would otherwise fall in the chart window
+- **THEN** no chart line is drawn for it
+
+#### Scenario: Nearby threshold captions avoid overlap
+- **WHEN** multiple charted thresholds are close enough that their captions would overlap
+- **THEN** all threshold lines remain drawn while captions are deterministically nudged or omitted as needed without overlapping each other
+
+#### Scenario: Period switching preserves thresholds
+- **WHEN** the user switches between 24 h, 3 d, and 10 d periods
+- **THEN** the graph recomputes from existing history with the same deterministic threshold/window rules
+
+#### Scenario: No thresholds or hidden staff layout
+- **WHEN** no gauge-height thresholds exist or the gauge staff is hidden
+- **THEN** the graph renders as before without threshold lines and can use the full content width
+
+### Requirement: Dashboard displays server navigation states
+
+The dashboard SHALL display server-provided `navigation_state.state_mnw_mhw` and `state_nsw_hsw` as localized labels (Low, Normal, High, Unknown) with non-color symbols/prefixes, neutral styling for Unknown, and never derive states locally. Cached/offline states SHALL be labeled as from the last update rather than live, because the server evaluates freshness at fetch time.
+
+#### Scenario: Normal navigation states are shown
+- **WHEN** the server returns `state_mnw_mhw: "normal"` and `state_nsw_hsw: "normal"`
+- **THEN** the dashboard displays Normal for the MNW–MHW range and Normal for the NSW–HSW shipping range without color-only cues
+
+#### Scenario: Low or high server states are shown
+- **WHEN** the server returns low or high states for a station
+- **THEN** the corresponding localized Low/High label with a directional/status symbol or prefix is displayed
+
+#### Scenario: Missing or unknown navigation state
+- **WHEN** navigation state data is missing or unrecognized
+- **THEN** the dashboard displays Unknown with neutral styling without blocking the graph, gauge, or reference values
+
+#### Scenario: Cached navigation states are historical, not live
+- **WHEN** a dashboard loaded from cache/offline was fetched while the server considered the station fresh
+- **THEN** its navigation states remain the server values but are labeled as from the last update/offline rather than implying current freshness; the app does not locally change them to Unknown
+
+### Requirement: Dashboard has an inline expandable legend controlled by an info button
+
+The dashboard SHALL provide a visible accessible info/legend button colocated with one inline native Sailfish `ExpandingSection` titled **Legend & abbreviations**, sharing one page-level expanded state and a flat non-scrolling `Column` body. Expanded content SHALL define every displayed acronym and navigation state, fall back to API longname/shortname for unknown entries, remain available with no characteristics, work offline, and be localized.
+
+#### Scenario: Info button toggles the inline legend
+- **WHEN** the user taps the info/legend button on the station dashboard
+- **THEN** the inline legend section expands in view and tapping again collapses it; the page remains the only scroll container
+
+#### Scenario: Legend explains all displayed abbreviations
+- **WHEN** the legend is expanded for a station showing MNW, MW, MHW, HSW, HHW, HW, NNW, NW, GlW, TuGLW, TuRNW, M_I, and M_II
+- **THEN** every displayed acronym has a plain-language explanation with unit/date-context notes and fairway-depth distinctions, using case-insensitive matching
+
+#### Scenario: Navigation states and cached semantics are explained
+- **WHEN** the legend is expanded
+- **THEN** it explains that MNW–MHW compares latest fresh content with MNW/MHW and NSW–HSW with HSW, that the server reports Unknown for missing/stale data at evaluation time, and that cached states show the last server evaluation
+
+#### Scenario: Unknown or empty-longname acronym uses safe fallback
+- **WHEN** the station includes an unrecognized shortname or an entry with empty longname
+- **THEN** the legend lists the shortname with the API longname when present or shortname alone without inventing text
+- **AND** fairway-depth wording is only applied to recognized `TuGLW`/`TuRNW` entries
+
+#### Scenario: Legend remains available without characteristics
+- **WHEN** a station has zero characteristic values and navigation states are Unknown or missing
+- **THEN** the info button/legend still expands to explain navigation states and Unknown behavior
+
+#### Scenario: Legend works offline and is localized
+- **WHEN** the dashboard is displayed from cached summary data or in German locale
+- **THEN** the legend expands with cached characteristic context and translated German labels/definitions without requiring network access
+
+### Requirement: Station context resets correctly across identity and accessibility rules
+
+The dashboard SHALL clear characteristic values and navigation states to empty/unknown on station identity change, missing selection, legacy-pending resolution, or API base/client swap, while preserving displayed context during same-station refresh (including failed-refresh fallback). All affected properties SHALL emit NOTIFY updates, gauge/chart data shall have text equivalents, controls meet touch sizing, and no extra network requests are made.
+
+#### Scenario: Switching stations clears stale gauge context
+- **WHEN** the user selects a different station or clears the missing/legacy selection
+- **THEN** the previous gauge staff, reference groups, and navigation states are cleared to empty/unknown before new data loads
+
+#### Scenario: Same-station refresh keeps context until replacement
+- **WHEN** the user refreshes the same station and the request is loading or fails with cached data
+- **THEN** the previously displayed gauge context/references/states remain visible and are replaced only by the new successful summary
+
+#### Scenario: API base/client swap clears server-scoped context
+- **WHEN** a connection test succeeds for a different normalized API base
+- **THEN** any in-flight station request from the old server is invalidated, loading is cleared, previous server-scoped dashboard/map state and gauge context are reset, and a fresh fetch starts with the new client
+- **AND** a late response from the old server cannot repopulate or persist station data
+
+#### Scenario: Same-base connection test preserves context
+- **WHEN** a connection test succeeds for the same normalized API base as the current client
+- **THEN** the displayed gauge/reference/navigation context is not cleared, and an in-flight same-base fetch remains valid
+
+#### Scenario: Cached dashboard restores gauge context offline
+- **WHEN** the app is offline with a cached summary containing characteristic values and navigation states
+- **THEN** the dashboard renders cached gauge context, reference groups, historical-labeled navigation states, and legend with the existing offline notice
+
+#### Scenario: Default navigation state and NOTIFY ordering
+- **WHEN** the dashboard has not yet loaded a station summary or new threshold/chart data arrives
+- **THEN** navigation states read as Unknown (never undefined) and all bound gauge/chart/legend properties refresh on their NOTIFY signals
+
+#### Scenario: Accessibility and German strings
+- **WHEN** the dashboard is used with accessibility/screen-reader or in German locale
+- **THEN** gauge/chart information is also available as text in reference values/legend, new German translations are present, and touch controls are reachable
