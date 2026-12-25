@@ -304,6 +304,32 @@
     </message>
 </context>
 <context>
+    <name>FavoriteButton</name>
+    <message>
+        <source>Add to favorites</source>
+        <translation>Zu Favoriten hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
+        <translation>Aus Favoriten entfernen</translation>
+    </message>
+</context>
+<context>
+    <name>FavoritesPage</name>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>No favorite stations yet</source>
+        <translation>Noch keine Favoriten</translation>
+    </message>
+</context>
+<context>
     <name>LogsPage</name>
     <message>
         <source>Logs</source>
@@ -492,6 +518,14 @@
         <source>%1 km from map center</source>
         <translation>%1 km vom Kartenmittelpunkt</translation>
     </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Nicht verfügbar</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -597,32 +631,6 @@
     <message>
         <source>No matching stations</source>
         <translation>Keine passenden Stationen</translation>
-    </message>
-</context>
-<context>
-    <name>FavoriteButton</name>
-    <message>
-        <source>Add to favorites</source>
-        <translation>Zu Favoriten hinzufügen</translation>
-    </message>
-    <message>
-        <source>Remove from favorites</source>
-        <translation>Aus Favoriten entfernen</translation>
-    </message>
-</context>
-<context>
-    <name>FavoritesPage</name>
-    <message>
-        <source>Favorites</source>
-        <translation>Favoriten</translation>
-    </message>
-    <message>
-        <source>Unavailable</source>
-        <translation>Nicht verfügbar</translation>
-    </message>
-    <message>
-        <source>No favorite stations yet</source>
-        <translation>Noch keine Favoriten</translation>
     </message>
 </context>
 </TS>
