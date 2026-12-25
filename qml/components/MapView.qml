@@ -14,6 +14,7 @@ Item {
     property double centerY: 0
     property bool geometryReady: false
     property var geometryData: null
+    property var cities: []
 
     readonly property double cosMidLat: Math.cos((47.1 + 55.15) * 0.5 * Math.PI / 180.0)
     readonly property double worldWidth: (bbox.max_lon - bbox.min_lon) * cosMidLat
@@ -53,6 +54,7 @@ Item {
                         centerY = worldHeight / 2
                     }
                     geometryReady = true
+                    cities = data.cities || []
                     layoutChanged()
                     bundledStationsLoaded(data.stations || [])
                 } catch (e) {
@@ -357,6 +359,49 @@ Item {
             var screenH = height
             var margin = markerRadius + 8
             var selected = mapView.selectedStationId
+
+            // Subtle city dots and non-overlapping labels for orientation.
+            if (mapView.cities && mapView.cities.length > 0) {
+                var cityFontSize = Math.max(16, Math.round(Theme.fontSizeExtraSmall * 0.85))
+                ctx.font = cityFontSize + "px sans-serif"
+                ctx.textBaseline = "middle"
+                var placedLabels = []
+                for (var ci = 0; ci < mapView.cities.length; ++ci) {
+                    var city = mapView.cities[ci]
+                    if (!isFinite(city.latitude) || !isFinite(city.longitude))
+                        continue
+                    var cwx = mapView.projectLon(city.longitude)
+                    var cwy = mapView.projectLat(city.latitude)
+                    var csx = screenW / 2 + (cwx - mapView.centerX) * scale
+                    var csy = screenH / 2 + (cwy - mapView.centerY) * scale
+                    if (csx < 0 || csy < 0 || csx > screenW || csy > screenH)
+                        continue
+                    ctx.beginPath()
+                    ctx.arc(csx, csy, 3.2, 0, Math.PI * 2)
+                    ctx.fillStyle = Theme.rgba(Theme.primaryColor, 0.6)
+                    ctx.fill()
+
+                    var label = city.name
+                    var labelX = csx + 7
+                    var labelW = label.length * cityFontSize * 0.56
+                    var labelY = csy - cityFontSize * 0.55
+                    var labelH = cityFontSize
+                    var overlaps = false
+                    for (var pi = 0; pi < placedLabels.length; ++pi) {
+                        var rect = placedLabels[pi]
+                        if (labelX < rect.x + rect.w && labelX + labelW > rect.x
+                                && labelY < rect.y + rect.h && labelY + labelH > rect.y) {
+                            overlaps = true
+                            break
+                        }
+                    }
+                    if (!overlaps && labelX + labelW < screenW - 2) {
+                        placedLabels.push({ x: labelX, y: labelY, w: labelW, h: labelH })
+                        ctx.fillStyle = Theme.rgba(Theme.primaryColor, 0.72)
+                        ctx.fillText(label, labelX, csy)
+                    }
+                }
+            }
 
             // Draw non-selected first so the highlighted marker stays on top.
             for (var pass = 0; pass < 2; ++pass) {

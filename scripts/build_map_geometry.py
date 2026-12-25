@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Build the bundled offline Germany/river map geometry from Natural Earth.
+"""Build the bundled offline Germany/river/city/station map data from Natural Earth,
+OpenStreetMap and the public station catalog.
 
 Natural Earth vector data is public domain (https://www.naturalearthdata.com/).
 This script is a manual maintenance/derivation tool; it is not run during the
@@ -20,6 +21,10 @@ COUNTRIES_URL = (
 RIVERS_URL = (
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
     "geojson/ne_10m_rivers_lake_centerlines.geojson"
+)
+PLACES_URL = (
+    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
+    "geojson/ne_10m_populated_places.geojson"
 )
 OSM_RIVERS_URL = "https://overpass-api.de/api/interpreter"
 STATIONS_URL = "https://api.wasserspiegel.info/api/v1/stations"
@@ -134,6 +139,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--countries", type=Path)
     parser.add_argument("--rivers", type=Path)
+    parser.add_argument("--places", type=Path)
     parser.add_argument("--osm-rivers", type=Path)
     parser.add_argument("--stations", type=Path)
     parser.add_argument(
@@ -147,14 +153,17 @@ def main():
         tmpdir = Path(tmp)
         countries_path = args.countries or (tmpdir / "countries.geojson")
         rivers_path = args.rivers or (tmpdir / "rivers.geojson")
+        places_path = args.places or (tmpdir / "places.geojson")
         osm_rivers_path = args.osm_rivers or (tmpdir / "osm_rivers.json")
         stations_path = args.stations or (tmpdir / "stations.json")
         download(COUNTRIES_URL, countries_path)
         download(RIVERS_URL, rivers_path)
+        download(PLACES_URL, places_path)
         download_osm_rivers(osm_rivers_path)
         fetch_stations(stations_path)
         countries = json.loads(countries_path.read_text())
         rivers = json.loads(rivers_path.read_text())
+        places = json.loads(places_path.read_text())
         osm_rivers = json.loads(osm_rivers_path.read_text())
         station_payload = json.loads(stations_path.read_text())
 
@@ -229,16 +238,39 @@ def main():
         )
     stations.sort(key=lambda s: (s["name"].casefold(), s["id"]))
 
+    cities = []
+    for feature in places.get("features", []):
+        properties = feature.get("properties") or {}
+        if properties.get("ISO_A2") != "DE" and properties.get("ADM0_A3") != "DEU":
+            continue
+        geometry = feature.get("geometry") or {}
+        coordinates = geometry.get("coordinates") or []
+        if len(coordinates) < 2:
+            continue
+        name = properties.get("NAME_DE") or properties.get("NAME") or ""
+        if not name:
+            continue
+        cities.append(
+            {
+                "name": name,
+                "latitude": round(float(coordinates[1]), 4),
+                "longitude": round(float(coordinates[0]), 4),
+                "population": int(properties.get("POP_MAX") or 0),
+            }
+        )
+    cities.sort(key=lambda c: (-c["population"], c["name"].casefold()))
+
     data = {
         "attribution": (
             "Map geometry derived from Natural Earth public-domain data "
-            "(naturalearthdata.com), OpenStreetMap river data "
-            "(© OpenStreetMap contributors, ODbL), and a PEGELONLINE station "
-            "catalog location snapshot."
+            "(naturalearthdata.com: countries, rivers, populated places), "
+            "OpenStreetMap river data (© OpenStreetMap contributors, ODbL), "
+            "and a PEGELONLINE station catalog location snapshot."
         ),
         "bbox": BBOX,
         "outline": outline,
         "rivers": river_lines,
+        "cities": cities,
         "stations": stations,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -247,7 +279,8 @@ def main():
     print(
         f"wrote {args.out}: {len(outline)} outline rings, "
         f"{len(river_lines)} river lines, {vertices} vertices, "
-        f"{len(stations)} stations, {args.out.stat().st_size} bytes"
+        f"{len(cities)} cities, {len(stations)} stations, "
+        f"{args.out.stat().st_size} bytes"
     )
 
 

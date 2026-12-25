@@ -221,7 +221,8 @@ new build). Then launch **Wasserspiegel** from the app grid.
    glance; the cover sync button refreshes without opening the app.
 7. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
-   (`naturalearthdata.com`), OpenStreetMap river data
+   (`naturalearthdata.com`, including populated places for subtle city
+   orientation labels), OpenStreetMap river data
    (`© OpenStreetMap contributors`, ODbL, simplified), and the station
    catalog - no online tiles and no `QtLocation`/`QtPositioning`
    dependency. Favorites/star toggles, GPS
