@@ -436,7 +436,8 @@ Page {
                 spacing: Theme.paddingSmall
                 Label {
                     id: cardTitle
-                    width: parent.width - cardCloseButton.width
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - cardCloseButton.width - parent.spacing
                     font.pixelSize: Theme.fontSizeMedium
                     font.bold: true
                     color: Theme.highlightColor
@@ -445,10 +446,11 @@ Page {
                           ? page.previewStation.name + " / " + page.previewStation.water
                           : ""
                 }
-                Button {
+                IconButton {
                     id: cardCloseButton
+                    width: Theme.itemSizeSmall
                     height: Theme.itemSizeSmall
-                    text: qsTr("Close")
+                    icon.source: "image://theme/icon-m-close"
                     onClicked: {
                         page.previewStationId = ""
                         page.previewDistanceKm = -1

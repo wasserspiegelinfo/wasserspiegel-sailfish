@@ -361,10 +361,6 @@
         <translation>Keine Kartenstationen verfügbar</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
-    </message>
-    <message>
         <source>Trend: %1 · Reference level: %2 · 90-day range: %3</source>
         <translation>Trend: %1 · Referenzpegel: %2 · 90-Tage-Bereich: %3</translation>
     </message>
