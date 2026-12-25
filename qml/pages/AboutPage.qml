@@ -32,7 +32,20 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.4.0"
+                value: "0.5.0"
+            }
+
+            SectionHeader {
+                text: qsTr("Location privacy")
+            }
+
+            Label {
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryColor
+                text: qsTr("Wasserspiegel requests your location only when you tap the GPS button, keeps it in memory for that lookup, and does not save, log, or send raw coordinates. Sailfish Positioning may keep its own last-fix cache outside the app.")
             }
 
             SectionHeader {
@@ -113,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.4.0\n" +
+                text: "0.5.0\n" +
+                      qsTr("  - Explicit one-shot GPS nearby stations on the map and picker\n") +
+                      qsTr("  - Top-3 results with distance, accuracy, cancel, and retry guidance\n") +
+                      qsTr("  - Recent-location hint, 15 s deadline, and no raw coordinate persistence\n\n") +
+                      "0.4.0\n" +
                       qsTr("  - Map landing page with offline Germany/river map and station trends\n") +
                       qsTr("  - Map overview with reference/90-day range statuses and nearest station\n") +
                       qsTr("  - Quick access to recent stations and cached offline map data\n") +

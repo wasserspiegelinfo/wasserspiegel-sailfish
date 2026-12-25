@@ -7,6 +7,11 @@ Item {
 
     property var stations: []
     property string selectedStationId: ""
+    property var fallbackSelectedStation: null
+    property double userLatitude: -1
+    property double userLongitude: -1
+    property double userAccuracyM: -1
+    property bool userLocationVisible: false
     property double minZoom: 1.0
     property double maxZoom: 14.0
     property double zoom: 1.0
@@ -27,6 +32,7 @@ Item {
     signal stationTapped(string stationId)
     signal viewportChanged(double centerLat, double centerLon)
     signal bundledStationsLoaded(var stations)
+    signal bundledStationsUnavailable()
 
     Component.onCompleted: {
         centerX = worldWidth / 2
@@ -38,6 +44,11 @@ Item {
     onGeometryReadyChanged: if (geometryReady) layoutChanged()
     onStationsChanged: scheduleMarkerRepaint()
     onSelectedStationIdChanged: scheduleMarkerRepaint()
+    onFallbackSelectedStationChanged: scheduleMarkerRepaint()
+    onUserLatitudeChanged: scheduleMarkerRepaint()
+    onUserLongitudeChanged: scheduleMarkerRepaint()
+    onUserAccuracyMChanged: scheduleMarkerRepaint()
+    onUserLocationVisibleChanged: scheduleMarkerRepaint()
 
     function loadGeometry() {
         var xhr = new XMLHttpRequest()
@@ -60,9 +71,11 @@ Item {
                     bundledStationsLoaded(data.stations || [])
                 } catch (e) {
                     console.warn("MapView: failed to parse geometry: " + e)
+                    bundledStationsUnavailable()
                 }
             } else {
                 console.warn("MapView: failed to load geometry (status " + xhr.status + ")")
+                bundledStationsUnavailable()
             }
         }
         xhr.send()
@@ -147,6 +160,37 @@ Item {
         clampCenter()
         markerRepaintTimer.restart()
         emitViewportChanged()
+    }
+
+    function isInBounds(lat, lon) {
+        return isFinite(lat) && isFinite(lon)
+            && lat >= bbox.min_lat && lat <= bbox.max_lat
+            && lon >= bbox.min_lon && lon <= bbox.max_lon
+    }
+
+    function centerOnUserLocation(lat, lon) {
+        if (!isInBounds(lat, lon))
+            return false
+        zoom = Math.max(zoom, 3.0)
+        centerX = projectLon(lon)
+        centerY = projectLat(lat)
+        clampCenter()
+        markerRepaintTimer.restart()
+        emitViewportChanged()
+        return true
+    }
+
+    function fallbackSelectedMarker() {
+        var fb = fallbackSelectedStation
+        if (!fb || !fb.id || fb.id !== selectedStationId)
+            return null
+        if (!isFinite(fb.latitude) || !isFinite(fb.longitude))
+            return null
+        for (var i = 0; i < stations.length; ++i) {
+            if (stations[i] && stations[i].id === fb.id)
+                return null
+        }
+        return fb
     }
 
     function panBy(dx, dy) {
@@ -472,6 +516,28 @@ Item {
                 }
             }
 
+            var userVisible = mapView.userLocationVisible
+                && mapView.isInBounds(mapView.userLatitude, mapView.userLongitude)
+            var userScreenX = 0
+            var userScreenY = 0
+            if (userVisible) {
+                var uwx = mapView.projectLon(mapView.userLongitude)
+                var uwy = mapView.projectLat(mapView.userLatitude)
+                userScreenX = screenW / 2 + (uwx - mapView.centerX) * scale
+                userScreenY = screenH / 2 + (uwy - mapView.centerY) * scale
+                if (isFinite(mapView.userAccuracyM) && mapView.userAccuracyM >= 0) {
+                    var accWorldRadius = (mapView.userAccuracyM / 1000.0) / 111.32
+                    var accRadius = Math.max(8.0, Math.min(140.0, accWorldRadius * scale))
+                    ctx.beginPath()
+                    ctx.arc(userScreenX, userScreenY, accRadius, 0, Math.PI * 2)
+                    ctx.fillStyle = "rgba(25, 118, 210, 0.14)"
+                    ctx.fill()
+                    ctx.lineWidth = 1.2
+                    ctx.strokeStyle = "rgba(25, 118, 210, 0.55)"
+                    ctx.stroke()
+                }
+            }
+
             // Draw non-selected first so the highlighted marker stays on top.
             for (var pass = 0; pass < 2; ++pass) {
                 for (var i = 0; i < mapView.stations.length; ++i) {
@@ -490,6 +556,34 @@ Item {
                     var state = s.markerState || s.trendStatus || "unknown"
                     mapView.drawMarker(ctx, sx, sy, state, markerRadius, isSelected)
                 }
+            }
+
+            var fallbackMarker = mapView.fallbackSelectedMarker()
+            if (fallbackMarker !== null) {
+                var fwx = mapView.projectLon(fallbackMarker.longitude)
+                var fwy = mapView.projectLat(fallbackMarker.latitude)
+                var fsx = screenW / 2 + (fwx - mapView.centerX) * scale
+                var fsy = screenH / 2 + (fwy - mapView.centerY) * scale
+                if (fsx >= -margin && fsy >= -margin
+                        && fsx <= screenW + margin && fsy <= screenH + margin) {
+                    mapView.drawMarker(ctx, fsx, fsy, "unknown", markerRadius, true)
+                }
+            }
+
+            if (userVisible) {
+                ctx.save()
+                ctx.beginPath()
+                ctx.arc(userScreenX, userScreenY, 9.0, 0, Math.PI * 2)
+                ctx.fillStyle = "#ffffff"
+                ctx.fill()
+                ctx.beginPath()
+                ctx.arc(userScreenX, userScreenY, 6.0, 0, Math.PI * 2)
+                ctx.fillStyle = "#1976d2"
+                ctx.fill()
+                ctx.lineWidth = 1.5
+                ctx.strokeStyle = "#ffffff"
+                ctx.stroke()
+                ctx.restore()
             }
             var elapsed = Date.now() - start
             if (elapsed > 33)

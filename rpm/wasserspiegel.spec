@@ -1,7 +1,7 @@
 Name:       harbour-wasserspiegel
 
 Summary:    Water level dashboard for PegelOnline stations
-Version:    0.4
+Version:    0.5
 Release:    1
 License:    MIT
 URL:        https://github.com/timgluz/wasserspiegel-sailfish
@@ -12,6 +12,7 @@ BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
 BuildRequires:  pkgconfig(Qt5Concurrent)
+BuildRequires:  pkgconfig(Qt5Positioning)
 BuildRequires:  desktop-file-utils
 # NOTE: the Rust core is prebuilt by 'task engine:rust' (see README.md) -
 # qmake links rust/target/aarch64-unknown-linux-gnu/release/libwasserspiegel_core.a
@@ -46,6 +47,10 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Dec 25 2026 Timo Sulg <timgluz@gmail.com> - 0.5-1
+- One-shot GPS nearby-station lookup with top-3 results on map and picker
+- Explicit cancel, 15 s deadline, recent-location hint, and combined retry guidance
+- Privacy-preserving in-memory location handling with system Positioning permission
 * Fri Dec 25 2026 Timo Sulg <timgluz@gmail.com> - 0.4-1
 - Map landing page with offline Germany/river map and station trend markers
 - Map overview endpoint with reference and 90-day range statuses

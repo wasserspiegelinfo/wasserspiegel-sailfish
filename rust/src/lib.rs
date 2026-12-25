@@ -134,6 +134,15 @@ mod ffi {
         pub distance_km: f64,
     }
 
+    struct FfiNearbyStation {
+        pub id: String,
+        pub name: String,
+        pub water: String,
+        pub latitude: f64,
+        pub longitude: f64,
+        pub distance_km: f64,
+    }
+
     extern "Rust" {
         type CoreClient;
 
@@ -188,14 +197,26 @@ mod ffi {
         /// Min/max value of a series (guarded against flat lines).
         fn series_range(history: &[FfiMeasurementPoint]) -> FfiSeriesRange;
 
-        /// Nearest station by great-circle (haversine) distance to the
-        /// given coordinates; empty vec if the list is empty or has no
-        /// geolocated entries.
-        fn nearest_station(
+        /// Top-N nearest geolocated stations sorted by distance then ID.
+        fn nearest_stations(
             list: &[FfiStationSummary],
             lat: f64,
             lon: f64,
-        ) -> Vec<FfiStationSummary>;
+            limit: u32,
+        ) -> Vec<FfiNearbyStation>;
+
+        /// Classify a fix timestamp as "fresh", "hint", or "invalid".
+        fn classify_location_fix(
+            fix_timestamp_ms: i64,
+            request_started_ms: i64,
+            now_ms: i64,
+        ) -> String;
+
+        /// True when a last-known timestamp is within the 5-minute hint age.
+        fn last_known_hint_allowed(timestamp_ms: i64, now_ms: i64) -> bool;
+
+        /// True when candidate timestamp is strictly newer than existing.
+        fn hint_is_newer(candidate_timestamp_ms: i64, existing_timestamp_ms: i64) -> bool;
 
         /// True when the overview cache is missing, older than one hour, or
         /// has a negative age (clock skew).
@@ -516,31 +537,40 @@ fn series_range(history: &[ffi::FfiMeasurementPoint]) -> ffi::FfiSeriesRange {
     ffi::FfiSeriesRange { min, max }
 }
 
-fn nearest_station(
+fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {
+    crate::domain::map_overview_needs_refresh(fetched_at_ms, now_ms)
+}
+
+fn nearest_stations(
     list: &[ffi::FfiStationSummary],
     lat: f64,
     lon: f64,
-) -> Vec<ffi::FfiStationSummary> {
-    let mut best: Option<&ffi::FfiStationSummary> = None;
-    let mut best_d = f64::MAX;
-    for s in list {
-        if !s.latitude.is_finite() || !s.longitude.is_finite() {
-            continue;
-        }
-        let d = crate::domain::haversine_km(lat, lon, s.latitude, s.longitude);
-        if d < best_d {
-            best_d = d;
-            best = Some(s);
-        }
-    }
-    match best {
-        Some(s) => vec![ffi::FfiStationSummary::from(&StationSummary::from(s))],
-        None => Vec::new(),
-    }
+    limit: u32,
+) -> Vec<ffi::FfiNearbyStation> {
+    let parsed: Vec<StationSummary> = list.iter().map(Into::into).collect();
+    crate::domain::nearest_stations(&parsed, lat, lon, limit as usize)
+        .into_iter()
+        .map(|s| ffi::FfiNearbyStation {
+            id: s.id,
+            name: s.name,
+            water: s.water,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            distance_km: s.distance_km,
+        })
+        .collect()
 }
 
-fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {
-    crate::domain::map_overview_needs_refresh(fetched_at_ms, now_ms)
+fn classify_location_fix(fix_timestamp_ms: i64, request_started_ms: i64, now_ms: i64) -> String {
+    crate::domain::classify_location_fix(fix_timestamp_ms, request_started_ms, now_ms)
+}
+
+fn last_known_hint_allowed(timestamp_ms: i64, now_ms: i64) -> bool {
+    crate::domain::last_known_hint_allowed(timestamp_ms, now_ms)
+}
+
+fn hint_is_newer(candidate_timestamp_ms: i64, existing_timestamp_ms: i64) -> bool {
+    crate::domain::hint_is_newer(candidate_timestamp_ms, existing_timestamp_ms)
 }
 
 fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool) -> String {
@@ -653,19 +683,6 @@ mod tests {
                 id: ext.into(),
             }],
         }
-    }
-
-    #[test]
-    fn nearest_skips_non_finite_coordinates_and_keeps_external_ids() {
-        let list = vec![
-            station("missing", f64::NAN, f64::NAN, "u1"),
-            station("near", 49.5, 8.5, "u2"),
-            station("far", 50.0, 9.0, "u3"),
-        ];
-        let nearest = nearest_station(&list, 49.49, 8.46);
-        assert_eq!(nearest.len(), 1);
-        assert_eq!(nearest[0].id, "near");
-        assert_eq!(nearest[0].external_ids[0].id, "u2");
     }
 
     #[test]
@@ -784,5 +801,23 @@ mod tests {
         assert!(nearest[0].distance_km >= 0.0);
         assert!(nearest_map_station(&[], 49.49, 8.46).is_empty());
         assert!(nearest_map_station(&list, f64::NAN, 8.46).is_empty());
+    }
+
+    #[test]
+    fn nearest_stations_ffi_and_policy_helpers_work() {
+        let list = vec![
+            station("far", 50.0, 9.0, "u3"),
+            station("missing", f64::NAN, f64::NAN, "u1"),
+            station("near", 49.5, 8.5, "u2"),
+        ];
+        let ranked = nearest_stations(&list, 49.5, 8.5, 2);
+        assert_eq!(ranked.len(), 2);
+        assert_eq!(ranked[0].id, "near");
+        assert_eq!(ranked[0].latitude, 49.5);
+        assert!(ranked[0].distance_km < ranked[1].distance_km);
+        assert_eq!(classify_location_fix(1_000, 1_000, 1_000), "fresh");
+        assert_eq!(classify_location_fix(0, 1_000, 1_000), "invalid");
+        assert!(last_known_hint_allowed(1_000, 2_000));
+        assert!(hint_is_newer(2, 1));
     }
 }

@@ -133,7 +133,7 @@ direnv allow .        # or: source .envrc
 task build            # = task engine:rust + sfdk build --prepare
 ```
 
-Output lands in `RPMS/wasserspiegel-*.rpm`.
+Output lands in `RPMS/harbour-wasserspiegel-*.rpm`.
 
 Notes:
 
@@ -171,7 +171,7 @@ task deploy DEVICE=nemo@10.0.0.2     # one-off override
 which is equivalent to:
 
 ```sh
-scp RPMS/wasserspiegel-*.rpm defaultuser@192.168.2.15:/tmp/wasserspiegel.rpm
+scp RPMS/harbour-wasserspiegel-*.rpm defaultuser@192.168.2.15:/tmp/wasserspiegel.rpm
 ssh defaultuser@192.168.2.15 "echo '$JOLLA_SSH_PASSWORD' | devel-su pkcon install-local -y /tmp/wasserspiegel.rpm"
 ```
 
@@ -205,30 +205,51 @@ new build). Then launch **Wasserspiegel** from the app grid.
    opens the existing dashboard. Recent stations appear in the quick-access
    strip (primary tap opens dashboard, locate centers the station when it has
    coordinates); with no history yet, two suggested stations from the bundled
-   location snapshot fill the strip. **Nearest station** finds the closest
-   geolocated station to the map center using cached coordinates (no
-   GPS/Location permission).
-4. Search reuses the existing picker (search by name or river, e.g.
+   location snapshot fill the strip. **Nearest to map center** finds the
+   closest geolocated station to the current map center using cached
+   coordinates without starting device location acquisition.
+4. **Nearby stations (GPS)** is an explicit one-shot lookup started from the
+   map bottom-left GPS button or the station picker pull-down menu. The app
+   requests one fix with a 15 s deadline and a recent last-known fix (at most
+   5 minutes old) may appear as an immediate hint while a fresh fix is
+   requested. Results show up to three distinct nearest stations with
+   kilometres from your location; on the map, tapping a row centers and
+   previews it (Open details commits), while a picker row commits and opens
+   the dashboard. A fix outside Germany keeps the ranked list usable with a
+   notice instead of drawing an off-map marker. Locating/refining/waiting
+   states have a visible Cancel; permission denial/revocation, disabled or
+   unavailable Positioning, timeout, and missing station metadata show
+   in-app Sailfish Settings/retry guidance without blocking manual search or
+   map-center nearest. The app itself starts no GPS lookup on launch or in
+   the background, stops acquisition on cancel/page exit/backgrounding, and
+   never saves, logs, or transmits raw coordinates; the system GeoClue /
+   Positioning provider may keep its own last-fix cache outside the app.
+   Sailfish Settings > Apps > Wasserspiegel shows the Positioning permission
+   declared by `Permissions=Internet;Location`.
+5. Search reuses the existing picker (search by name or river, e.g.
    `mannheim rhein` - note there is both MANNHEIM / NECKAR and MANNHEIM /
    RHEIN); selecting a station there commits it and opens the dashboard.
    The full catalog is fetched across `/api/v1/stations` pages and cached;
    the picker refreshes a cached catalog older than 24 hours in the
-   background.
-5. The dashboard shows the current level, measurement time, deltas and the
+   background. Nearby ranking works offline from cached catalog or bundled
+   locations when available.
+6. The dashboard shows the current level, measurement time, deltas and the
    trend graph (24 h / 3 d / 10 d). Back returns to the preserved map
    viewport/preview. Pull down for Refresh / Change station / Settings.
-6. Add the app to the ambience/home screen cover to see the level at a
+7. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
-7. Map geometry and a static PEGELONLINE station-location snapshot are
+8. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city
    orientation labels and river names shown when zoomed in),
    OpenStreetMap river data (`© OpenStreetMap contributors`, ODbL,
    simplified), and the station catalog - no online tiles and no
-   `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
-   nearest lookup, shippability claims, colored river segments and map
-   filters/layers are out of scope for this iteration.
-8. The live combined service reports v0.3.0 via `/healthz`; unified
+   `QtLocation` or QML `QtPositioning` dependency. The C++ controller uses
+   `QGeoPositionInfoSource` (`QT += positioning` / allowed
+   `pkgconfig(Qt5Positioning)`), with only the `Location` Sailjail
+   permission. Favorites/star toggles, shippability claims, colored river
+   segments and map filters/layers are out of scope for this iteration.
+9. The live combined service reports v0.3.0 via `/healthz`; unified
    `datum`/Normalnull fields were added after the deployed v0.3.0 version
    bump and may be absent from the live overview until that backend deploy
    lands. The app tolerates absent/null `datum` (standard `cm` label) and
@@ -359,6 +380,14 @@ rpm --import keyfile.gpg
   station disappears, the app clears the invalid selection, closes an open
   dashboard back to the map landing page, and shows a pick-station prompt
   without demo data.
+- **Location unavailable or denied** - Positioning may be disabled for
+  Wasserspiegel in Sailfish Settings, or the OS launcher may check the
+  declared permission at launch after a fresh install/upgrade (a relaunch may
+  be needed after changing the permission; verify on device). The app shows
+  combined Settings/Retry guidance and keeps manual map/search/map-center
+  actions usable. A recent last-known fix can still be shown as a hint when a
+  fresh fix times out; no Settings deep-link is attempted because Sailfish
+  does not provide a stable one for this flow.
 - **Map overview unavailable** - older/custom servers without
   `/api/v1/map/overview` (needs API >= v0.2.0) show a scoped notice and
   cached catalog markers with neutral status; this does not toggle the
@@ -400,6 +429,5 @@ rpm --import keyfile.gpg
 
 ## Roadmap
 
-- GPS-based nearest station suggestion
 - Background cover refresh
-- Multiple favourites
+- Multiple favourites (issue #7)

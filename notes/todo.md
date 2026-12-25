@@ -11,12 +11,14 @@
 
 ## Follow-up tasks
 
-1. **GPS "find nearest station"** — deliberately removed for Harbour
-   (QtPositioning import + `Location` permission are disallowed).
-   The compute logic is still in place (Rust `nearest_station`,
-   C++ `findNearestStation`/`doFindNearest`); re-add only:
-   - position acquisition (QML `PositionSource` *or* C++ `QGeoPositionInfoSource`)
-   - the picker button + `Location` sailjail permission + `QT += positioning`
+1. **GPS nearby-station lookup** — implemented in v0.5 with explicit
+   one-shot C++ `QGeoPositionInfoSource` acquisition, top-3 results on the map
+   and picker, `Permissions=Internet;Location`, and
+   `QT += positioning` / `pkgconfig(Qt5Positioning)`. Current Harbour allows
+   `Location` and C++ Qt Positioning; QML `QtPositioning`, `QtLocation`, and
+   the deprecated positioning QML package remain unnecessary/disallowed.
+   Device verification still covers OS permission grant/deny/revoke and
+   GeoClue cached/fresh behavior.
 2. **On-disk `debug.log`** — still not written under sailjail; in-app Logs
    page is the working alternative.
 3. **"file is not stripped" warning** — cosmetic; strip the binary if wanted.

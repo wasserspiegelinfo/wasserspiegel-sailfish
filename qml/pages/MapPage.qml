@@ -7,35 +7,65 @@ Page {
 
     property string previewStationId: ""
     property double previewDistanceKm: -1
+    property string previewDistanceSource: ""
+    property var previewFallbackStation: null
     property var stationList: []
     property var stationById: ({})
     property string freshnessTimeText: ""
     property bool showCachedNotice: false
     property bool legendVisible: false
+    property string lastUserCenterKey: ""
 
-    readonly property var previewStation: page.stationById[page.previewStationId] || null
+    readonly property var previewStation: page.stationById[page.previewStationId]
+        || ((page.previewFallbackStation
+             && page.previewFallbackStation.id === page.previewStationId)
+            ? page.previewFallbackStation : null)
+    readonly property bool mapLocationBusy: appController.mapLocationLocating
+        || appController.mapLocationRefining
+        || appController.mapLocationWaitingForMetadata
+    readonly property bool userLocationOutOfBounds: appController.mapLocationHasFix
+        && !(isFinite(appController.mapUserLatitude) && isFinite(appController.mapUserLongitude)
+             && appController.mapUserLatitude >= mapView.bbox.min_lat
+             && appController.mapUserLatitude <= mapView.bbox.max_lat
+             && appController.mapUserLongitude >= mapView.bbox.min_lon
+             && appController.mapUserLongitude <= mapView.bbox.max_lon)
+    readonly property bool mapLocationShowStatus: mapLocationBusy
+        || appController.mapLocationError !== ""
+        || (appController.mapLocationUsingRecentHint && !mapLocationBusy)
+        || userLocationOutOfBounds
+    readonly property double bottomOverlayHeight: bottomColumn.visible ? bottomColumn.height : 0
 
     Component.onCompleted: {
         appController.onMapOpened()
         syncMapState()
+        handleMapLocationUpdate()
     }
 
     onStatusChanged: {
-        if (status === PageStatus.Active)
+        if (status === PageStatus.Active) {
             appController.onMapActivated()
+            handleMapLocationUpdate()
+        } else if (status !== PageStatus.Activating) {
+            appController.cancelLocationLookup("map")
+        }
     }
 
     Connections {
         target: appController
         onMapOverviewChanged: page.syncMapState()
         onMapErrorChanged: page.syncMapState()
+        onMapLocationChanged: page.handleMapLocationUpdate()
     }
 
     Connections {
         target: Qt.application
         onStateChanged: {
-            if (Qt.application.state === Qt.ApplicationActive)
+            if (Qt.application.state === Qt.ApplicationActive) {
                 appController.onMapActivated()
+                page.handleMapLocationUpdate()
+            } else {
+                appController.cancelLocationLookup("map")
+            }
         }
     }
 
@@ -48,11 +78,61 @@ Page {
         }
         stationList = list
         stationById = lookup
-        if (previewStationId !== "" && !lookup[previewStationId]) {
-            previewStationId = ""
-            previewDistanceKm = -1
+        if (previewStationId !== "" && !lookup[previewStationId]
+                && !(previewFallbackStation && previewFallbackStation.id === previewStationId)) {
+            closePreview()
         }
         updateDerivedState()
+    }
+
+    function closePreview() {
+        previewStationId = ""
+        previewDistanceKm = -1
+        previewDistanceSource = ""
+        previewFallbackStation = null
+    }
+
+    function handleMapLocationUpdate() {
+        var hasFix = appController.mapLocationHasFix
+        var lat = appController.mapUserLatitude
+        var lon = appController.mapUserLongitude
+        if (!hasFix || !isFinite(lat) || !isFinite(lon)) {
+            lastUserCenterKey = ""
+            return
+        }
+        if (mapView.isInBounds(lat, lon)) {
+            var key = lat.toFixed(6) + "," + lon.toFixed(6)
+            if (key !== lastUserCenterKey) {
+                mapView.centerOnUserLocation(lat, lon)
+                lastUserCenterKey = key
+            }
+        } else {
+            lastUserCenterKey = ""
+        }
+    }
+
+    function requestMapLocation() {
+        appController.requestNearestStations("map")
+    }
+
+    function cancelMapLocation() {
+        appController.cancelLocationLookup("map")
+    }
+
+    function mapLocationStatusText() {
+        if (appController.mapLocationWaitingForMetadata)
+            return qsTr("Finding nearby stations…")
+        if (appController.mapLocationRefining)
+            return qsTr("Refining location…")
+        if (appController.mapLocationLocating)
+            return qsTr("Locating…")
+        return ""
+    }
+
+    function formatAccuracy(m) {
+        if (!isFinite(m) || m < 0)
+            return ""
+        return qsTr("Accuracy ±%1 m").arg(Math.round(m))
     }
 
     function updateDerivedState() {
@@ -93,8 +173,10 @@ Page {
         if (!s || !isFinite(s.latitude) || !isFinite(s.longitude))
             return
         mapView.centerOn(s.latitude, s.longitude)
+        previewFallbackStation = null
         previewStationId = station.id
         previewDistanceKm = -1
+        previewDistanceSource = ""
     }
 
     function findNearest() {
@@ -104,11 +186,23 @@ Page {
             var s = stationById[result.id]
             if (s && isFinite(s.latitude) && isFinite(s.longitude))
                 mapView.centerOn(s.latitude, s.longitude)
+            previewFallbackStation = null
             previewStationId = result.id
             previewDistanceKm = result.distanceKm
+            previewDistanceSource = "map"
         } else {
             page.showMessage(qsTr("No station with coordinates available for nearest lookup"))
         }
+    }
+
+    function previewNearbyStation(station) {
+        if (!station || !isFinite(station.latitude) || !isFinite(station.longitude))
+            return
+        previewFallbackStation = station
+        previewStationId = station.id
+        previewDistanceKm = station.distanceKm
+        previewDistanceSource = "gps"
+        mapView.centerOn(station.latitude, station.longitude)
     }
 
     property string transientMessage: ""
@@ -188,7 +282,7 @@ Page {
                                           { openDashboardOnSelect: true })
             }
             MenuItem {
-                text: qsTr("Nearest station")
+                text: qsTr("Nearest to map center")
                 onClicked: findNearest()
             }
             MenuItem {
@@ -394,11 +488,20 @@ Page {
         }
         stations: page.stationList
         selectedStationId: page.previewStationId
+        fallbackSelectedStation: (page.previewStation
+            && !page.stationById[page.previewStationId]) ? page.previewStation : null
+        userLatitude: appController.mapUserLatitude
+        userLongitude: appController.mapUserLongitude
+        userAccuracyM: appController.mapUserAccuracyM
+        userLocationVisible: appController.mapUserLocationVisible
         onStationTapped: {
+            page.previewFallbackStation = null
             page.previewStationId = stationId
             page.previewDistanceKm = -1
+            page.previewDistanceSource = ""
         }
         onBundledStationsLoaded: appController.setBundledMapStations(stations)
+        onBundledStationsUnavailable: appController.setBundledStationsUnavailable()
     }
 
     BusyIndicator {
@@ -419,9 +522,9 @@ Page {
         text: qsTr("No map stations available")
     }
 
-    PanelBackground {
-        id: stationCard
-        visible: page.previewStation !== null
+    Column {
+        id: bottomColumn
+        visible: gpsStatusPanel.visible || nearbyPanel.visible || stationCard.visible
         anchors {
             left: parent.left
             right: parent.right
@@ -430,90 +533,269 @@ Page {
             rightMargin: Theme.horizontalPageMargin
             bottomMargin: Theme.paddingMedium
         }
-        height: visible ? cardColumn.height + 2 * Theme.paddingMedium : 0
+        spacing: Theme.paddingSmall
 
-        Column {
-            id: cardColumn
-            x: Theme.paddingMedium
-            y: Theme.paddingMedium
-            width: parent.width - 2 * Theme.paddingMedium
-            spacing: Theme.paddingSmall
+        PanelBackground {
+            id: gpsStatusPanel
+            visible: page.mapLocationShowStatus
+            width: parent.width
+            height: visible ? statusColumn.height + 2 * Theme.paddingMedium : 0
 
-            Row {
-                width: parent.width
+            Column {
+                id: statusColumn
+                x: Theme.paddingMedium
+                y: Theme.paddingMedium
+                width: parent.width - 2 * Theme.paddingMedium
                 spacing: Theme.paddingSmall
+
                 Label {
-                    id: cardTitle
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - cardCloseButton.width - parent.spacing
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.bold: true
+                    visible: page.mapLocationStatusText() !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
                     color: Theme.highlightColor
-                    truncationMode: TruncationMode.Fade
-                    text: page.previewStation
-                          ? page.previewStation.name + " / " + page.previewStation.water
-                          : ""
+                    text: page.mapLocationStatusText()
                 }
-                IconButton {
-                    id: cardCloseButton
-                    width: Theme.itemSizeSmall
-                    height: Theme.itemSizeSmall
-                    icon.source: "image://theme/icon-m-close"
-                    onClicked: {
-                        page.previewStationId = ""
-                        page.previewDistanceKm = -1
+
+                Label {
+                    visible: appController.mapLocationError !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.errorColor
+                    text: appController.mapLocationError
+                }
+
+                Label {
+                    visible: appController.mapLocationUsingRecentHint
+                             && appController.mapLocationError === ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: appController.mapLocationRefining
+                          ? qsTr("Using recent location")
+                          : qsTr("Using recent location; fresh fix unavailable")
+                }
+
+                Label {
+                    visible: appController.mapLocationHasFix
+                             && appController.mapUserAccuracyM >= 0
+                             && appController.mapNearbyStations.length === 0
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: page.formatAccuracy(appController.mapUserAccuracyM)
+                }
+
+                Label {
+                    visible: page.userLocationOutOfBounds
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: qsTr("Your location is outside the map area; nearby stations are still listed.")
+                }
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Theme.paddingMedium
+                    visible: page.mapLocationBusy
+                             || appController.mapLocationError !== ""
+                             || (appController.mapLocationUsingRecentHint
+                                 && !page.mapLocationBusy)
+
+                    Button {
+                        visible: page.mapLocationBusy
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Cancel")
+                        onClicked: page.cancelMapLocation()
+                    }
+
+                    Button {
+                        visible: appController.mapLocationError !== ""
+                                 || (appController.mapLocationUsingRecentHint
+                                     && !page.mapLocationBusy)
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Retry")
+                        onClicked: page.requestMapLocation()
                     }
                 }
             }
+        }
 
-            Row {
-                width: parent.width
-                spacing: Theme.paddingMedium
+        PanelBackground {
+            id: nearbyPanel
+            visible: appController.mapNearbyStations.length > 0 && !stationCard.visible
+            width: parent.width
+            height: visible ? nearbyColumn.height + 2 * Theme.paddingMedium : 0
+
+            Column {
+                id: nearbyColumn
+                x: Theme.paddingMedium
+                y: Theme.paddingMedium
+                width: parent.width - 2 * Theme.paddingMedium
+                spacing: Theme.paddingSmall
+
                 Label {
-                    font.pixelSize: Theme.fontSizeLarge
-                    font.bold: true
-                    color: Theme.primaryColor
-                    text: page.previewStation ? page.formatLevel(page.previewStation) : "–"
-                }
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
                     font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.secondaryColor
-                    text: page.previewStation
-                          ? page.formatDelta(page.previewStation.change1Day) + " (24 h)"
-                          : "–"
+                    font.bold: true
+                    color: Theme.highlightColor
+                    text: qsTr("Nearby stations")
                 }
-            }
 
-            Label {
-                width: parent.width
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: page.previewStation
-                      ? qsTr("Trend: %1 · Reference level: %2 · 90-day range: %3")
-                          .arg(page.trendLabel(page.previewStation.trendStatus))
-                          .arg(page.levelLabel(page.previewStation.levelStatus))
-                          .arg(page.levelLabel(page.previewStation.rangeStatus))
-                      : ""
-            }
+                Label {
+                    visible: appController.mapUserAccuracyM >= 0
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: page.formatAccuracy(appController.mapUserAccuracyM)
+                }
 
-            Label {
-                width: parent.width
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: page.previewStation ? page.cardDetailText(page.previewStation) : ""
-            }
+                Repeater {
+                    model: appController.mapNearbyStations
+                    delegate: BackgroundItem {
+                        width: nearbyColumn.width
+                        height: Theme.itemSizeMedium
 
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                height: Theme.itemSizeSmall
-                text: qsTr("Open details")
-                enabled: page.previewStation !== null
-                onClicked: page.openDetails()
+                        Column {
+                            anchors {
+                                left: parent.left
+                                right: parent.right
+                                verticalCenter: parent.verticalCenter
+                            }
+                            spacing: Theme.paddingSmall / 2
+
+                            Label {
+                                width: parent.width
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: parent.parent.highlighted
+                                       ? Theme.highlightColor : Theme.primaryColor
+                                truncationMode: TruncationMode.Fade
+                                text: modelData.name + " / " + modelData.water
+                            }
+
+                            Label {
+                                width: parent.width
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                                text: qsTr("%1 km from your location")
+                                      .arg(Number(modelData.distanceKm).toFixed(1))
+                            }
+                        }
+
+                        onClicked: page.previewNearbyStation(modelData)
+                    }
+                }
             }
         }
+
+        PanelBackground {
+            id: stationCard
+            visible: page.previewStation !== null
+            width: parent.width
+            height: visible ? cardColumn.height + 2 * Theme.paddingMedium : 0
+
+            Column {
+                id: cardColumn
+                x: Theme.paddingMedium
+                y: Theme.paddingMedium
+                width: parent.width - 2 * Theme.paddingMedium
+                spacing: Theme.paddingSmall
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingSmall
+                    Label {
+                        id: cardTitle
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - cardCloseButton.width - parent.spacing
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.bold: true
+                        color: Theme.highlightColor
+                        truncationMode: TruncationMode.Fade
+                        text: page.previewStation
+                              ? page.previewStation.name + " / " + page.previewStation.water
+                              : ""
+                    }
+                    IconButton {
+                        id: cardCloseButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        icon.source: "image://theme/icon-m-close"
+                        onClicked: page.closePreview()
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingMedium
+                    Label {
+                        font.pixelSize: Theme.fontSizeLarge
+                        font.bold: true
+                        color: Theme.primaryColor
+                        text: page.previewStation ? page.formatLevel(page.previewStation) : "–"
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.secondaryColor
+                        text: page.previewStation
+                              ? page.formatDelta(page.previewStation.change1Day) + " (24 h)"
+                              : "–"
+                    }
+                }
+
+                Label {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: page.previewStation
+                          ? qsTr("Trend: %1 · Reference level: %2 · 90-day range: %3")
+                              .arg(page.trendLabel(page.previewStation.trendStatus))
+                              .arg(page.levelLabel(page.previewStation.levelStatus))
+                              .arg(page.levelLabel(page.previewStation.rangeStatus))
+                          : ""
+                }
+
+                Label {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: page.previewStation ? page.cardDetailText(page.previewStation) : ""
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    height: Theme.itemSizeSmall
+                    text: qsTr("Open details")
+                    enabled: page.previewStation !== null
+                    onClicked: page.openDetails()
+                }
+            }
+        }
+    }
+
+    IconButton {
+        id: gpsButton
+        z: 20
+        width: Theme.itemSizeSmall
+        height: Theme.itemSizeSmall
+        anchors {
+            left: parent.left
+            leftMargin: Theme.horizontalPageMargin
+            bottom: parent.bottom
+            bottomMargin: page.bottomOverlayHeight > 0
+                ? page.bottomOverlayHeight + Theme.paddingMedium + Theme.paddingLarge
+                : Theme.paddingLarge
+        }
+        icon.source: "image://theme/icon-m-gps"
+        onClicked: page.requestMapLocation()
     }
 
     IconButton {
@@ -525,8 +807,8 @@ Page {
             right: parent.right
             rightMargin: Theme.horizontalPageMargin
             bottom: parent.bottom
-            bottomMargin: stationCard.visible
-                ? stationCard.height + Theme.paddingMedium + Theme.paddingLarge
+            bottomMargin: page.bottomOverlayHeight > 0
+                ? page.bottomOverlayHeight + Theme.paddingMedium + Theme.paddingLarge
                 : Theme.paddingLarge
         }
         icon.source: "image://theme/icon-m-about"
@@ -545,8 +827,12 @@ Page {
             parts.push(qsTr("Stale data"))
         if (!station.isCollectable || !station.hasLatest)
             parts.push(qsTr("No current data"))
-        if (page.previewDistanceKm >= 0)
-            parts.push(qsTr("%1 km from map center").arg(page.previewDistanceKm.toFixed(1)))
+        if (page.previewDistanceKm >= 0) {
+            if (page.previewDistanceSource === "gps")
+                parts.push(qsTr("%1 km from your location").arg(page.previewDistanceKm.toFixed(1)))
+            else
+                parts.push(qsTr("%1 km from map center").arg(page.previewDistanceKm.toFixed(1)))
+        }
         return parts.join(" · ")
     }
 }

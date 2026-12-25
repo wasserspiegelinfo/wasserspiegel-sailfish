@@ -6,8 +6,67 @@ Page {
 
     property string searchText: ""
     property bool openDashboardOnSelect: false
+    readonly property string trimmedQuery: page.searchText.trim()
+    readonly property bool pickerBusy: appController.pickerLocationLocating
+        || appController.pickerLocationRefining
+        || appController.pickerLocationWaitingForMetadata
+    readonly property bool pickerHintEnded: appController.pickerLocationUsingRecentHint
+        && !pickerBusy
+    readonly property bool pickerShowStatus: pickerBusy
+        || appController.pickerLocationError !== ""
+        || pickerHintEnded
 
-    Component.onCompleted: appController.onStationPickerOpened()
+    Component.onCompleted: {
+        appController.onStationPickerOpened()
+        appController.clearNearbyStations("picker")
+    }
+
+    Component.onDestruction: {
+        appController.cancelLocationLookup("picker")
+        appController.clearNearbyStations("picker")
+    }
+
+    onStatusChanged: {
+        if (status === PageStatus.Deactivating || status === PageStatus.Inactive) {
+            appController.cancelLocationLookup("picker")
+            appController.clearNearbyStations("picker")
+        }
+    }
+
+    Connections {
+        target: Qt.application
+        onStateChanged: {
+            if (Qt.application.state !== Qt.ApplicationActive)
+                appController.cancelLocationLookup("picker")
+        }
+    }
+
+    function startPickerLocation() {
+        searchField.text = ""
+        page.searchText = ""
+        appController.searchStations("")
+        appController.requestNearestStations("picker")
+    }
+
+    function cancelPickerLocation() {
+        appController.cancelLocationLookup("picker")
+    }
+
+    function pickerStatusText() {
+        if (appController.pickerLocationWaitingForMetadata)
+            return qsTr("Finding nearby stations…")
+        if (appController.pickerLocationRefining)
+            return qsTr("Refining location…")
+        if (appController.pickerLocationLocating)
+            return qsTr("Locating…")
+        return ""
+    }
+
+    function formatAccuracy(m) {
+        if (!isFinite(m) || m < 0)
+            return ""
+        return qsTr("Accuracy ±%1 m").arg(Math.round(m))
+    }
 
     Column {
         id: headerColumn
@@ -35,9 +94,92 @@ Page {
             EnterKey.onClicked: appController.searchStations(text)
         }
 
+        PanelBackground {
+            visible: page.pickerShowStatus
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            height: visible ? pickerStatusColumn.height + 2 * Theme.paddingMedium : 0
+
+            Column {
+                id: pickerStatusColumn
+                x: Theme.paddingMedium
+                y: Theme.paddingMedium
+                width: parent.width - 2 * Theme.paddingMedium
+                spacing: Theme.paddingSmall
+
+                Label {
+                    visible: page.pickerStatusText() !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    text: page.pickerStatusText()
+                }
+
+                Label {
+                    visible: appController.pickerLocationError !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.errorColor
+                    text: appController.pickerLocationError
+                }
+
+                Label {
+                    visible: appController.pickerLocationUsingRecentHint
+                             && appController.pickerLocationError === ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: appController.pickerLocationRefining
+                          ? qsTr("Using recent location")
+                          : qsTr("Using recent location; fresh fix unavailable")
+                }
+
+                Label {
+                    visible: appController.pickerLocationHasFix
+                             && appController.pickerLocationAccuracyM >= 0
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: page.formatAccuracy(appController.pickerLocationAccuracyM)
+                }
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: Theme.paddingMedium
+                    visible: page.pickerBusy
+                             || appController.pickerLocationError !== ""
+                             || page.pickerHintEnded
+
+                    Button {
+                        visible: page.pickerBusy
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Cancel")
+                        onClicked: page.cancelPickerLocation()
+                    }
+
+                    Button {
+                        visible: appController.pickerLocationError !== ""
+                                 || page.pickerHintEnded
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Retry")
+                        onClicked: appController.requestNearestStations("picker")
+                    }
+                }
+            }
+        }
+
         SectionHeader {
-            visible: page.searchText.length < 2 && appController.recentStations.length > 0
-            text: qsTr("Recent")
+            visible: (page.trimmedQuery === ""
+                      && appController.pickerNearbyStations.length > 0)
+                     || (page.trimmedQuery.length < 2
+                         && appController.recentStations.length > 0)
+            text: (page.trimmedQuery === ""
+                   && appController.pickerNearbyStations.length > 0)
+                  ? qsTr("Nearby") : qsTr("Recent")
         }
     }
 
@@ -51,7 +193,22 @@ Page {
         }
 
         PullDownMenu {
-            busy: appController.stationsLoading
+            busy: appController.stationsLoading || page.pickerBusy
+            MenuItem {
+                text: qsTr("Nearby stations (GPS)")
+                onClicked: page.startPickerLocation()
+            }
+            MenuItem {
+                visible: page.pickerBusy
+                text: qsTr("Cancel lookup")
+                onClicked: appController.cancelLocationLookup("picker")
+            }
+            MenuItem {
+                visible: appController.pickerNearbyStations.length > 0
+                         || appController.pickerLocationError !== ""
+                text: qsTr("Clear nearby results")
+                onClicked: appController.clearNearbyStations("picker")
+            }
             MenuItem {
                 text: qsTr("Reload station list")
                 onClicked: appController.reloadStations()
@@ -64,30 +221,51 @@ Page {
 
         ViewPlaceholder {
             enabled: listView.count === 0 && !appController.stationsLoading
-            text: page.searchText.length < 2
+                     && !page.pickerBusy && appController.pickerLocationError === ""
+            text: page.trimmedQuery.length < 2
                   ? qsTr("Search by city name or river")
                   : qsTr("No matching stations")
         }
 
-        model: page.searchText.length >= 2
+        model: page.trimmedQuery.length >= 2
                ? appController.searchResults
-               : appController.recentStations
+               : ((page.trimmedQuery.length === 0
+                   && appController.pickerNearbyStations.length > 0)
+                  ? appController.pickerNearbyStations
+                  : appController.recentStations)
 
         delegate: ListItem {
             id: delegate
             contentHeight: Theme.itemSizeMedium
+            property bool hasDistance: modelData
+                && modelData.distanceKm !== undefined
+                && isFinite(modelData.distanceKm)
 
             Label {
                 anchors {
                     left: parent.left
                     leftMargin: Theme.horizontalPageMargin
-                    right: parent.right
-                    rightMargin: Theme.horizontalPageMargin
+                    right: distanceLabel.left
+                    rightMargin: Theme.paddingMedium
                     verticalCenter: parent.verticalCenter
                 }
                 text: modelData.name + " / " + modelData.water
                 color: delegate.highlighted ? Theme.highlightColor : Theme.primaryColor
                 truncationMode: TruncationMode.Fade
+            }
+
+            Label {
+                id: distanceLabel
+                visible: delegate.hasDistance
+                anchors {
+                    right: parent.right
+                    rightMargin: Theme.horizontalPageMargin
+                    verticalCenter: parent.verticalCenter
+                }
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: delegate.hasDistance
+                      ? Number(modelData.distanceKm).toFixed(1) + " km" : ""
             }
 
             onClicked: {
@@ -128,8 +306,8 @@ Page {
     Connections {
         target: appController
         onStationListReady: {
-            if (page.searchText.length >= 2) {
-                appController.searchStations(page.searchText)
+            if (page.trimmedQuery.length >= 2) {
+                appController.searchStations(page.trimmedQuery)
             }
         }
     }
