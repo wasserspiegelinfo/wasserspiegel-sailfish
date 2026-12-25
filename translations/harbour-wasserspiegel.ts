@@ -152,6 +152,16 @@
     </message>
     <message>
         <source>  - Favorite stations in quick access with offline and migration support
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Modern Sailfish-style app icon
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Reliable GPS lookup progress/timeout handling and map menu fixes
 
 </source>
         <translation type="unfinished"></translation>

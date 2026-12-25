@@ -129,7 +129,9 @@ Page {
                 text: "0.6.0\n" +
                       qsTr("  - Favorite stations with star toggles on dashboard, map preview, and picker\n") +
                       qsTr("  - Favorites page with remove, open, and locate actions\n") +
-                      qsTr("  - Favorite stations in quick access with offline and migration support\n\n") +
+                      qsTr("  - Favorite stations in quick access with offline and migration support\n") +
+                      qsTr("  - Modern Sailfish-style app icon\n") +
+                      qsTr("  - Reliable GPS lookup progress/timeout handling and map menu fixes\n\n") +
                       "0.5.0\n" +
                       qsTr("  - Explicit one-shot GPS nearby stations on the map and picker\n") +
                       qsTr("  - Top-3 results with distance, accuracy, cancel, and retry guidance\n") +

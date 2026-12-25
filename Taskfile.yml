@@ -62,7 +62,7 @@ tasks:
       - engine:rust
     cmds:
       - echo "Building and signing..."
-      - sfdk build --prepare --sign
+      - sfdk -c no-fix-version build --prepare --sign
 
   verify:
     desc: "Verify the RPM signature (rpm -K)"

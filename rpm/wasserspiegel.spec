@@ -51,6 +51,8 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 - Favorite stations with star toggles on dashboard, map preview, and picker
 - Favorites page with remove, open, and locate actions
 - Favorite stations in map quick access with offline and migration support
+- Modern Sailfish-style app icon
+- Reliable GPS lookup progress/timeout handling and map menu fixes
 * Fri Dec 25 2026 Timo Sulg <timgluz@gmail.com> - 0.5-1
 - One-shot GPS nearby-station lookup with top-3 results on map and picker
 - Explicit cancel, 15 s deadline, recent-location hint, and combined retry guidance

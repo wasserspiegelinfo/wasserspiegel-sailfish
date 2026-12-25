@@ -175,9 +175,21 @@
     </message>
     <message>
         <source>  - Favorite stations in quick access with offline and migration support
-
 </source>
         <translation>  - Lieblingsstationen im Schnellzugriff mit Offline- und Migrationsunterstützung
+</translation>
+    </message>
+    <message>
+        <source>  - Modern Sailfish-style app icon
+</source>
+        <translation>  - Modernes Sailfish-App-Symbol
+</translation>
+    </message>
+    <message>
+        <source>  - Reliable GPS lookup progress/timeout handling and map menu fixes
+
+</source>
+        <translation>  - Zuverlässige GPS-Suche mit Fortschrittsanzeige, Zeitüberschreitungsbehandlung und Kartenmenü-Korrekturen
 
 </translation>
     </message>
