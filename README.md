@@ -1,32 +1,36 @@
 # Wasserspiegel - Sailfish OS water level dashboard
 
-Shows the current water level, trend deltas (24 h / 3 d / 7 d) and a level
-history graph for a PegelOnline measurement station (e.g. Mannheim / Rhein)
-on an offline map landing page, plus an active cover with the current
-reading. Works offline from cache; the last selected station and favorite
-stations are remembered locally.
+Shows the current water level, trend deltas (24 h / 3 d / 7 d), a contextual
+level graph, gauge staff, reference values, and server navigation states for
+a PEGELONLINE measurement station (e.g. Mannheim / Rhein) on an offline map
+landing page, plus an active cover with the current reading. Works offline
+from cache; the last selected station and favorite stations are remembered
+locally.
 
 Data comes from the public wasserspiegel API at
 `https://api.wasserspiegel.info` (source: `../wasserspiegel-api`). Public
 reads need no token: `GET /api/v1/stations` returns the paginated station
 catalog (slug IDs, nested nullable location, `external_ids`) and
 `GET /api/v1/stations/{id}/summary?period=P10D` returns the latest reading,
-1d/3d/7d trends, and observation history.
+1d/3d/7d trends, observation history, gauge characteristics
+(`characteristic_values`), and server-computed `navigation_state`.
 
 ## Architecture
 
 - `rust/` - **wasserspiegel-core**: everything non-UI lives in Rust
-  (ureq + rustls HTTPS client, serde models, JSON file cache, graph
-  slicing/downsampling). Exposed to C++ via a `cxx` bridge; the generated
-  header lands in `rust/include/` at build time.
+  (ureq + rustls HTTPS client, serde models, JSON file cache scoped per API
+  base, graph slicing/downsampling, shared gauge-height classifier, and
+  contextual chart-window helper). Exposed to C++ via a `cxx` bridge; the
+  generated header lands in `rust/include/` at build time.
 - `src/` - thin C++ glue: `AppController` (QObject) runs blocking bridge
   calls on `QtConcurrent` workers, exposes QML properties and persists
   settings / last station via QSettings.
 - `qml/` - Silica UI: map landing page (`MapPage.qml` + `components/MapView.qml`),
   offline Germany/river geometry (`data/germany-map.json`), dashboard with
-  Canvas trend graph, station picker (client-side search), settings page,
-  active cover. `scripts/build_map_geometry.py` regenerates the bundled
-  Natural Earth + OpenStreetMap geometry manually (not run by qmake).
+  Canvas trend graph, `components/GaugeStaff.qml`, grouped reference values,
+  inline legend, station picker (client-side search), settings page, active
+  cover. `scripts/build_map_geometry.py` regenerates the bundled Natural
+  Earth + OpenStreetMap geometry manually (not run by qmake).
 
 ## Getting started
 
@@ -188,7 +192,9 @@ new build). Then launch **Wasserspiegel** from the app grid.
 1. The app works out of the box against `https://api.wasserspiegel.info`
    with no token configuration. Optionally open Settings to override the
    API URL and tap **Save & test**; leave the field empty to reset to the
-   default.
+   default. A changed normalized base invalidates in-flight station requests
+   and clears server-scoped map/dashboard context before reloading; retesting
+   the same normalized base keeps displayed context.
 2. The app opens on the **map landing page** (Germany overview, no demo
    data). Bundled station locations from `germany-map.json` render neutral
    markers immediately on first launch while the API loads, so the map is
@@ -340,9 +346,10 @@ may restrict writes). The in-app Logs page is the most reliable source.
 | `task build` | `engine:rust` + `sfdk build --prepare` |
 | `task deploy` | scp + `pkcon install-local` (default `defaultuser@192.168.2.15`) |
 | `task sign:setup` | configure sfdk for RPM signing (once) |
-| `task sign` | build + sign the RPM (`sfdk build --prepare --sign`) |
+| `task sign` | build + sign the RPM (`sfdk -c no-fix-version build --prepare --sign`) |
 | `task verify` | verify the RPM signature (`rpm -K`) |
 | `task release` | `sign` + `verify` + checksum (one-shot release build) |
+| `task check` | Harbour validator + rpmlint on the final RPM (`sfdk check`) |
 | `task test` / `task test:live` / `task smoke` | Rust tests / live API / host bridge smoke |
 | `task test:all` | all of the above |
 | `task lint` / `task fmt` | clippy + rustfmt on the Rust core |
@@ -451,12 +458,14 @@ rpm --import keyfile.gpg
   entries with empty shortname or missing/null/non-finite values instead of
   defaulting to zero, preserves valid entries' order/metadata, normalizes
   missing/unrecognized states to `unknown`, and never recomputes navigation
-  states locally. The cache stores these fields with legacy/null tolerance;
-  older cached payloads load with empty characteristics and unknown states.
-  Gauge-height scales/chart thresholds use a shared case-insensitive,
-  unit-compatible allowlist that excludes `TuGLW`/`TuRNW`/other depth or
-  unknown shortnames; far historical extremes stay in reference values but
-  do not flatten the contextual chart window.
+  states locally. Station summaries are cached in a schema-versioned envelope
+  scoped to the normalized API base; null/legacy payloads missing gauge
+  fields load as empty/unknown, while unscoped legacy station cache files are
+  ignored as cache misses to prevent cross-server data leakage. Gauge-height
+  scales/chart thresholds use a shared case-insensitive, unit-compatible
+  allowlist that excludes `TuGLW`/`TuRNW`/other depth or unknown shortnames;
+  far historical extremes stay in reference values but do not flatten the
+  contextual chart window.
 - Deactivated/non-collectable stations can appear in the catalog list with
   no observations (`latest: null`); the dashboard shows unavailable
   placeholders. A summary may also omit/null `characteristic_values` or
