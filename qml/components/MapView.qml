@@ -8,7 +8,7 @@ Item {
     property var stations: []
     property string selectedStationId: ""
     property double minZoom: 1.0
-    property double maxZoom: 7.0
+    property double maxZoom: 14.0
     property double zoom: 1.0
     property double centerX: 0
     property double centerY: 0
@@ -174,7 +174,8 @@ Item {
     }
 
     function visibleStationAt(sx, sy) {
-        var hitRadius = Math.max(22, Math.min(width, height) * 0.045)
+        var hitRadius = Math.max(22, (Math.min(width, height) * 0.045)
+                                     / Math.sqrt(Math.max(1, mapView.zoom)))
         var best = null
         var bestDist = hitRadius * hitRadius
         for (var i = 0; i < stations.length; ++i) {
