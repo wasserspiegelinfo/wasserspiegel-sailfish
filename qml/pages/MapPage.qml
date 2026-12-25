@@ -253,29 +253,14 @@ Page {
                 }
             }
 
-            Row {
+            Item {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
-                spacing: Theme.paddingMedium
+                height: Theme.itemSizeSmall
 
-                Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - legendButton.width - Theme.paddingMedium
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: page.showCachedNotice ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                    wrapMode: Text.Wrap
-                    text: {
-                        if (appController.mapUsingCatalogFallback && appController.mapFetchedAtMs <= 0)
-                            return qsTr("Catalog fallback - map overview unavailable")
-                        if (page.freshnessTimeText === "")
-                            return ""
-                        return page.showCachedNotice
-                            ? qsTr("Cached - data from %1").arg(page.freshnessTimeText)
-                            : qsTr("Data from %1").arg(page.freshnessTimeText)
-                    }
-                }
                 IconButton {
                     id: legendButton
+                    anchors.right: parent.right
                     width: Theme.itemSizeSmall
                     height: Theme.itemSizeSmall
                     icon.source: "image://theme/icon-m-about"
@@ -343,6 +328,33 @@ Page {
                 }
             }
 
+            Label {
+                visible: page.previewStationId === ""
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Tap a station or search to see details")
+            }
+
+            Label {
+                visible: page.legendVisible
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: page.showCachedNotice ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                wrapMode: Text.Wrap
+                text: {
+                    if (appController.mapUsingCatalogFallback && appController.mapFetchedAtMs <= 0)
+                        return qsTr("Catalog fallback - map overview unavailable")
+                    if (page.freshnessTimeText === "")
+                        return ""
+                    return page.showCachedNotice
+                        ? qsTr("Cached - data from %1").arg(page.freshnessTimeText)
+                        : qsTr("Data from %1").arg(page.freshnessTimeText)
+                }
+            }
+
             Flow {
                 visible: page.legendVisible
                 width: parent.width - 2 * Theme.horizontalPageMargin
@@ -375,15 +387,6 @@ Page {
                     color: Theme.secondaryColor
                     text: qsTr("±5 cm/24 h = stable")
                 }
-            }
-
-            Label {
-                visible: page.previewStationId === ""
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                x: Theme.horizontalPageMargin
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: qsTr("Tap a station or search to see details")
             }
         }
     }
