@@ -21,11 +21,20 @@
 - [x] 4.1 Update `README.md` (gauge/reference/inline legend/navigation-state/cached-historical semantics/API fields), `qml/pages/AboutPage.qml` copy/version/changelog to `0.7.0`, and `rpm/wasserspiegel.spec` `Version: 0.7`/`%changelog`; update translations and remove obsolete strings. Verify version mapping, README accuracy, and `wasserspiegel.pro` includes new QML components if any.
 - [ ] 4.2 After committing all source/translation changes (clean-tree requirement), run final verification: `task test`, `task lint`, `task smoke`, `task test:live`, `task build` (which runs `lupdate`), check German `.ts` for `unfinished`/clear any translated markers, commit `.ts` if build changed them, re-run clean-tree `task build` and confirm `.ts` unchanged, then `task check`/`sfdk check` on the final RPM. Deploy to Sailfish phone and verify: Mannheim normal data matches Mockup 2 hero/chart thresholds/gauge/groups/nav states; info/legend expands in place/flat scroll/definitions/German/offline; switch stations clears stale context; same-station refresh failure preserves context; client swap clears context; partial/missing/unknown/empty-longname/different HSW-M_II/negative-zero and dense-marker cases degrade cleanly; cover/map/picker/favorites regressions absent. Record results and add reusable lessons to `docs/review-learnings.md` if new findings arise.
 
+## Review follow-up (PR #20 — GPT-6 Sol)
+
+- [x] Keep station summary caches scoped to normalized API base with schema/api_base envelope; reject another base and ignore legacy unscoped entries; update cache tests.
+- [x] Compare normalized API base on connection-test success via FFI `CoreClient::api_base()`; only on a real base change invalidate in-flight station generation/loading and reset map/dashboard/gauge display before starting a fresh fetch; same-base retest preserves context.
+- [x] Unit-filter hero `MW` difference calculation; limit depth grouping/notes to recognized `TuGLW`/`TuRNW` and send unrecognized `Tu*`/`M_*` names to the generic fallback group.
+- [x] Nudge/omit colliding chart threshold captions while keeping all lines; hide the Reference values heading when no rows exist.
+- [x] Reflect review fixes in `design.md` and both spec deltas; record reusable findings in `docs/review-learnings.md`.
+- [ ] Complete the remaining device edge-flow pass before archive: failed same-station refresh fallback, offline cached historical labeling/legend, real different-base client swap, and partial/missing/negative-zero station rendering (covered by Rust tests/code review where device fixtures are unavailable).
+
 ### Verification notes (2026-12-25)
 
-- Rust: `task test` (80 lib + 9 fixture tests), `task lint`, `task smoke`, and `task test:live` passed (Mannheim fixture/live: 12 characteristics, navigation normal/normal, chart window thresholds MNW/GlW/MW).
+- Rust: post-review `task test` (81 lib + 9 fixture tests), `task lint`, `task smoke`, and `task test:live` passed (Mannheim fixture/live: 12 characteristics, navigation normal/normal, chart window thresholds MNW/GlW/MW).
 - Build/packaging: clean-tree `task build` (lupdate unchanged `.ts`, German catalog 187 finished / 0 unfinished); `sfdk -c no-fix-version build --prepare` produced `harbour-wasserspiegel-0.7-1.aarch64.rpm`; `task check` passed (known unstripped-binary warning only).
-- Device (Sailfish OS 5.1, German locale): Mannheim dashboard matches Mockup 2 layout (split hero/deltas, nav states, contextual chart thresholds MW/GlW/MNW, gauge staff with merged HSW/M_II and leader-connected labels, grouped references with metadata, TuGLW depth note); info button expands the flat inline legend with definitions/navigation-state/cache explanation and scrolls into view; cover and map landing page remain functional. Remaining edge flows (station switch/refresh failure/client swap/offline cache/partial/negative-zero) are covered by Rust tests and code review; a full device pass remains before archiving.
+- Device (Sailfish OS 5.1, German locale): Mannheim dashboard matches Mockup 2 layout (split hero/deltas, nav states, contextual chart thresholds MW/GlW/MNW, gauge staff with merged HSW/M_II and leader-connected labels, grouped references with metadata, TuGLW depth note); info button expands the flat inline legend with definitions/navigation-state/cache explanation and scrolls into view; station switch to Speyer replaces all gauge/reference/navigation context with Speyer values; same-base Save & test preserves displayed context; cover and map landing page remain functional.
 
 ## Workflow follow-up
 

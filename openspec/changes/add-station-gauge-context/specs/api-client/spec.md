@@ -40,16 +40,21 @@ The client SHALL parse optional `navigation_state.state_mnw_mhw` and `state_nsw_
 
 ### Requirement: Station summary cache round-trips gauge context
 
-The station summary cache SHALL persist and restore finite characteristic values with metadata and normalized navigation states. Legacy cached summaries missing these fields, or payloads with explicit null fields, SHALL load as empty characteristics and `unknown` navigation states instead of being treated as corrupt.
+The station summary cache SHALL be scoped to the normalized API base and SHALL persist and restore finite characteristic values with metadata and normalized navigation states. Scoped cached summaries missing these fields, or payloads with explicit null fields, SHALL load as empty characteristics and `unknown` navigation states instead of being treated as corrupt. Unscoped pre-scoping cache entries SHALL be ignored as a cache miss rather than restored for an arbitrary server.
 
 #### Scenario: Cached gauge context round-trips
-- **WHEN** a summary containing finite characteristic values with metadata and navigation states is cached and loaded offline
+- **WHEN** a summary containing finite characteristic values with metadata and navigation states is cached and loaded offline for the same normalized API base
 - **THEN** the round-trip restore preserves every characteristic value, its metadata, and both navigation states
 
 #### Scenario: Legacy cached summary without gauge fields
-- **WHEN** a cached summary was written before characteristic values and navigation states existed
+- **WHEN** a scoped cached summary was written before characteristic values and navigation states existed
 - **THEN** loading succeeds with an empty characteristic list and `unknown` navigation states
 
 #### Scenario: Null or unknown cached gauge fields
 - **WHEN** a cached summary contains explicit null arrays/states or unknown navigation states
 - **THEN** cache loading succeeds and restores empty characteristics and `unknown` states rather than failing deserialization
+
+#### Scenario: Cache is scoped to normalized API base
+- **WHEN** a station summary was cached for one normalized API base and the configured base changes to another
+- **THEN** loading that station from the new base is a cache miss, and the previous server's summary is not displayed
+- **AND** old unscoped station summary files are ignored instead of treated as belonging to the current base

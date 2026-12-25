@@ -18,6 +18,10 @@ The station dashboard SHALL show the current level in a compact split hero with 
 - **WHEN** a characteristic unit differs from the summary's `water_level.unit`
 - **THEN** it is not plotted on the shared gauge staff/chart and remains shown in the reference list with its own unit
 
+#### Scenario: Hero MW comparison requires matching unit
+- **WHEN** the current level and the `MW` characteristic are both finite but their units differ
+- **THEN** the hero does not calculate or display a numeric difference versus MW
+
 #### Scenario: Partial or missing characteristics
 - **WHEN** a station provides a subset of gauge-height characteristics or none at all
 - **THEN** the staff plots/hides only available markers without fabricated ticks, and hides cleanly when no gauge-height values exist
@@ -50,9 +54,14 @@ The dashboard SHALL group available characteristics into averages (MNW/MW/MHW wi
 - **WHEN** a station is missing all characteristics of one group
 - **THEN** that empty group is not shown while available groups render normally
 
+#### Scenario: Empty reference section is hidden
+- **WHEN** a station has no characteristic values at all
+- **THEN** the reference-values heading and all reference groups are omitted while the graph and legend remain usable
+
 #### Scenario: Unknown shortname or empty longname falls back
 - **WHEN** the API returns an unknown shortname or an empty/missing longname
 - **THEN** it appears in a generic reference group using the API longname when present, or the shortname alone when longname is empty, without inventing a description
+- **AND** only recognized depth names (`TuGLW`/`TuRNW`) receive depth wording/grouping; unknown `Tu*`/`M_*` names use the generic group and fallback text
 
 #### Scenario: Multiple occurrences format cleanly
 - **WHEN** an entry provides multiple occurrence dates
@@ -77,6 +86,10 @@ The period-selectable trend graph SHALL retain its observation slicing/downsampl
 #### Scenario: Depth or unit-mismatched thresholds are not charted
 - **WHEN** `TuGLW`/`TuRNW` or a threshold with unit different from the summary unit would otherwise fall in the chart window
 - **THEN** no chart line is drawn for it
+
+#### Scenario: Nearby threshold captions avoid overlap
+- **WHEN** multiple charted thresholds are close enough that their captions would overlap
+- **THEN** all threshold lines remain drawn while captions are deterministically nudged or omitted as needed without overlapping each other
 
 #### Scenario: Period switching preserves thresholds
 - **WHEN** the user switches between 24 h, 3 d, and 10 d periods
@@ -125,6 +138,7 @@ The dashboard SHALL provide a visible accessible info/legend button colocated wi
 #### Scenario: Unknown or empty-longname acronym uses safe fallback
 - **WHEN** the station includes an unrecognized shortname or an entry with empty longname
 - **THEN** the legend lists the shortname with the API longname when present or shortname alone without inventing text
+- **AND** fairway-depth wording is only applied to recognized `TuGLW`/`TuRNW` entries
 
 #### Scenario: Legend remains available without characteristics
 - **WHEN** a station has zero characteristic values and navigation states are Unknown or missing
@@ -147,8 +161,13 @@ The dashboard SHALL clear characteristic values and navigation states to empty/u
 - **THEN** the previously displayed gauge context/references/states remain visible and are replaced only by the new successful summary
 
 #### Scenario: API base/client swap clears server-scoped context
-- **WHEN** a connection test swaps the configured API base/client
-- **THEN** previous dashboard characteristic values and navigation states are cleared/reset until the new server's summary loads
+- **WHEN** a connection test succeeds for a different normalized API base
+- **THEN** any in-flight station request from the old server is invalidated, loading is cleared, previous server-scoped dashboard/map state and gauge context are reset, and a fresh fetch starts with the new client
+- **AND** a late response from the old server cannot repopulate or persist station data
+
+#### Scenario: Same-base connection test preserves context
+- **WHEN** a connection test succeeds for the same normalized API base as the current client
+- **THEN** the displayed gauge/reference/navigation context is not cleared, and an in-flight same-base fetch remains valid
 
 #### Scenario: Cached dashboard restores gauge context offline
 - **WHEN** the app is offline with a cached summary containing characteristic values and navigation states
