@@ -749,6 +749,8 @@ mod tests {
         assert_eq!(ranked[1].id, "b");
         assert_eq!(ranked[2].id, "dup");
         assert_eq!(ranked[2].latitude, 49.5);
+        assert!(nearest_stations(&[], 49.5, 8.5, 3).is_empty());
+        assert!(nearest_stations(&[summary("lon-invalid", 49.5, 181.0)], 49.5, 8.5, 3).is_empty());
     }
 
     #[test]

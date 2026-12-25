@@ -525,7 +525,9 @@ Page {
     Column {
         id: bottomColumn
         z: 10
-        visible: gpsStatusPanel.visible || nearbyPanel.visible || stationCard.visible
+        visible: page.mapLocationShowStatus
+                 || appController.mapNearbyStations.length > 0
+                 || page.previewStation !== null
         height: implicitHeight
         anchors {
             left: parent.left
@@ -629,7 +631,8 @@ Page {
 
         PanelBackground {
             id: nearbyPanel
-            visible: appController.mapNearbyStations.length > 0 && !stationCard.visible
+            visible: appController.mapNearbyStations.length > 0
+                     && page.previewStation === null
             width: parent.width
             height: visible ? nearbyColumn.height + 2 * Theme.paddingMedium : 0
 
