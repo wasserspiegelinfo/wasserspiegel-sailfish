@@ -214,9 +214,10 @@ new build). Then launch **Wasserspiegel** from the app grid.
    requests one fix with a 15 s deadline and a recent last-known fix (at most
    5 minutes old) may appear as an immediate hint while a fresh fix is
    requested. Results show up to three distinct nearest stations with
-   kilometres from your location; on the map, tapping a row centers and
-   previews it (Open details commits) and the list's close button dismisses
-   it, while a picker row commits and opens the dashboard. A fix outside Germany keeps the ranked list usable with a
+   kilometres from your location; on the map, status/hint text and the list
+   share one panel with a refresh icon and close button. Tapping a row
+   centers and previews it (Open details commits), while a picker row commits
+   and opens the dashboard. A fix outside Germany keeps the ranked list usable with a
    notice instead of drawing an off-map marker. Locating/refining/waiting
    states have a visible Cancel; permission denial/revocation, disabled or
    unavailable Positioning, timeout, and missing station metadata show

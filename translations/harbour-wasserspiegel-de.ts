@@ -433,10 +433,6 @@
         <translation>Abbrechen</translation>
     </message>
     <message>
-        <source>Retry</source>
-        <translation>Erneut versuchen</translation>
-    </message>
-    <message>
         <source>Nearby stations</source>
         <translation>Nahegelegene Stationen</translation>
     </message>

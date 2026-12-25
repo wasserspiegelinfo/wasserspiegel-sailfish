@@ -412,10 +412,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Retry</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Nearby stations</source>
         <translation type="unfinished"></translation>
     </message>

@@ -34,8 +34,9 @@ Page {
         || appController.mapLocationError !== ""
         || (appController.mapLocationUsingRecentHint && !mapLocationBusy)
         || userLocationOutOfBounds
-    readonly property bool showNearbyPanel: appController.mapNearbyStations.length > 0
-        && page.previewStation === null && !page.nearbyListDismissed
+    readonly property bool showMapGpsPanel: page.previewStation === null
+        && !page.nearbyListDismissed
+        && (page.mapLocationShowStatus || appController.mapNearbyStations.length > 0)
     readonly property double bottomOverlayHeight: bottomColumn.visible ? bottomColumn.height : 0
 
     Component.onCompleted: {
@@ -88,7 +89,9 @@ Page {
         updateDerivedState()
     }
 
-    function dismissNearbyList() {
+    function dismissMapLocationPanel() {
+        if (page.mapLocationBusy)
+            appController.cancelLocationLookup("map")
         nearbyListDismissed = true
     }
 
@@ -540,9 +543,7 @@ Page {
     Column {
         id: bottomColumn
         z: 10
-        visible: page.mapLocationShowStatus
-                 || page.showNearbyPanel
-                 || page.previewStation !== null
+        visible: page.showMapGpsPanel || page.previewStation !== null
         height: implicitHeight
         anchors {
             left: parent.left
@@ -555,21 +556,53 @@ Page {
         spacing: Theme.paddingSmall
 
         PanelBackground {
-            id: gpsStatusPanel
-            visible: page.mapLocationShowStatus
+            id: mapGpsPanel
+            visible: page.showMapGpsPanel
             width: parent.width
-            height: visible ? statusColumn.height + 2 * Theme.paddingMedium : 0
+            height: visible ? mapGpsColumn.height + 2 * Theme.paddingMedium : 0
 
             MouseArea {
                 anchors.fill: parent
             }
 
             Column {
-                id: statusColumn
+                id: mapGpsColumn
                 x: Theme.paddingMedium
                 y: Theme.paddingMedium
                 width: parent.width - 2 * Theme.paddingMedium
                 spacing: Theme.paddingSmall
+
+                Row {
+                    width: parent.width
+                    spacing: Theme.paddingSmall
+
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - mapRefreshButton.width
+                               - mapCloseButton.width - 2 * parent.spacing
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.bold: true
+                        color: Theme.highlightColor
+                        text: qsTr("Nearby stations")
+                    }
+
+                    IconButton {
+                        id: mapRefreshButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        icon.source: "image://theme/icon-m-refresh"
+                        highlighted: page.mapLocationBusy
+                        onClicked: page.requestMapLocation()
+                    }
+
+                    IconButton {
+                        id: mapCloseButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        icon.source: "image://theme/icon-m-close"
+                        onClicked: page.dismissMapLocationPanel()
+                    }
+                }
 
                 Label {
                     visible: page.mapLocationStatusText() !== ""
@@ -604,7 +637,6 @@ Page {
                 Label {
                     visible: appController.mapLocationHasFix
                              && appController.mapUserAccuracyM >= 0
-                             && appController.mapNearbyStations.length === 0
                     width: parent.width
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeExtraSmall
@@ -623,84 +655,20 @@ Page {
 
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Theme.paddingMedium
                     visible: page.mapLocationBusy
-                             || appController.mapLocationError !== ""
-                             || (appController.mapLocationUsingRecentHint
-                                 && !page.mapLocationBusy)
 
                     Button {
-                        visible: page.mapLocationBusy
                         height: Theme.itemSizeSmall
                         text: qsTr("Cancel")
                         onClicked: page.cancelMapLocation()
                     }
-
-                    Button {
-                        visible: appController.mapLocationError !== ""
-                                 || (appController.mapLocationUsingRecentHint
-                                     && !page.mapLocationBusy)
-                        height: Theme.itemSizeSmall
-                        text: qsTr("Retry")
-                        onClicked: page.requestMapLocation()
-                    }
-                }
-            }
-        }
-
-        PanelBackground {
-            id: nearbyPanel
-            visible: page.showNearbyPanel
-            width: parent.width
-            height: visible ? nearbyColumn.height + 2 * Theme.paddingMedium : 0
-
-            MouseArea {
-                anchors.fill: parent
-            }
-
-            Column {
-                id: nearbyColumn
-                x: Theme.paddingMedium
-                y: Theme.paddingMedium
-                width: parent.width - 2 * Theme.paddingMedium
-                spacing: Theme.paddingSmall
-
-                Row {
-                    width: parent.width
-                    spacing: Theme.paddingSmall
-
-                    Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - nearbyCloseButton.width - parent.spacing
-                        font.pixelSize: Theme.fontSizeSmall
-                        font.bold: true
-                        color: Theme.highlightColor
-                        text: qsTr("Nearby stations")
-                    }
-
-                    IconButton {
-                        id: nearbyCloseButton
-                        width: Theme.itemSizeSmall
-                        height: Theme.itemSizeSmall
-                        icon.source: "image://theme/icon-m-close"
-                        onClicked: page.dismissNearbyList()
-                    }
-                }
-
-                Label {
-                    visible: appController.mapUserAccuracyM >= 0
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: page.formatAccuracy(appController.mapUserAccuracyM)
                 }
 
                 Repeater {
                     model: appController.mapNearbyStations
                     delegate: BackgroundItem {
                         id: nearbyRow
-                        width: nearbyColumn.width
+                        width: mapGpsColumn.width
                         height: Theme.itemSizeMedium
 
                         Column {
