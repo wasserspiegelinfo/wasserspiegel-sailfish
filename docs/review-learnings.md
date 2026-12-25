@@ -204,3 +204,13 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   consumes map drag/pinch, then verify on the device.
 - **Validate assets with the right offline tool.** JSON map data can be checked with
   `python3 -m json.tool`; `node --check` rejects QML JS files with `.pragma library`/`.import`.
+
+## From implementation — `add-map-landing-page`
+
+- **Cast 64-bit FFI integers to `qlonglong` before forming a `QVariant`.** Qt 5 has no
+  `QVariant(int64_t)` overload and aarch64 `int64_t` is `long`, so inserting raw
+  `i64` fields (timestamps/counters) into a `QVariantMap` is ambiguous; cast explicitly
+  and verify with the cross/SDK build rather than host-only checks.
+- **QML data/assets can fail only at runtime, not in C++ compile.** Keep QML asset loads
+  (for example local JSON via `XMLHttpRequest`) and gesture wiring in the device checklist;
+  the Sailfish build passing does not validate QML property bindings or at-runtime parse errors.
