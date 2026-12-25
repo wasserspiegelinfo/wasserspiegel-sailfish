@@ -130,15 +130,53 @@ Item {
     readonly property var markerData: buildMarkerData()
 
     function buildLabels() {
-        var markers = (markerData.markers || []).slice(0)
-        if (!markers.length)
+        var rawMarkers = markerData.markers || []
+        if (!rawMarkers.length)
             return []
+
+        // Coincident reference values share one label (e.g. HSW/M_II 760)
+        // while keeping the current-level label independent and highest priority.
+        var markers = []
+        var referenceGroups = []
+        for (var mi = 0; mi < rawMarkers.length; mi++) {
+            var raw = rawMarkers[mi]
+            if (raw.kind === "current") {
+                markers.push(raw)
+                continue
+            }
+            var merged = false
+            for (var ri = 0; ri < referenceGroups.length; ri++) {
+                var group = referenceGroups[ri]
+                if (Math.abs(group.value - raw.value) < 0.0001) {
+                    group.shortnames.push(raw.shortname || "")
+                    group.text = group.shortnames.join("/")
+                               + " " + formatValue(group.value)
+                    merged = true
+                    break
+                }
+            }
+            if (!merged) {
+                var texts = [raw.shortname || ""]
+                var clone = {
+                    kind: raw.kind,
+                    shortname: raw.shortname,
+                    shortnames: texts,
+                    value: raw.value,
+                    y: raw.y,
+                    style: raw.style,
+                    priority: raw.priority,
+                    text: raw.shortname + " " + formatValue(raw.value)
+                }
+                referenceGroups.push(clone)
+                markers.push(clone)
+            }
+        }
         markers.sort(function(a, b) {
             if (a.priority !== b.priority)
                 return a.priority - b.priority
             if (a.y !== b.y)
                 return a.y - b.y
-            return (a.shortname || "").localeCompare(b.shortname || "")
+            return (a.text || "").localeCompare(b.text || "")
         })
 
         var maxY = Math.max(height - labelHeight, 0)
