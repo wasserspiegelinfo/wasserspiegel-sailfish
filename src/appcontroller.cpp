@@ -13,9 +13,11 @@
 #include <QtConcurrent>
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <random>
 #include <stdexcept>
 #include <string>
 
@@ -1036,6 +1038,7 @@ void AppController::setBundledMapStations(const QVariantList &stations)
         parsed.push_back(s);
     }
     m_bundledMapStationData = std::move(parsed);
+    rebuildQuickAccessStations();
     if (!m_mapHasOverview && !m_mapUsingCatalogFallback
         && m_mapStationData.empty() && !m_bundledMapStationData.empty()) {
         m_mapStationData = m_bundledMapStationData;
@@ -1216,6 +1219,47 @@ void AppController::rebuildQuickAccessStations()
         addStation(m.value(QStringLiteral("id")).toString(),
                    m.value(QStringLiteral("name")).toString(),
                    m.value(QStringLiteral("water")).toString());
+    }
+
+    if (out.isEmpty()) {
+        if (m_suggestedQuickAccess.isEmpty()) {
+            QList<QVariantMap> candidates;
+            if (!m_bundledMapStationData.empty()) {
+                for (const auto &s : m_bundledMapStationData) {
+                    if (!std::isfinite(s.latitude) || !std::isfinite(s.longitude))
+                        continue;
+                    QVariantMap item;
+                    item.insert(QStringLiteral("id"), rustString(s.id));
+                    item.insert(QStringLiteral("name"), rustString(s.name));
+                    item.insert(QStringLiteral("water"), rustString(s.water));
+                    candidates.append(item);
+                }
+            } else {
+                for (const auto &s : m_stationList) {
+                    if (!std::isfinite(s.latitude) || !std::isfinite(s.longitude))
+                        continue;
+                    QVariantMap item;
+                    item.insert(QStringLiteral("id"), rustString(s.id));
+                    item.insert(QStringLiteral("name"), rustString(s.name));
+                    item.insert(QStringLiteral("water"), rustString(s.water));
+                    candidates.append(item);
+                }
+            }
+            if (!candidates.isEmpty()) {
+                std::mt19937 rng(static_cast<unsigned>(
+                    QDateTime::currentMSecsSinceEpoch() & 0xffffffffu));
+                std::shuffle(candidates.begin(), candidates.end(), rng);
+                m_suggestedQuickAccess.append(candidates.first());
+                if (candidates.size() > 1)
+                    m_suggestedQuickAccess.append(candidates.at(1));
+            }
+        }
+        for (const QVariant &v : m_suggestedQuickAccess) {
+            const QVariantMap m = v.toMap();
+            addStation(m.value(QStringLiteral("id")).toString(),
+                       m.value(QStringLiteral("name")).toString(),
+                       m.value(QStringLiteral("water")).toString());
+        }
     }
 
     if (out == m_quickAccessStations)

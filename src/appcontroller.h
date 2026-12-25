@@ -233,6 +233,7 @@ private:
     QVariantList m_recentStations;
     QVariantList m_visibleRecentStations;
     QVariantList m_quickAccessStations;
+    QVariantList m_suggestedQuickAccess;
 
     std::vector<wasserspiegel::FfiMapStation> m_mapStationData;
     std::vector<wasserspiegel::FfiMapStation> m_bundledMapStationData;

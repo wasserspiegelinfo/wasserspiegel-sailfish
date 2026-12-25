@@ -204,8 +204,10 @@ new build). Then launch **Wasserspiegel** from the app grid.
    state) without changing recents. **Open details** commits the station and
    opens the existing dashboard. Recent stations appear in the quick-access
    strip (primary tap opens dashboard, locate centers the station when it has
-   coordinates). **Nearest station** finds the closest geolocated station to
-   the map center using cached coordinates (no GPS/Location permission).
+   coordinates); with no history yet, two suggested stations from the bundled
+   location snapshot fill the strip. **Nearest station** finds the closest
+   geolocated station to the map center using cached coordinates (no
+   GPS/Location permission).
 4. Search reuses the existing picker (search by name or river, e.g.
    `mannheim rhein` - note there is both MANNHEIM / NECKAR and MANNHEIM /
    RHEIN); selecting a station there commits it and opens the dashboard.
