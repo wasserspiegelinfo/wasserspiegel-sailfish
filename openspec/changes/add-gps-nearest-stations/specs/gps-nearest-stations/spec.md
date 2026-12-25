@@ -44,7 +44,7 @@ On lookup start the app SHALL use a valid last-known fix ≤5 min old only as an
 
 #### Scenario: Stale or invalid update is not fresh
 - **WHEN** positionUpdated delivers invalid data or a cached/stale timestamp older than the request start window
-- **THEN** it is ignored as fresh (or kept only as an eligible recent hint) and the app keeps waiting for a fresh fix or deadline
+- **THEN** it is ignored as fresh (or kept only as an eligible recent hint, replacing an older hint only if strictly newer) and the app keeps waiting for a fresh fix or deadline
 
 #### Scenario: Deadline keeps a recent hint or reports timeout
 - **WHEN** the app-owned 15 s deadline expires without a fresh fix
@@ -136,7 +136,7 @@ Each map or picker lookup SHALL publish results/centering only to the initiating
 
 #### Scenario: Fix arrives before station metadata
 - **WHEN** a valid fix completes before catalog/bundled metadata is loaded
-- **THEN** the same active request ranks and publishes when usable metadata arrives without restarting GPS or publishing after cancellation
+- **THEN** the GPS source/deadline stop immediately, the request enters a waiting-for-metadata state, retries ranking when catalog and bundled loads complete or fail, publishes when usable metadata arrives without restarting GPS, and emits catalog-unavailable only once no metadata source is still in flight and no usable stations exist; cancelled requests never publish
 
 #### Scenario: API client swap clears location state
 - **WHEN** the API base/client is swapped successfully

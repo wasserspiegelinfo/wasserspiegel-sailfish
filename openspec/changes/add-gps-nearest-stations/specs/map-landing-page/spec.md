@@ -26,6 +26,30 @@ A map-center action SHALL find the single closest station with finite coordinate
 - **WHEN** the user triggers the map-center nearest action
 - **THEN** it uses only the current map center and displayed station data, does not start device location acquisition, and performs no background positioning (device location is only used by the separate explicit GPS action)
 
+### Requirement: Tapping a marker previews the station without committing selection
+
+Tapping a map marker or selecting it through the nearest/GPS action SHALL preview it in the station card without changing saved last/recent stations; the card SHALL show name, river, latest level/unit/datum where known, 24 h delta, trend/level/range statuses, measurement time, stale/no-data state, and distance with a lookup-source label; marker-only previews that disappear after refresh SHALL close/disable, while a GPS nearby preview with fallback metadata SHALL remain as a neutral card.
+
+#### Scenario: Marker tap shows preview card
+- **WHEN** the user taps a station marker
+- **THEN** the card appears for that station with its current overview values and the saved last station and recents remain unchanged
+
+#### Scenario: Preview does not pollute recents
+- **WHEN** the user taps several markers in sequence without opening details
+- **THEN** none of those preview taps are added to the saved recent-station list or replace the saved last station
+
+#### Scenario: Preview shows distance after nearest
+- **WHEN** the preview station was chosen by the map-center nearest or GPS nearby action
+- **THEN** the card shows the distance in kilometers labelled relative to the lookup source (map center or your location respectively)
+
+#### Scenario: Preview disappears after refresh
+- **WHEN** the overview refresh or fallback switch no longer contains a marker-only previewed station
+- **THEN** the preview card closes or is disabled and does not show stale values for a station absent from the map data
+
+#### Scenario: GPS nearby preview survives refresh
+- **WHEN** an overview refresh or fallback switch temporarily drops a station that was previewed from a nearby GPS result carrying fallback metadata
+- **THEN** the card remains as a neutral unavailable-data preview with its coordinates/name/river, and can still be committed
+
 ## ADDED Requirements
 
 ### Requirement: Map provides a bottom-left GPS locate action

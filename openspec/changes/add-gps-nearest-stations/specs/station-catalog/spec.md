@@ -26,19 +26,27 @@ The app SHALL filter the loaded station catalog by case-insensitive substring ma
 
 ### Requirement: Station picker offers a GPS nearby-stations action
 
-The station picker SHALL provide a `Nearby stations (GPS)` PullDownMenu action that clears any active search query and starts the explicit one-shot lookup; after a fix it SHALL show up to three nearby stations sorted by km distance when the query is empty, selecting a row SHALL commit/open the dashboard, and errors SHALL show actionable Retry guidance while search/recents remain usable.
+The station picker SHALL provide a `Nearby stations (GPS)` PullDownMenu action that clears any active search query and starts the explicit one-shot lookup; after a fix it SHALL show up to three nearby stations sorted by km distance when the trimmed query is empty, selecting a row SHALL commit/open the dashboard, and errors SHALL show actionable Retry guidance while search/recents remain usable.
 
 #### Scenario: Picker GPS action clears query and shows locating state
 - **WHEN** the user activates Nearby stations (GPS) in the picker (even with an active search query)
 - **THEN** the query is cleared, a locating state with Cancel is shown, and the one-shot lookup starts without GPS on picker open
 
 #### Scenario: Nearby list is sorted and selectable
-- **WHEN** a valid fix yields nearby stations and the query is empty
+- **WHEN** a valid fix yields nearby stations and the trimmed query is empty
 - **THEN** the picker shows up to three distinct stations sorted by ascending km distance with distance labels, and tapping one commits the station and opens the dashboard using existing recents/settings behavior
 
 #### Scenario: Manual search takes precedence
 - **WHEN** the user types a query of at least two non-whitespace characters while nearby results are shown
 - **THEN** local search results replace the nearby list; a one-character query follows the existing query-too-short rule and manual selection remains available offline
+
+#### Scenario: Whitespace query is treated as empty
+- **WHEN** the query contains only whitespace characters while nearby results exist
+- **THEN** the trimmed query is empty, so the nearby results remain shown instead of triggering a search
+
+#### Scenario: Locating or error UI is not hidden by empty placeholder
+- **WHEN** the picker list has zero rows while locating or showing a GPS error
+- **THEN** the locating/error state remains visible and the generic empty-search ViewPlaceholder does not cover it
 
 #### Scenario: Offline bundled fallback supports nearby results
 - **WHEN** the station catalog is not yet fetched/cached but bundled station locations are available
