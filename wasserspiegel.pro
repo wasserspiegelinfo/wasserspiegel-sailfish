@@ -31,6 +31,8 @@ DISTFILES += qml/harbour-wasserspiegel.qml \
     qml/pages/LogsPage.qml \
     qml/pages/TrendGraph.qml \
     qml/components/MapView.qml \
+    qml/components/FavoriteButton.qml \
+    qml/pages/FavoritesPage.qml \
     qml/data/germany-map.json \
     rpm/wasserspiegel.changes.in \
     rpm/wasserspiegel.changes.run.in \

@@ -1,5 +1,6 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: page
@@ -39,10 +40,36 @@ Page {
             width: parent.width
             spacing: Theme.paddingMedium
 
-            PageHeader {
-                title: appController.stationName !== ""
-                       ? (appController.stationName + " / " + appController.water)
-                       : qsTr("Wasserspiegel")
+            Item {
+                width: parent.width
+                height: Math.max(dashboardHeader.height, dashboardFavorite.height)
+
+                PageHeader {
+                    id: dashboardHeader
+                    width: parent.width - (dashboardFavorite.visible
+                                           ? dashboardFavorite.width : 0)
+                    title: appController.stationName !== ""
+                           ? (appController.stationName + " / " + appController.water)
+                           : qsTr("Wasserspiegel")
+                }
+
+                FavoriteButton {
+                    id: dashboardFavorite
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    visible: appController.hasStation && !appController.legacySelectionPending
+                    favorite: appController.favoriteIds.indexOf(
+                                  (appController.stationId || "").toLowerCase()) !== -1
+                    onClicked: appController.toggleFavorite(
+                                   appController.stationId,
+                                   appController.stationName,
+                                   appController.water)
+                }
             }
 
             // ---- config banner (tap to open Settings) ----

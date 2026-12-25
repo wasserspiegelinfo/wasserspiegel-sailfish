@@ -59,6 +59,12 @@ mod ffi {
         pub catalog_applied: bool,
     }
 
+    struct FfiFavoriteMigrationResult {
+        pub favorites: Vec<FfiRecentStation>,
+        pub catalog_applied: bool,
+        pub has_pending_legacy: bool,
+    }
+
     struct FfiCachedStations {
         pub stations: Vec<FfiStationSummary>,
         pub fetched_at_ms: i64,
@@ -252,6 +258,30 @@ mod ffi {
             catalog: &[FfiStationSummary],
             catalog_loaded: bool,
         ) -> FfiMigrationResult;
+
+        /// Pure favorite migration; hides pending legacy entries while no
+        /// complete non-empty catalog is available.
+        fn migrate_favorites(
+            favorites: &[FfiRecentStation],
+            catalog: &[FfiStationSummary],
+            catalog_loaded: bool,
+        ) -> FfiFavoriteMigrationResult;
+
+        /// Resolve a legacy UUID station ID through the catalog (0 or 1 item).
+        fn resolve_legacy_station_id(
+            id: &str,
+            catalog: &[FfiStationSummary],
+            catalog_loaded: bool,
+        ) -> Vec<FfiStationSummary>;
+
+        /// Merge last, recents, and favorites in order, dedupe
+        /// case-insensitively, and cap at `limit`.
+        fn merge_quick_access(
+            last: &[FfiRecentStation],
+            recents: &[FfiRecentStation],
+            favorites: &[FfiRecentStation],
+            limit: u32,
+        ) -> Vec<FfiRecentStation>;
     }
 }
 
@@ -662,6 +692,63 @@ fn migrate_station_selection(
     }
 }
 
+fn migrate_favorites(
+    favorites: &[ffi::FfiRecentStation],
+    catalog: &[ffi::FfiStationSummary],
+    catalog_loaded: bool,
+) -> ffi::FfiFavoriteMigrationResult {
+    let parsed_favorites: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
+    let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
+    let catalog_ref = if catalog_loaded {
+        Some(parsed_catalog.as_slice())
+    } else {
+        None
+    };
+    let result = migration::migrate_favorites(&parsed_favorites, catalog_ref);
+    ffi::FfiFavoriteMigrationResult {
+        favorites: result.favorites.iter().map(Into::into).collect(),
+        catalog_applied: result.catalog_applied,
+        has_pending_legacy: result.has_pending_legacy,
+    }
+}
+
+fn resolve_legacy_station_id(
+    id: &str,
+    catalog: &[ffi::FfiStationSummary],
+    catalog_loaded: bool,
+) -> Vec<ffi::FfiStationSummary> {
+    let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
+    let catalog_ref = if catalog_loaded {
+        Some(parsed_catalog.as_slice())
+    } else {
+        None
+    };
+    migration::resolve_legacy_station_id(id, catalog_ref)
+        .iter()
+        .map(ffi::FfiStationSummary::from)
+        .collect()
+}
+
+fn merge_quick_access(
+    last: &[ffi::FfiRecentStation],
+    recents: &[ffi::FfiRecentStation],
+    favorites: &[ffi::FfiRecentStation],
+    limit: u32,
+) -> Vec<ffi::FfiRecentStation> {
+    let last_records: Vec<RecentStation> = last.iter().map(Into::into).collect();
+    let recent_records: Vec<RecentStation> = recents.iter().map(Into::into).collect();
+    let favorite_records: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
+    migration::merge_quick_access(
+        &last_records,
+        &recent_records,
+        &favorite_records,
+        limit as usize,
+    )
+    .iter()
+    .map(Into::into)
+    .collect()
+}
+
 fn log_cache_failure(what: &str, e: &CoreError) {
     eprintln!("wasserspiegel-core: failed to store {what} cache: {e}");
 }
@@ -728,6 +815,62 @@ mod tests {
         );
         assert_eq!(unresolved.state, "unresolved");
         assert!(unresolved.resolved_station.is_empty());
+    }
+
+    #[test]
+    fn favorite_ffi_helpers_migrate_resolve_and_merge() {
+        let legacy = "57090802-C51A-4D09-8340-B4453CD0E1F5";
+        let favorites = vec![
+            ffi::FfiRecentStation {
+                id: legacy.into(),
+                name: "OLD".into(),
+                water: "RHEIN".into(),
+            },
+            ffi::FfiRecentStation {
+                id: "bonn".into(),
+                name: "BONN".into(),
+                water: "RHEIN".into(),
+            },
+        ];
+        let catalog = vec![station(
+            "rhein-mannheim",
+            49.5,
+            8.5,
+            "57090802-c51a-4d09-8340-b4453cd0e1f5",
+        )];
+
+        let pending = migrate_favorites(&favorites, &catalog, false);
+        assert!(!pending.catalog_applied);
+        assert!(pending.has_pending_legacy);
+        assert_eq!(pending.favorites.len(), 1);
+        assert_eq!(pending.favorites[0].id, "bonn");
+
+        let resolved = migrate_favorites(&favorites, &catalog, true);
+        assert!(resolved.catalog_applied);
+        assert!(!resolved.has_pending_legacy);
+        assert_eq!(resolved.favorites.len(), 2);
+        assert_eq!(resolved.favorites[0].id, "rhein-mannheim");
+
+        let resolved_id = resolve_legacy_station_id(legacy, &catalog, true);
+        assert_eq!(resolved_id.len(), 1);
+        assert_eq!(resolved_id[0].id, "rhein-mannheim");
+        assert!(resolve_legacy_station_id(legacy, &catalog, false).is_empty());
+        assert!(resolve_legacy_station_id("bonn", &catalog, true).is_empty());
+
+        let last = vec![ffi::FfiRecentStation {
+            id: "rhein-mannheim".into(),
+            name: "LAST".into(),
+            water: "RHEIN".into(),
+        }];
+        let recents = vec![ffi::FfiRecentStation {
+            id: "RHEIN-MANNHEIM".into(),
+            name: "DUP".into(),
+            water: "RHEIN".into(),
+        }];
+        let merged = merge_quick_access(&last, &recents, &favorites, 3);
+        assert_eq!(merged.len(), 2);
+        assert_eq!(merged[0].id, "rhein-mannheim");
+        assert_eq!(merged[1].id, "bonn");
     }
 
     #[test]

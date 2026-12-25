@@ -59,6 +59,9 @@ class AppController : public QObject
     Q_PROPERTY(bool stationsLoading READ stationsLoading NOTIFY stationsLoadingChanged)
     Q_PROPERTY(QVariantList recentStations READ recentStations NOTIFY recentStationsChanged)
     Q_PROPERTY(QVariantList quickAccessStations READ quickAccessStations NOTIFY quickAccessChanged)
+    Q_PROPERTY(QVariantList favoriteStations READ favoriteStations NOTIFY favoritesChanged)
+    Q_PROPERTY(QVariantList favoriteIds READ favoriteIds NOTIFY favoritesChanged)
+    Q_PROPERTY(bool legacySelectionPending READ legacySelectionPending NOTIFY legacySelectionPendingChanged)
 
     // map landing overview
     Q_PROPERTY(QVariantList mapStations READ mapStations NOTIFY mapOverviewChanged)
@@ -126,6 +129,9 @@ public:
     Q_INVOKABLE void requestNearestStations(const QString &requester);
     Q_INVOKABLE void cancelLocationLookup(const QString &requester);
     Q_INVOKABLE void clearNearbyStations(const QString &requester);
+    Q_INVOKABLE bool isFavorite(const QString &id) const;
+    Q_INVOKABLE void toggleFavorite(const QString &id, const QString &name, const QString &water);
+    Q_INVOKABLE void removeFavorite(const QString &id);
 
     // property getters
     QString stationId() const { return m_stationId; }
@@ -154,6 +160,9 @@ public:
     bool stationsLoading() const { return m_stationsLoading; }
     QVariantList recentStations() const { return m_visibleRecentStations; }
     QVariantList quickAccessStations() const { return m_quickAccessStations; }
+    QVariantList favoriteStations() const { return m_visibleFavoriteStations; }
+    QVariantList favoriteIds() const { return m_favoriteIds; }
+    bool legacySelectionPending() const { return m_legacySelectionPending; }
     QVariantList mapStations() const { return m_mapStations; }
     bool mapUsingCatalogFallback() const { return m_mapUsingCatalogFallback; }
     bool mapLoading() const { return m_mapLoading; }
@@ -206,6 +215,8 @@ signals:
     void needsConfigChanged();
     void recentStationsChanged();
     void quickAccessChanged();
+    void favoritesChanged();
+    void legacySelectionPendingChanged();
     void mapOverviewChanged();
     void mapLoadingChanged();
     void mapErrorChanged();
@@ -228,6 +239,14 @@ private:
     void setStationMissing(bool value);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
     void rebuildQuickAccessStations();
+    bool migrateFavorites(bool catalogLoaded);
+    void setVisibleFavoriteRecords(const QVariantList &records);
+    void rebuildFavoriteView();
+    void refreshFavoriteAvailability();
+    void persistFavorites();
+    bool favoriteAvailable(const QString &id) const;
+    bool catalogContainsStation(const QString &id) const;
+    void setLegacySelectionPending(bool value);
     void loadCachedMapOverview();
     void applyMapOverview(const wasserspiegel::FfiMapOverview &overview, bool fromCache);
     void fetchMapOverview();
@@ -319,6 +338,11 @@ private:
     QVariantList m_visibleRecentStations;
     QVariantList m_quickAccessStations;
     QVariantList m_suggestedQuickAccess;
+    QVariantList m_favoriteStations;
+    QVariantList m_visibleFavoriteRecords;
+    QVariantList m_visibleFavoriteStations;
+    QVariantList m_favoriteIds;
+    bool m_networkCatalogAuthoritative = false;
 
     std::vector<wasserspiegel::FfiMapStation> m_mapStationData;
     std::vector<wasserspiegel::FfiMapStation> m_bundledMapStationData;

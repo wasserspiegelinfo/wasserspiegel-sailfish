@@ -299,6 +299,11 @@ Page {
                                           { openDashboardOnSelect: true })
             }
             MenuItem {
+                text: qsTr("Favorites")
+                onClicked: pageStack.push(Qt.resolvedUrl("FavoritesPage.qml"),
+                                          { mapPage: page })
+            }
+            MenuItem {
                 text: qsTr("Nearest to map center")
                 onClicked: findNearest()
             }
@@ -340,10 +345,15 @@ Page {
 
                 delegate: BackgroundItem {
                     id: quickDelegate
+                    readonly property bool isFavoriteItem: modelData.isFavorite === true
+                    readonly property bool isAvailable: modelData.available !== false
+                    readonly property bool showLocate: isAvailable
+                        && page.hasCoordinates(modelData.id)
+                    readonly property bool showRemove: isFavoriteItem && !isAvailable
                     width: Math.max(Theme.itemSizeLarge * 2,
                                     quickNameLabel.implicitWidth
-                                    + (page.hasCoordinates(modelData.id)
-                                       ? Theme.itemSizeSmall : 0)
+                                    + (showLocate ? Theme.itemSizeSmall : 0)
+                                    + (showRemove ? Theme.itemSizeSmall : 0)
                                     + 2 * Theme.horizontalPageMargin)
                     height: Theme.itemSizeSmall
 
@@ -355,20 +365,36 @@ Page {
                             verticalCenter: parent.verticalCenter
                         }
                         font.pixelSize: Theme.fontSizeExtraSmall
-                        color: quickDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        color: (quickDelegate.highlighted && quickDelegate.isAvailable)
+                               ? Theme.highlightColor
+                               : (quickDelegate.isAvailable
+                                  ? Theme.primaryColor : Theme.secondaryColor)
                         text: modelData.name + " / " + modelData.water
+                              + (quickDelegate.isAvailable ? "" : " · " + qsTr("Unavailable"))
                     }
 
                     IconButton {
                         anchors.right: parent.right
                         width: Theme.itemSizeSmall
                         height: Theme.itemSizeSmall
-                        visible: page.hasCoordinates(modelData.id)
+                        visible: quickDelegate.showLocate
                         icon.source: "image://theme/icon-m-location"
                         onClicked: page.locateStation(modelData)
                     }
 
-                    onClicked: page.commitStation(modelData)
+                    FavoriteButton {
+                        anchors.right: parent.right
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        visible: quickDelegate.showRemove
+                        favorite: true
+                        onClicked: appController.removeFavorite(modelData.id)
+                    }
+
+                    onClicked: {
+                        if (quickDelegate.isAvailable)
+                            page.commitStation(modelData)
+                    }
                 }
             }
 
@@ -726,7 +752,8 @@ Page {
                     Label {
                         id: cardTitle
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - cardCloseButton.width - parent.spacing
+                        width: parent.width - cardFavoriteButton.width
+                               - cardCloseButton.width - 2 * parent.spacing
                         font.pixelSize: Theme.fontSizeMedium
                         font.bold: true
                         color: Theme.highlightColor
@@ -734,6 +761,23 @@ Page {
                         text: page.previewStation
                               ? page.previewStation.name + " / " + page.previewStation.water
                               : ""
+                    }
+                    FavoriteButton {
+                        id: cardFavoriteButton
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        visible: page.previewStation !== null
+                        favorite: page.previewStation !== null
+                                  && appController.favoriteIds.indexOf(
+                                         (page.previewStation.id || "").toLowerCase()) !== -1
+                        onClicked: {
+                            if (page.previewStation) {
+                                appController.toggleFavorite(
+                                    page.previewStation.id,
+                                    page.previewStation.name,
+                                    page.previewStation.water)
+                            }
+                        }
                     }
                     IconButton {
                         id: cardCloseButton

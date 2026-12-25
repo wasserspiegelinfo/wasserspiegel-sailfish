@@ -98,6 +98,65 @@ int main(int argc, char **argv)
         std::printf("first match: %s / %s\n", matches[0].name.c_str(),
                     matches[0].water.c_str());
 
+        std::string legacyId;
+        std::string legacySlug;
+        for (auto &s : stations) {
+            for (auto &ext : s.external_ids) {
+                std::string candidate(ext.id);
+                if (wasserspiegel::is_legacy_station_id(candidate)) {
+                    legacyId = candidate;
+                    legacySlug = std::string(s.id);
+                    break;
+                }
+            }
+            if (!legacyId.empty())
+                break;
+        }
+        rust::Vec<wasserspiegel::FfiRecentStation> favorites;
+        if (!legacyId.empty()) {
+            wasserspiegel::FfiRecentStation legacy;
+            legacy.id = legacyId;
+            legacy.name = std::string("OLD");
+            legacy.water = std::string("RHEIN");
+            favorites.push_back(legacy);
+        }
+        wasserspiegel::FfiRecentStation current;
+        current.id = id;
+        current.name = std::string(matches[0].name);
+        current.water = std::string(matches[0].water);
+        favorites.push_back(current);
+        auto migrated = wasserspiegel::migrate_favorites(
+            rust::Slice<const wasserspiegel::FfiRecentStation>(favorites),
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true);
+        std::printf("favorite migration: %zu favorites, applied=%d pending=%d\n",
+                    (size_t) migrated.favorites.size(), migrated.catalog_applied,
+                    migrated.has_pending_legacy);
+        if (!legacyId.empty()) {
+            if (migrated.favorites.empty()
+                || std::string(migrated.favorites[0].id) != legacySlug) {
+                std::fprintf(stderr, "legacy favorite did not resolve to %s\n",
+                             legacySlug.c_str());
+                return 1;
+            }
+            auto resolvedLegacy = wasserspiegel::resolve_legacy_station_id(
+                legacyId,
+                rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true);
+            if (resolvedLegacy.empty()
+                || std::string(resolvedLegacy[0].id) != legacySlug) {
+                std::fprintf(stderr, "legacy station resolution failed\n");
+                return 1;
+            }
+        }
+        rust::Vec<wasserspiegel::FfiRecentStation> last;
+        last.push_back(current);
+        rust::Vec<wasserspiegel::FfiRecentStation> emptyList;
+        auto quickAccess = wasserspiegel::merge_quick_access(
+            rust::Slice<const wasserspiegel::FfiRecentStation>(last),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(emptyList),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(favorites), 3);
+        std::printf("quick access merge: %zu entries (first=%s)\n",
+                    (size_t) quickAccess.size(), quickAccess[0].id.c_str());
+
         auto m = client->fetch_station(id);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,

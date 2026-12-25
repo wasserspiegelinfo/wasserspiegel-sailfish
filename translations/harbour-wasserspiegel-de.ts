@@ -8,8 +8,8 @@
         <translation>Über</translation>
     </message>
     <message>
-        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
-        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Öffnen Sie die Karte, um Flüsse und Stationen zu finden, durchsuchen Sie Messstationen, verfolgen Sie Wasserstandstrends (24 h / 3 d / 7 d) und behalten Sie Ihre Lieblingsstation auf dem Startbildschirm-Cover.</translation>
+        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d), star favorite stations for quick map access, and keep your favourite station on the home screen cover.</source>
+        <translation>Wasserspiegel zeigt aktuelle Wasserstände des deutschen PEGELONLINE-Dienstes. Öffnen Sie die Karte, um Flüsse und Stationen zu finden, durchsuchen Sie Messstationen, verfolgen Sie Wasserstandstrends (24 h / 3 d / 7 d), markieren Sie Lieblingsstationen für den schnellen Kartenzugriff mit einem Stern und behalten Sie Ihre Lieblingsstation auf dem Startbildschirm-Cover.</translation>
     </message>
     <message>
         <source>Version</source>
@@ -161,6 +161,26 @@
         <source>  - Initial release</source>
         <translation>  - Erste Veröffentlichung</translation>
     </message>
+    <message>
+        <source>  - Favorite stations with star toggles on dashboard, map preview, and picker
+</source>
+        <translation>  - Lieblingsstationen mit Stern-Schaltflächen im Dashboard, in der Kartenvorschau und in der Auswahlliste
+</translation>
+    </message>
+    <message>
+        <source>  - Favorites page with remove, open, and locate actions
+</source>
+        <translation>  - Favoritenseite mit Entfernen, Öffnen und Auf-der-Karte-Anzeigen
+</translation>
+    </message>
+    <message>
+        <source>  - Favorite stations in quick access with offline and migration support
+
+</source>
+        <translation>  - Lieblingsstationen im Schnellzugriff mit Offline- und Migrationsunterstützung
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -195,6 +215,10 @@
     <message>
         <source>Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again.</source>
         <translation>Ortung ist deaktiviert. Aktivieren Sie die Ortung für Wasserspiegel in den Sailfish-Einstellungen und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+        <source>Station catalog was empty</source>
+        <translation>Stationskatalog war leer</translation>
     </message>
 </context>
 <context>
@@ -573,6 +597,32 @@
     <message>
         <source>No matching stations</source>
         <translation>Keine passenden Stationen</translation>
+    </message>
+</context>
+<context>
+    <name>FavoriteButton</name>
+    <message>
+        <source>Add to favorites</source>
+        <translation>Zu Favoriten hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
+        <translation>Aus Favoriten entfernen</translation>
+    </message>
+</context>
+<context>
+    <name>FavoritesPage</name>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Unavailable</source>
+        <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>No favorite stations yet</source>
+        <translation>Noch keine Favoriten</translation>
     </message>
 </context>
 </TS>
