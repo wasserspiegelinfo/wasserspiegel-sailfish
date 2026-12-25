@@ -9,7 +9,10 @@ use std::collections::HashSet;
 use chrono::DateTime;
 
 use crate::error::{CoreError, CoreResult};
-use crate::models::{ExternalId, MapOverviewResponse, Station, StationSummaryResponse};
+use crate::models::{
+    ExternalId, MapOverviewResponse, NavigationState, Station, StationCharacteristic,
+    StationSummaryResponse,
+};
 
 /// One point of the level history, timestamp in epoch milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,6 +38,10 @@ pub struct StationMetrics {
     pub change_7day: f64,
     pub unit: String,
     pub history: Vec<MeasurementPoint>,
+    /// Finite gauge/reference characteristics in API order.
+    pub characteristics: Vec<StationCharacteristic>,
+    /// Server-provided navigation states (never recomputed locally).
+    pub navigation_state: NavigationState,
     /// Time this payload was fetched (epoch ms), used for offline/cache display.
     pub fetched_at_ms: i64,
 }
@@ -479,6 +486,8 @@ impl StationMetrics {
                 wl.unit.clone()
             },
             history,
+            characteristics: summary.domain_characteristics(),
+            navigation_state: summary.domain_navigation_state(),
             fetched_at_ms,
         }
     }

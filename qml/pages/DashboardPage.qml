@@ -5,11 +5,248 @@ import "../components"
 Page {
     id: page
 
+    property bool legendExpanded: false
+
     readonly property bool hasData: appController.seriesPoints.length > 1
+    readonly property string navStateMnwMhw: appController.navigationState
+                                             && appController.navigationState.stateMnwMhw
+                                             ? appController.navigationState.stateMnwMhw
+                                             : "unknown"
+    readonly property string navStateNswHsw: appController.navigationState
+                                             && appController.navigationState.stateNswHsw
+                                             ? appController.navigationState.stateNswHsw
+                                             : "unknown"
+    readonly property real mwValue: findCharacteristicValue("MW")
+    readonly property var referenceRows: buildReferenceRows(appController.characteristicValues)
+    readonly property var legendEntries: buildLegendEntries(appController.characteristicValues)
+
+    function upper(value) {
+        return (value || "").trim().toUpperCase()
+    }
+
+    function isAverageKey(key) {
+        return key === "MNW" || key === "MW" || key === "MHW"
+    }
+
+    function isMarkKey(key) {
+        return key === "GLW" || key === "HSW"
+            || key.indexOf("TU") === 0 || key.indexOf("M_") === 0
+    }
+
+    function isExtremeKey(key) {
+        return key === "NNW" || key === "NW" || key === "HW" || key === "HHW"
+    }
+
+    function knownLabel(shortname) {
+        var key = upper(shortname)
+        if (key === "MNW") return qsTr("Mean low water")
+        if (key === "MW") return qsTr("Mean daily water level")
+        if (key === "MHW") return qsTr("Mean high water")
+        if (key === "NNW") return qsTr("Lowest low water")
+        if (key === "NW") return qsTr("Lowest daily water level")
+        if (key === "HW") return qsTr("Highest water level")
+        if (key === "HHW") return qsTr("Highest flood level")
+        if (key === "GLW") return qsTr("Equivalent water level")
+        if (key === "TUGLW") return qsTr("Fairway depth below GlW")
+        if (key === "TURNW") return qsTr("Fairway depth below reference low water")
+        if (key === "M_I") return qsTr("Flood mark I")
+        if (key === "M_II") return qsTr("Flood mark II")
+        if (key === "HSW") return qsTr("Highest navigable water level")
+        return ""
+    }
+
+    function characteristicLabel(entry) {
+        var known = knownLabel(entry.shortname)
+        if (known !== "") return known
+        return (entry.longname || "").trim()
+    }
+
+    function metadataText(entry, key) {
+        var parts = []
+        if (entry.timespanStart || entry.timespanEnd) {
+            if (entry.timespanStart && entry.timespanEnd)
+                parts.push(entry.timespanStart + " – " + entry.timespanEnd)
+            else
+                parts.push(entry.timespanStart || entry.timespanEnd)
+        }
+        if (entry.validFrom)
+            parts.push(qsTr("valid from %1").arg(entry.validFrom))
+        if (entry.occurrences && entry.occurrences.length > 0)
+            parts.push(qsTr("occurrences: %1").arg(entry.occurrences.join(", ")))
+        if (key.indexOf("TU") === 0)
+            parts.push(qsTr("channel depth (not gauge height)"))
+        return parts.join(" · ")
+    }
+
+    function buildGroup(entries, group) {
+        var out = []
+        var list = entries || []
+        for (var i = 0; i < list.length; i++) {
+            var entry = list[i]
+            if (!entry) continue
+            var key = upper(entry.shortname)
+            if (group === "averages") {
+                if (!isAverageKey(key)) continue
+            } else if (group === "marks") {
+                if (!isMarkKey(key)) continue
+            } else if (group === "extremes") {
+                if (!isExtremeKey(key)) continue
+            } else {
+                if (isAverageKey(key) || isMarkKey(key) || isExtremeKey(key)) continue
+            }
+            out.push({
+                kind: "entry",
+                shortname: (entry.shortname || "").trim(),
+                label: characteristicLabel(entry),
+                value: entry.value,
+                unit: entry.unit || "",
+                meta: metadataText(entry, key)
+            })
+        }
+        return out
+    }
+
+    function buildReferenceRows(entries) {
+        var groups = [
+            { title: qsTr("Averages"), key: "averages" },
+            { title: qsTr("Shipping & flood marks"), key: "marks" },
+            { title: qsTr("Historical extremes"), key: "extremes" },
+            { title: qsTr("Other reference values"), key: "other" }
+        ]
+        var rows = []
+        for (var g = 0; g < groups.length; g++) {
+            var groupRows = buildGroup(entries, groups[g].key)
+            if (groupRows.length === 0) continue
+            rows.push({ kind: "header", title: groups[g].title })
+            for (var r = 0; r < groupRows.length; r++)
+                rows.push(groupRows[r])
+        }
+        return rows
+    }
+
+    function buildLegendEntries(entries) {
+        var out = []
+        var list = entries || []
+        for (var i = 0; i < list.length; i++) {
+            var entry = list[i]
+            if (!entry) continue
+            var shortname = (entry.shortname || "").trim()
+            if (shortname === "") continue
+            var description = knownLabel(shortname)
+            if (description === "")
+                description = (entry.longname || "").trim()
+            if (upper(shortname).indexOf("TU") === 0) {
+                var depthNote = qsTr("fairway depth, not a gauge height")
+                description = description === ""
+                              ? depthNote
+                              : description + " — " + depthNote
+            }
+            out.push({ shortname: shortname, description: description })
+        }
+        return out
+    }
+
+    function findCharacteristicValue(shortname) {
+        var key = upper(shortname)
+        var list = appController.characteristicValues || []
+        for (var i = 0; i < list.length; i++) {
+            var entry = list[i]
+            if (entry && upper(entry.shortname) === key && isFinite(entry.value))
+                return entry.value
+        }
+        return NaN
+    }
+
+    function formatValue(v) {
+        if (!isFinite(v)) return "-"
+        var rounded = Math.round(v)
+        if (rounded === 0) rounded = 0
+        return String(rounded)
+    }
+
+    function formatSignedValue(v, decimals) {
+        if (!isFinite(v)) return "-"
+        var value = Math.abs(v) < (decimals > 0 ? 0.05 : 0.5) ? 0 : v
+        var text = decimals > 0 ? value.toFixed(decimals) : String(Math.round(value))
+        if (text === "-0.0") text = "0.0"
+        if (text === "-0") text = "0"
+        return value > 0 ? "+" + text : text
+    }
+
+    function formatDelta(v) {
+        return formatSignedValue(v, 1) + " " + appController.unit
+    }
+
+    function deltaColor(v) {
+        if (!isFinite(v)) return Theme.secondaryColor
+        return v > 0 ? "#4caf50" : (v < 0 ? "#f44336" : Theme.secondaryColor)
+    }
+
+    function navStateBase(state) {
+        if (state === "low") return qsTr("Low")
+        if (state === "normal") return qsTr("Normal")
+        if (state === "high") return qsTr("High")
+        return qsTr("Unknown")
+    }
+
+    function navStateDisplay(state) {
+        var text
+        if (state === "low") text = "▼ " + qsTr("Low")
+        else if (state === "high") text = "▲ " + qsTr("High")
+        else if (state === "normal") text = qsTr("Normal")
+        else text = "○ " + qsTr("Unknown")
+        if (appController.fromCache)
+            text += " · " + qsTr("last update")
+        return text
+    }
+
+    function heroContextText() {
+        var parts = []
+        if (page.navStateMnwMhw !== "unknown")
+            parts.push(navStateBase(page.navStateMnwMhw))
+        if (isFinite(page.mwValue) && isFinite(appController.currentLevel)) {
+            var diff = appController.currentLevel - page.mwValue
+            parts.push(formatSignedValue(diff, 0) + " " + appController.unit
+                       + " " + qsTr("vs MW"))
+        }
+        return parts.join(" · ")
+    }
+
+    function periodLabel() {
+        if (appController.graphPeriodHours === 24) return qsTr("24 h")
+        if (appController.graphPeriodHours === 72) return qsTr("3 d")
+        if (appController.graphPeriodHours === 240) return qsTr("10 d")
+        return appController.graphPeriodHours + " h"
+    }
+
+    function periodRangeText() {
+        if (!page.hasData) return ""
+        return qsTr("%1: %2–%3 %4")
+            .arg(periodLabel())
+            .arg(formatValue(appController.seriesMin))
+            .arg(formatValue(appController.seriesMax))
+            .arg(appController.unit)
+    }
+
+    function scrollToLegend() {
+        if (!page.legendExpanded) return
+        var y = legendSection.mapToItem(content, 0, 0).y
+        var maxY = Math.max(0, flickable.contentHeight - flickable.height)
+        scrollAnim.to = Math.max(0, Math.min(y - Theme.paddingLarge, maxY))
+        scrollAnim.restart()
+    }
+
+    onLegendExpandedChanged: {
+        if (expandingSection.expanded !== legendExpanded)
+            expandingSection.expanded = legendExpanded
+        if (legendExpanded)
+            scrollTimer.restart()
+    }
 
     SilicaFlickable {
+        id: flickable
         anchors.fill: parent
-        contentHeight: content.height
+        contentHeight: content.height + Theme.paddingLarge
 
         PullDownMenu {
             busy: appController.loading
@@ -118,61 +355,79 @@ Page {
                 }
             }
 
-            // ---- current level ----
+            // ---- split hero: current level + stacked deltas ----
 
             Item {
-                width: parent.width
-                height: Theme.itemSizeHuge
+                id: hero
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                height: Math.max(heroLeft.height, heroDeltas.height)
 
-                Label {
-                    anchors.centerIn: parent
-                    text: isNaN(appController.currentLevel)
-                          ? "–"
-                          : Math.round(appController.currentLevel) + " " + appController.unit
-                    font.pixelSize: Theme.fontSizeHuge * 1.6
-                    font.bold: true
-                    color: Theme.highlightColor
-                }
-            }
+                Column {
+                    id: heroLeft
+                    width: parent.width - heroDeltas.width - Theme.paddingMedium
+                    spacing: Theme.paddingSmall
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.paddingLarge
+                    Label {
+                        width: parent.width
+                        text: isFinite(appController.currentLevel)
+                              ? formatValue(appController.currentLevel)
+                                + " " + appController.unit
+                              : "–"
+                        font.pixelSize: Theme.fontSizeHuge * 1.45
+                        font.bold: true
+                        color: Theme.highlightColor
+                        truncationMode: TruncationMode.Fade
+                    }
 
-                Label {
-                    text: formatDelta(appController.change1Day)
-                    color: deltaColor(appController.change1Day)
-                    font.pixelSize: Theme.fontSizeMedium
+                    Label {
+                        width: parent.width
+                        visible: text !== ""
+                        text: heroContextText()
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.secondaryColor
+                        wrapMode: Text.Wrap
+                    }
                 }
-                Label {
-                    text: formatDelta(appController.change3Day)
-                    color: deltaColor(appController.change3Day)
-                    font.pixelSize: Theme.fontSizeMedium
-                }
-                Label {
-                    text: formatDelta(appController.change7Day)
-                    color: deltaColor(appController.change7Day)
-                    font.pixelSize: Theme.fontSizeMedium
-                }
-            }
 
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.paddingLarge + Theme.paddingMedium
-                Label {
-                    text: qsTr("24 h")
-                    color: Theme.secondaryHighlightColor
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                }
-                Label {
-                    text: qsTr("3 d")
-                    color: Theme.secondaryHighlightColor
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                }
-                Label {
-                    text: qsTr("7 d")
-                    color: Theme.secondaryHighlightColor
-                    font.pixelSize: Theme.fontSizeExtraSmall
+                Grid {
+                    id: heroDeltas
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    columns: 2
+                    columnSpacing: Theme.paddingMedium
+                    rowSpacing: Theme.paddingSmall
+
+                    Label {
+                        text: qsTr("24 h")
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        text: formatDelta(appController.change1Day)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: deltaColor(appController.change1Day)
+                    }
+                    Label {
+                        text: qsTr("3 d")
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        text: formatDelta(appController.change3Day)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: deltaColor(appController.change3Day)
+                    }
+                    Label {
+                        text: qsTr("7 d")
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        text: formatDelta(appController.change7Day)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: deltaColor(appController.change7Day)
+                    }
                 }
             }
 
@@ -201,81 +456,363 @@ Page {
                 text: appController.error
             }
 
-            // ---- period selector ----
+            // ---- server navigation states ----
 
-            Row {
-                id: periodRow
-                anchors.horizontalCenter: parent.horizontalCenter
+            Column {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
                 spacing: Theme.paddingSmall
 
-                property var periods: [
-                    { label: qsTr("24 h"), hours: 24 },
-                    { label: qsTr("3 d"), hours: 72 },
-                    { label: qsTr("10 d"), hours: 240 }
-                ]
+                Row {
+                    width: parent.width
+                    Label {
+                        width: parent.width * 0.55
+                        text: qsTr("Range (MNW–MHW)")
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        width: parent.width * 0.45
+                        horizontalAlignment: Text.AlignRight
+                        text: navStateDisplay(page.navStateMnwMhw)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.primaryColor
+                    }
+                }
+                Row {
+                    width: parent.width
+                    Label {
+                        width: parent.width * 0.55
+                        text: qsTr("Shipping (NSW–HSW)")
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.secondaryHighlightColor
+                    }
+                    Label {
+                        width: parent.width * 0.45
+                        horizontalAlignment: Text.AlignRight
+                        text: navStateDisplay(page.navStateNswHsw)
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.primaryColor
+                    }
+                }
+                Label {
+                    visible: appController.fromCache
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                    color: Theme.secondaryColor
+                    text: qsTr("Navigation states reflect the last server evaluation from cached data.")
+                }
+            }
 
-                Repeater {
-                    model: periodRow.periods
-                    delegate: BackgroundItem {
-                        height: Theme.itemSizeExtraSmall
-                        width: Theme.itemSizeExtraSmall * 2
+            // ---- period selector + chart + gauge band ----
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Theme.paddingSmall
-                            color: appController.graphPeriodHours === modelData.hours
-                                   ? Theme.highlightBackgroundColor
-                                   : Theme.secondaryHighlightColor
-                            opacity: appController.graphPeriodHours === modelData.hours ? 0.8 : 0.2
+            Rectangle {
+                width: parent.width
+                height: chartBand.height
+                color: Theme.rgba(Theme.highlightColor, 0.08)
+
+                Column {
+                    id: chartBand
+                    width: parent.width
+                    spacing: Theme.paddingSmall
+
+                    Row {
+                        id: periodRow
+                        x: Theme.horizontalPageMargin
+                        width: parent.width - 2 * Theme.horizontalPageMargin
+                        spacing: Theme.paddingSmall
+
+                        property var periods: [
+                            { label: qsTr("24 h"), hours: 24 },
+                            { label: qsTr("3 d"), hours: 72 },
+                            { label: qsTr("10 d"), hours: 240 }
+                        ]
+
+                        Row {
+                            id: periodButtons
+                            spacing: Theme.paddingSmall
+
+                            Repeater {
+                                model: periodRow.periods
+                                delegate: BackgroundItem {
+                                    height: Theme.itemSizeSmall
+                                    width: Theme.itemSizeMedium * 1.3
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: Theme.paddingSmall
+                                        color: appController.graphPeriodHours === modelData.hours
+                                               ? Theme.highlightBackgroundColor
+                                               : Theme.secondaryHighlightColor
+                                        opacity: appController.graphPeriodHours === modelData.hours
+                                                 ? 0.8 : 0.2
+                                    }
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: appController.graphPeriodHours === modelData.hours
+                                               ? Theme.highlightColor
+                                               : Theme.primaryColor
+                                    }
+
+                                    onClicked: appController.graphPeriodHours = modelData.hours
+                                }
+                            }
                         }
 
                         Label {
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: appController.graphPeriodHours === modelData.hours
-                                   ? Theme.highlightColor
-                                   : Theme.primaryColor
+                            width: parent.width - periodButtons.width - parent.spacing
+                            horizontalAlignment: Text.AlignRight
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: page.periodRangeText()
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Item {
+                        id: chartRow
+                        x: Theme.horizontalPageMargin
+                        width: parent.width - 2 * Theme.horizontalPageMargin
+                        height: Theme.itemSizeLarge * 3.2
+
+                        TrendGraph {
+                            id: trendGraph
+                            width: chartRow.width - (gaugeStaff.hasGauge
+                                                     ? gaugeStaff.width + Theme.paddingMedium : 0)
+                            height: parent.height
+                            points: appController.seriesPoints
+                            chartMin: appController.chartMin
+                            chartMax: appController.chartMax
+                            thresholds: appController.chartThresholds
+                            startMs: appController.seriesStartMs
+                            endMs: appController.seriesEndMs
+                            unit: appController.unit
                         }
 
-                        onClicked: appController.graphPeriodHours = modelData.hours
+                        GaugeStaff {
+                            id: gaugeStaff
+                            anchors.right: parent.right
+                            width: Theme.itemSizeLarge * 1.35
+                            height: parent.height
+                            characteristics: appController.characteristicValues
+                            currentLevel: appController.currentLevel
+                            unit: appController.unit
+                            visible: hasGauge
+                        }
                     }
                 }
             }
 
-            // ---- trend graph ----
+            // ---- grouped reference values ----
 
-            TrendGraph {
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                x: Theme.horizontalPageMargin
-                height: Theme.itemSizeLarge * 3
-                points: appController.seriesPoints
-                minValue: appController.seriesMin
-                maxValue: appController.seriesMax
-                startMs: appController.seriesStartMs
-                endMs: appController.seriesEndMs
-                unit: appController.unit
+            SectionHeader {
+                text: qsTr("Reference values")
             }
 
-            // ---- details ----
+            Repeater {
+                model: page.referenceRows
+                delegate: Column {
+                    x: Theme.horizontalPageMargin
+                    width: page.width - 2 * Theme.horizontalPageMargin
+                    spacing: Theme.paddingSmall
 
-            DetailItem {
-                label: qsTr("River")
-                value: appController.water
+                    Label {
+                        visible: modelData.kind === "header"
+                        width: parent.width
+                        text: modelData.kind === "header" ? modelData.title : ""
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.bold: true
+                        color: Theme.highlightColor
+                    }
+
+                    Row {
+                        visible: modelData.kind === "entry"
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+
+                        Column {
+                            width: parent.width - valueLabel.width - parent.spacing
+                            spacing: Theme.paddingSmall / 2
+
+                            Label {
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: modelData.kind === "entry"
+                                      ? (modelData.shortname
+                                         + (modelData.label !== ""
+                                            ? "  " + modelData.label : ""))
+                                      : ""
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.primaryColor
+                            }
+
+                            Label {
+                                visible: modelData.kind === "entry" && modelData.meta !== ""
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: modelData.kind === "entry" ? modelData.meta : ""
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                            }
+                        }
+
+                        Label {
+                            id: valueLabel
+                            text: modelData.kind === "entry"
+                                  ? formatValue(modelData.value) + " " + modelData.unit
+                                  : ""
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.primaryColor
+                        }
+                    }
+                }
             }
-            DetailItem {
-                label: qsTr("Station")
-                value: appController.stationName
+
+            // ---- inline legend + info button ----
+
+            Item {
+                id: legendSection
+                width: parent.width
+                height: expandingSection.height
+
+                ExpandingSection {
+                    id: expandingSection
+                    width: parent.width - legendButton.width
+                    title: qsTr("Legend & abbreviations")
+                    onExpandedChanged: {
+                        if (page.legendExpanded !== expanded)
+                            page.legendExpanded = expanded
+                    }
+
+                    content.sourceComponent: Column {
+                        width: expandingSection.width
+                        spacing: Theme.paddingSmall
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: qsTr("Reference values use the station's summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.")
+                        }
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: qsTr("TuGLW and TuRNW describe fairway depths below a reference level, not gauge heights, so they are not plotted on the gauge staff or trend graph.")
+                        }
+
+                        Label {
+                            visible: page.legendEntries.length > 0
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            text: qsTr("Abbreviations at this station")
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.bold: true
+                            color: Theme.highlightColor
+                        }
+
+                        Repeater {
+                            model: page.legendEntries
+                            delegate: Label {
+                                x: Theme.horizontalPageMargin
+                                width: parent.width - 2 * Theme.horizontalPageMargin
+                                wrapMode: Text.Wrap
+                                text: modelData.description !== ""
+                                      ? modelData.shortname + " – " + modelData.description
+                                      : modelData.shortname
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.primaryColor
+                            }
+                        }
+
+                        Label {
+                            visible: page.legendEntries.length === 0
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: qsTr("No station-specific reference values are available; navigation states are explained below.")
+                        }
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.bold: true
+                            color: Theme.highlightColor
+                            text: qsTr("Navigation states")
+                        }
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * Theme.horizontalPageMargin
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: qsTr("Range (MNW–MHW) compares the latest fresh measurement with the mean low water (MNW) and mean high water (MHW) thresholds. Shipping (NSW–HSW) compares it with the highest navigable water level (HSW). Missing or stale data makes the server report Unknown at evaluation time. Cached or offline states show the last server evaluation, not live freshness.")
+                        }
+
+                        Item {
+                            width: parent.width
+                            height: Theme.paddingMedium
+                        }
+                    }
+                }
+
+                IconButton {
+                    id: legendButton
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.paddingMedium
+                        top: parent.top
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    icon.source: "image://theme/icon-m-about"
+                    onClicked: page.legendExpanded = !page.legendExpanded
+                    Accessible.name: page.legendExpanded
+                                    ? qsTr("Hide legend and abbreviations")
+                                    : qsTr("Show legend and abbreviations")
+                    Accessible.description: qsTr("Toggles the Legend & abbreviations section")
+                }
             }
-            DetailItem {
-                label: qsTr("from source")
-                value: appController.km > 0 ? appController.km.toFixed(1) : "-"
-            }
-            DetailItem {
-                label: qsTr("Last measurement")
-                value: appController.measuredAtMs > 0
-                       ? Format.formatDate(new Date(appController.measuredAtMs), Formatter.Timepoint)
-                       : "-"
+
+            // ---- station details ----
+
+            Column {
+                width: parent.width
+                spacing: Theme.paddingSmall
+
+                DetailItem {
+                    label: qsTr("River")
+                    value: appController.water
+                }
+                DetailItem {
+                    label: qsTr("Station")
+                    value: appController.stationName
+                }
+                DetailItem {
+                    label: qsTr("from source")
+                    value: appController.km > 0 ? appController.km.toFixed(1) : "-"
+                }
+                DetailItem {
+                    label: qsTr("Last measurement")
+                    value: appController.measuredAtMs > 0
+                           ? Format.formatDate(new Date(appController.measuredAtMs), Formatter.Timepoint)
+                           : "-"
+                }
             }
         }
     }
@@ -296,14 +833,17 @@ Page {
         }
     }
 
-    function formatDelta(v) {
-        if (isNaN(v)) return "-"
-        var s = v > 0 ? "+" : ""
-        return s + v.toFixed(1) + " " + appController.unit
+    Timer {
+        id: scrollTimer
+        interval: 60
+        onTriggered: page.scrollToLegend()
     }
 
-    function deltaColor(v) {
-        if (isNaN(v)) return Theme.secondaryColor
-        return v > 0 ? "#4caf50" : (v < 0 ? "#f44336" : Theme.secondaryColor)
+    PropertyAnimation {
+        id: scrollAnim
+        target: flickable
+        property: "contentY"
+        duration: 200
+        easing.type: Easing.InOutQuad
     }
 }

@@ -90,6 +90,47 @@ QString cacheDir()
     return base + QStringLiteral("/cache");
 }
 
+QString normalizedNavigationState(const rust::String &state)
+{
+    const QString value = rustString(state).trimmed().toLower();
+    if (value == QStringLiteral("low") || value == QStringLiteral("normal")
+        || value == QStringLiteral("high"))
+        return value;
+    return QStringLiteral("unknown");
+}
+
+QVariantMap unknownNavigationStateMap()
+{
+    QVariantMap map;
+    map.insert(QStringLiteral("stateMnwMhw"), QStringLiteral("unknown"));
+    map.insert(QStringLiteral("stateNswHsw"), QStringLiteral("unknown"));
+    return map;
+}
+
+QVariantList characteristicsToVariantList(
+    const std::vector<wasserspiegel::FfiCharacteristic> &characteristics)
+{
+    QVariantList out;
+    out.reserve(static_cast<int>(characteristics.size()));
+    for (const auto &c : characteristics) {
+        QVariantMap item;
+        item.insert(QStringLiteral("shortname"), rustString(c.shortname));
+        item.insert(QStringLiteral("longname"), rustString(c.longname));
+        item.insert(QStringLiteral("unit"), rustString(c.unit));
+        item.insert(QStringLiteral("value"), c.value);
+        QVariantList occurrences;
+        occurrences.reserve(static_cast<int>(c.occurrences.size()));
+        for (const auto &occurrence : c.occurrences)
+            occurrences.append(rustString(occurrence));
+        item.insert(QStringLiteral("occurrences"), occurrences);
+        item.insert(QStringLiteral("timespanStart"), rustString(c.timespan_start));
+        item.insert(QStringLiteral("timespanEnd"), rustString(c.timespan_end));
+        item.insert(QStringLiteral("validFrom"), rustString(c.valid_from));
+        out.append(item);
+    }
+    return out;
+}
+
 QVariantList sanitizedFavoriteList(const QVariant &value)
 {
     QVariantList out;
@@ -203,6 +244,7 @@ QString AppController::settingsFilePath()
 AppController::AppController(QObject *parent)
     : QObject(parent)
     , m_settings(settingsFilePath(), QSettings::IniFormat)
+    , m_navigationState(unknownNavigationStateMap())
 {
     m_locationDeadlineTimer = new QTimer(this);
     m_locationDeadlineTimer->setSingleShot(true);
@@ -282,6 +324,9 @@ void AppController::initialize()
             resetDisplayValues();
             emit stationChanged();
             emit graphSeriesChanged();
+            emit characteristicValuesChanged();
+            emit navigationStateChanged();
+            emit chartWindowChanged();
             ensureStationListLoaded();
         } else if (state == QStringLiteral("unresolved")) {
             // migrateSelection already cleared selection and reset display values
@@ -293,6 +338,9 @@ void AppController::initialize()
         migrateSelection(catalogLoaded);
         resetDisplayValues();
         emit graphSeriesChanged();
+        emit characteristicValuesChanged();
+        emit navigationStateChanged();
+        emit chartWindowChanged();
     }
 
     const bool favoritesPending = migrateFavorites(catalogLoaded);
@@ -425,7 +473,25 @@ void AppController::resetDisplayValues()
     m_seriesMax = 1.0;
     m_seriesStartMs = 0;
     m_seriesEndMs = 0;
+    m_characteristics.clear();
+    m_characteristicValues.clear();
+    m_navigationState = unknownNavigationStateMap();
+    m_chartThresholds.clear();
+    m_chartMin = 0.0;
+    m_chartMax = 1.0;
     m_hasData = false;
+}
+
+void AppController::resetGaugeContext()
+{
+    m_characteristics.clear();
+    m_characteristicValues.clear();
+    m_navigationState = unknownNavigationStateMap();
+    m_chartThresholds.clear();
+    recomputeSeries();
+    emit characteristicValuesChanged();
+    emit navigationStateChanged();
+    emit chartWindowChanged();
 }
 
 void AppController::selectStation(const QString &id, const QString &name, const QString &water)
@@ -455,6 +521,9 @@ void AppController::selectStation(const QString &id, const QString &name, const 
 
     emit stationChanged();
     emit graphSeriesChanged();
+    emit characteristicValuesChanged();
+    emit navigationStateChanged();
+    emit chartWindowChanged();
 
     if (wasserspiegel::is_legacy_station_id(id.toStdString())) {
         setLegacySelectionPending(true);
@@ -495,6 +564,9 @@ void AppController::clearSelectionForMissing()
     setError(QString());
     emit stationChanged();
     emit graphSeriesChanged();
+    emit characteristicValuesChanged();
+    emit navigationStateChanged();
+    emit chartWindowChanged();
 }
 
 void AppController::loadCachedIntoView(const QString &stationId)
@@ -526,6 +598,13 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
     setStationMissing(false);
 
     m_history = m.history; // deep copy into our own rust::Vec
+    m_characteristics.assign(m.characteristics.begin(), m.characteristics.end());
+    m_characteristicValues = characteristicsToVariantList(m_characteristics);
+    m_navigationState = unknownNavigationStateMap();
+    m_navigationState.insert(QStringLiteral("stateMnwMhw"),
+                             normalizedNavigationState(m.navigation_state.state_mnw_mhw));
+    m_navigationState.insert(QStringLiteral("stateNswHsw"),
+                             normalizedNavigationState(m.navigation_state.state_nsw_hsw));
     m_hasData = true;
 
     // Only a fresh network payload rewrites the persisted station:
@@ -538,6 +617,9 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
     }
 
     recomputeSeries();
+    emit characteristicValuesChanged();
+    emit navigationStateChanged();
+    emit chartWindowChanged();
     emit graphSeriesChanged();
     rebuildQuickAccessStations();
     emit stationChanged();
@@ -554,6 +636,7 @@ void AppController::setGraphPeriodHours(int hours)
     m_graphPeriodHours = hours;
     m_settings.setValue(QStringLiteral("graph/periodHours"), hours);
     recomputeSeries();
+    emit chartWindowChanged();
     emit graphSeriesChanged();
 }
 
@@ -564,6 +647,9 @@ void AppController::recomputeSeries()
     m_seriesMax = 1.0;
     m_seriesStartMs = 0;
     m_seriesEndMs = 0;
+    m_chartThresholds.clear();
+    m_chartMin = 0.0;
+    m_chartMax = 1.0;
 
     if (m_history.empty()) {
         return;
@@ -592,6 +678,23 @@ void AppController::recomputeSeries()
         point.insert(QStringLiteral("x"), (p.timestamp_ms - t0) / span);
         point.insert(QStringLiteral("y"), p.value);
         m_seriesPoints.append(point);
+    }
+
+    m_chartMin = m_seriesMin;
+    m_chartMax = m_seriesMax;
+    const auto chart = wasserspiegel::station_chart_window(
+        constSlice<wasserspiegel::FfiMeasurementPoint>(sliced),
+        m_seriesMin, m_seriesMax, m_unit.toStdString(),
+        constSlice<wasserspiegel::FfiCharacteristic>(m_characteristics));
+    if (chart.has_window) {
+        m_chartMin = chart.min;
+        m_chartMax = chart.max;
+        for (const auto &threshold : chart.thresholds) {
+            QVariantMap item;
+            item.insert(QStringLiteral("shortname"), rustString(threshold.shortname));
+            item.insert(QStringLiteral("value"), threshold.value);
+            m_chartThresholds.append(item);
+        }
     }
 }
 
@@ -1232,6 +1335,14 @@ void AppController::resetMapStateForClientChange()
     emit mapErrorChanged();
     emit mapOverviewChanged();
     refreshFavoriteAvailability();
+    resetGaugeContext();
+}
+
+bool AppController::isGaugeHeightCharacteristic(const QString &shortname,
+                                                const QString &unit) const
+{
+    return wasserspiegel::is_gauge_height_characteristic(
+        shortname.toStdString(), unit.toStdString(), m_unit.toStdString());
 }
 
 void AppController::setBundledMapStations(const QVariantList &stations)

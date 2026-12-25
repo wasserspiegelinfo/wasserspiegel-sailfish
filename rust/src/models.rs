@@ -1,7 +1,54 @@
 //! Serde models mirroring the JSON shapes served by the wasserspiegel API
 //! (`/api/v1`), verified against live responses.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+fn deserialize_optional_state<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(serde_json::Value::String(s)) => Some(s),
+        _ => None,
+    })
+}
+
+fn deserialize_lenient_navigation_state<'de, D>(
+    deserializer: D,
+) -> Result<Option<NavigationStateRaw>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(value.and_then(|v| serde_json::from_value::<NavigationStateRaw>(v).ok()))
+}
+
+fn deserialize_lenient_characteristics<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<StationCharacteristicRaw>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(match value {
+        Some(serde_json::Value::Array(items)) => Some(
+            items
+                .into_iter()
+                .filter_map(|item| serde_json::from_value(item).ok())
+                .collect(),
+        ),
+        _ => None,
+    })
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Location {
@@ -108,11 +155,123 @@ pub struct WaterLevelSummary {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StationCharacteristicRaw {
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub shortname: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub longname: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub unit: String,
+    #[serde(default)]
+    pub value: Option<f64>,
+    #[serde(default)]
+    pub occurrences: Option<Vec<String>>,
+    #[serde(default)]
+    pub timespan_start: Option<String>,
+    #[serde(default)]
+    pub timespan_end: Option<String>,
+    #[serde(default)]
+    pub valid_from: Option<String>,
+}
+
+/// Finite characteristic entry exposed to the app. Invalid raw entries
+/// (empty shortname, missing/null/non-finite value) never reach this type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationCharacteristic {
+    pub shortname: String,
+    pub longname: String,
+    pub unit: String,
+    pub value: f64,
+    pub occurrences: Vec<String>,
+    pub timespan_start: Option<String>,
+    pub timespan_end: Option<String>,
+    pub valid_from: Option<String>,
+}
+
+impl StationCharacteristicRaw {
+    pub fn into_domain(self) -> Option<StationCharacteristic> {
+        if self.shortname.trim().is_empty() {
+            return None;
+        }
+        let value = self.value.filter(|v| v.is_finite())?;
+        Some(StationCharacteristic {
+            shortname: self.shortname,
+            longname: self.longname,
+            unit: self.unit,
+            value,
+            occurrences: self.occurrences.unwrap_or_default(),
+            timespan_start: self.timespan_start,
+            timespan_end: self.timespan_end,
+            valid_from: self.valid_from,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NavigationStateRaw {
+    #[serde(default, deserialize_with = "deserialize_optional_state")]
+    pub state_mnw_mhw: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_state")]
+    pub state_nsw_hsw: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NavigationState {
+    pub state_mnw_mhw: String,
+    pub state_nsw_hsw: String,
+}
+
+impl Default for NavigationState {
+    fn default() -> Self {
+        NavigationState {
+            state_mnw_mhw: "unknown".to_string(),
+            state_nsw_hsw: "unknown".to_string(),
+        }
+    }
+}
+
+pub fn normalize_navigation_state(raw: Option<&str>) -> String {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("low") => "low",
+        Some("normal") => "normal",
+        Some("high") => "high",
+        _ => "unknown",
+    }
+    .to_string()
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StationSummaryResponse {
     #[serde(default)]
     pub station: Station,
+    #[serde(default, deserialize_with = "deserialize_lenient_characteristics")]
+    pub characteristic_values: Option<Vec<StationCharacteristicRaw>>,
+    #[serde(default, deserialize_with = "deserialize_lenient_navigation_state")]
+    pub navigation_state: Option<NavigationStateRaw>,
     #[serde(default)]
     pub water_level: WaterLevelSummary,
+}
+
+impl StationSummaryResponse {
+    pub fn domain_characteristics(&self) -> Vec<StationCharacteristic> {
+        self.characteristic_values
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .cloned()
+            .filter_map(StationCharacteristicRaw::into_domain)
+            .collect()
+    }
+
+    pub fn domain_navigation_state(&self) -> NavigationState {
+        match self.navigation_state.as_ref() {
+            Some(raw) => NavigationState {
+                state_mnw_mhw: normalize_navigation_state(raw.state_mnw_mhw.as_deref()),
+                state_nsw_hsw: normalize_navigation_state(raw.state_nsw_hsw.as_deref()),
+            },
+            None => NavigationState::default(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -247,5 +406,158 @@ mod tests {
         let trend: Trend = serde_json::from_str(json).unwrap();
         assert_eq!(trend.value, -1.5);
         assert!(trend.start_at.is_empty());
+    }
+
+    fn summary_with(characteristics: &str, navigation: &str) -> String {
+        format!(
+            r#"{{
+                "station": {{"id":"x","name":"X","water":"Y","location":{{}},"external_ids":[]}},
+                "characteristic_values": {characteristics},
+                "navigation_state": {navigation},
+                "water_level": {{"station_id":"x","unit":"cm","latest":null,"trend":{{}},"observations":[]}}
+            }}"#
+        )
+    }
+
+    #[test]
+    fn maps_characteristics_dropping_only_invalid_entries() {
+        let json = summary_with(
+            r#"[
+                {"shortname":"MNW","longname":"Mittel der Niedrigwasserstände","unit":"cm","value":132.0,
+                 "timespan_start":"2010-11-01","timespan_end":"2020-10-31"},
+                {"shortname":"  ","longname":"bad","unit":"cm","value":1.0},
+                {"shortname":"NOVALUE","longname":"bad","unit":"cm"},
+                {"shortname":"NULLVALUE","longname":"bad","unit":"cm","value":null},
+                {"shortname":"EMPTYLONG","longname":"","unit":"cm","value":0.0,
+                 "occurrences":["1950-01-01","2020-02-02"],"valid_from":"2004-01-01"},
+                {"shortname":"UNKNOWN","longname":"Custom","unit":"cm","value":-5.5}
+            ]"#,
+            r#"{"state_mnw_mhw":"normal","state_nsw_hsw":"high"}"#,
+        );
+        let parsed: StationSummaryResponse = serde_json::from_str(&json).unwrap();
+        let values = parsed.domain_characteristics();
+        assert_eq!(values.len(), 3);
+        assert_eq!(values[0].shortname, "MNW");
+        assert_eq!(values[0].timespan_start.as_deref(), Some("2010-11-01"));
+        assert_eq!(values[0].occurrences.len(), 0);
+        assert_eq!(values[1].shortname, "EMPTYLONG");
+        assert_eq!(values[1].longname, "");
+        assert_eq!(values[1].value, 0.0);
+        assert_eq!(values[1].occurrences, vec!["1950-01-01", "2020-02-02"]);
+        assert_eq!(values[1].valid_from.as_deref(), Some("2004-01-01"));
+        assert_eq!(values[2].shortname, "UNKNOWN");
+        assert_eq!(values[2].value, -5.5);
+        assert_eq!(values[2].longname, "Custom");
+    }
+
+    #[test]
+    fn drops_non_finite_characteristics() {
+        let raw = vec![
+            StationCharacteristicRaw {
+                shortname: "NAN".into(),
+                value: Some(f64::NAN),
+                ..Default::default()
+            },
+            StationCharacteristicRaw {
+                shortname: "INF".into(),
+                value: Some(f64::INFINITY),
+                ..Default::default()
+            },
+            StationCharacteristicRaw {
+                shortname: "OK".into(),
+                value: Some(12.5),
+                ..Default::default()
+            },
+        ];
+        let mapped: Vec<StationCharacteristic> = raw
+            .into_iter()
+            .filter_map(StationCharacteristicRaw::into_domain)
+            .collect();
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].shortname, "OK");
+    }
+
+    #[test]
+    fn missing_null_and_non_array_characteristics_are_empty() {
+        for raw in ["null", "[]"] {
+            let parsed: StationSummaryResponse =
+                serde_json::from_str(&summary_with(raw, "null")).unwrap();
+            assert!(parsed.domain_characteristics().is_empty());
+        }
+        // Missing field entirely.
+        let json = r#"{
+            "station": {"id":"x","name":"X","water":"Y","location":{},"external_ids":[]},
+            "water_level": {"station_id":"x","unit":"cm","latest":null,"trend":{},"observations":[]}
+        }"#;
+        let parsed: StationSummaryResponse = serde_json::from_str(json).unwrap();
+        assert!(parsed.domain_characteristics().is_empty());
+
+        // Non-array/non-object shapes degrade instead of failing the summary.
+        let parsed: StationSummaryResponse =
+            serde_json::from_str(&summary_with(r#"{"bad":1}"#, r#"["bad"]"#)).unwrap();
+        assert!(parsed.domain_characteristics().is_empty());
+        assert_eq!(parsed.domain_navigation_state(), NavigationState::default());
+    }
+
+    #[test]
+    fn navigation_state_passthrough_and_normalization() {
+        let cases = [
+            ("low", "normal", "low", "normal"),
+            ("normal", "high", "normal", "high"),
+            ("unknown", "unknown", "unknown", "unknown"),
+            ("LOW", "High", "low", "high"),
+            ("bogus", "", "unknown", "unknown"),
+        ];
+        for (a, b, expected_a, expected_b) in cases {
+            let json = summary_with(
+                "[]",
+                &format!(r#"{{"state_mnw_mhw":"{a}","state_nsw_hsw":"{b}"}}"#),
+            );
+            let parsed: StationSummaryResponse = serde_json::from_str(&json).unwrap();
+            let state = parsed.domain_navigation_state();
+            assert_eq!(state.state_mnw_mhw, expected_a, "{a}");
+            assert_eq!(state.state_nsw_hsw, expected_b, "{b}");
+        }
+
+        // One unrecognized/missing field only affects that state.
+        for nav in [
+            r#"{"state_mnw_mhw":"low"}"#,
+            r#"{"state_mnw_mhw":"low","state_nsw_hsw":null}"#,
+            r#"{"state_mnw_mhw":"low","state_nsw_hsw":7}"#,
+        ] {
+            let parsed: StationSummaryResponse =
+                serde_json::from_str(&summary_with("[]", nav)).unwrap();
+            let state = parsed.domain_navigation_state();
+            assert_eq!(state.state_mnw_mhw, "low");
+            assert_eq!(state.state_nsw_hsw, "unknown");
+        }
+        for nav in ["null", r#""string""#, "[]", "42"] {
+            let parsed: StationSummaryResponse =
+                serde_json::from_str(&summary_with("[]", nav)).unwrap();
+            assert_eq!(parsed.domain_navigation_state(), NavigationState::default());
+        }
+    }
+
+    #[test]
+    fn server_navigation_state_is_not_recomputed_locally() {
+        // Latest 220 lies between thresholds, which would be normal locally,
+        // but the server says low and that must be preserved.
+        let json = r#"{
+            "station": {"id":"x","name":"X","water":"Y","location":{},"external_ids":[]},
+            "characteristic_values": [
+                {"shortname":"MNW","longname":"MNW","unit":"cm","value":100.0},
+                {"shortname":"MHW","longname":"MHW","unit":"cm","value":200.0}
+            ],
+            "navigation_state": {"state_mnw_mhw":"low","state_nsw_hsw":"normal"},
+            "water_level": {
+                "station_id":"x","unit":"cm",
+                "latest":{"timestamp":"2026-12-19T15:00:00Z","value":220.0,"unit":"cm"},
+                "trend":{},"observations":[]
+            }
+        }"#;
+        let parsed: StationSummaryResponse = serde_json::from_str(json).unwrap();
+        let state = parsed.domain_navigation_state();
+        assert_eq!(state.state_mnw_mhw, "low");
+        assert_eq!(state.state_nsw_hsw, "normal");
     }
 }

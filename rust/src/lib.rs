@@ -17,7 +17,7 @@ use client::Client;
 use domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use error::{CoreError, CoreResult};
 use migration::{MigrationState, RecentStation};
-use models::ExternalId;
+use models::{ExternalId, NavigationState, StationCharacteristic};
 use std::sync::{Arc, RwLock};
 
 /// Bridge types and entry points exposed to C++ under namespace
@@ -70,6 +70,22 @@ mod ffi {
         pub fetched_at_ms: i64,
     }
 
+    struct FfiCharacteristic {
+        pub shortname: String,
+        pub longname: String,
+        pub unit: String,
+        pub value: f64,
+        pub occurrences: Vec<String>,
+        pub timespan_start: String,
+        pub timespan_end: String,
+        pub valid_from: String,
+    }
+
+    struct FfiNavigationState {
+        pub state_mnw_mhw: String,
+        pub state_nsw_hsw: String,
+    }
+
     struct FfiStationMetrics {
         pub station_id: String,
         pub station_name: String,
@@ -84,6 +100,8 @@ mod ffi {
         pub change_7day: f64,
         pub unit: String,
         pub history: Vec<FfiMeasurementPoint>,
+        pub characteristics: Vec<FfiCharacteristic>,
+        pub navigation_state: FfiNavigationState,
         pub fetched_at_ms: i64,
         /// true when this payload came from the local cache
         pub from_cache: bool,
@@ -92,6 +110,18 @@ mod ffi {
     struct FfiSeriesRange {
         pub min: f64,
         pub max: f64,
+    }
+
+    struct FfiChartThreshold {
+        pub shortname: String,
+        pub value: f64,
+    }
+
+    struct FfiChartWindow {
+        pub has_window: bool,
+        pub min: f64,
+        pub max: f64,
+        pub thresholds: Vec<FfiChartThreshold>,
     }
 
     struct FfiMapStation {
@@ -203,6 +233,19 @@ mod ffi {
         /// Min/max value of a series (guarded against flat lines).
         fn series_range(history: &[FfiMeasurementPoint]) -> FfiSeriesRange;
 
+        /// Shared case-insensitive/unit-compatible gauge-height classifier.
+        fn is_gauge_height_characteristic(shortname: &str, unit: &str, expected_unit: &str)
+            -> bool;
+
+        /// Contextual chart axis and nearby gauge-height thresholds.
+        fn station_chart_window(
+            history: &[FfiMeasurementPoint],
+            series_min: f64,
+            series_max: f64,
+            unit: &str,
+            characteristics: &[FfiCharacteristic],
+        ) -> FfiChartWindow;
+
         /// Top-N nearest geolocated stations sorted by distance then ID.
         fn nearest_stations(
             list: &[FfiStationSummary],
@@ -306,6 +349,54 @@ impl From<MeasurementPoint> for ffi::FfiMeasurementPoint {
         ffi::FfiMeasurementPoint {
             timestamp_ms: p.timestamp_ms,
             value: p.value,
+        }
+    }
+}
+
+impl From<&StationCharacteristic> for ffi::FfiCharacteristic {
+    fn from(c: &StationCharacteristic) -> Self {
+        ffi::FfiCharacteristic {
+            shortname: c.shortname.clone(),
+            longname: c.longname.clone(),
+            unit: c.unit.clone(),
+            value: c.value,
+            occurrences: c.occurrences.clone(),
+            timespan_start: c.timespan_start.clone().unwrap_or_default(),
+            timespan_end: c.timespan_end.clone().unwrap_or_default(),
+            valid_from: c.valid_from.clone().unwrap_or_default(),
+        }
+    }
+}
+
+impl From<&ffi::FfiCharacteristic> for StationCharacteristic {
+    fn from(c: &ffi::FfiCharacteristic) -> Self {
+        StationCharacteristic {
+            shortname: c.shortname.clone(),
+            longname: c.longname.clone(),
+            unit: c.unit.clone(),
+            value: c.value,
+            occurrences: c.occurrences.clone(),
+            timespan_start: (!c.timespan_start.is_empty()).then(|| c.timespan_start.clone()),
+            timespan_end: (!c.timespan_end.is_empty()).then(|| c.timespan_end.clone()),
+            valid_from: (!c.valid_from.is_empty()).then(|| c.valid_from.clone()),
+        }
+    }
+}
+
+impl From<&NavigationState> for ffi::FfiNavigationState {
+    fn from(n: &NavigationState) -> Self {
+        ffi::FfiNavigationState {
+            state_mnw_mhw: n.state_mnw_mhw.clone(),
+            state_nsw_hsw: n.state_nsw_hsw.clone(),
+        }
+    }
+}
+
+impl From<&ffi::FfiNavigationState> for NavigationState {
+    fn from(n: &ffi::FfiNavigationState) -> Self {
+        NavigationState {
+            state_mnw_mhw: n.state_mnw_mhw.clone(),
+            state_nsw_hsw: n.state_nsw_hsw.clone(),
         }
     }
 }
@@ -437,6 +528,8 @@ impl StationMetrics {
             change_7day: self.change_7day,
             unit: self.unit,
             history: self.history.into_iter().map(Into::into).collect(),
+            characteristics: self.characteristics.iter().map(Into::into).collect(),
+            navigation_state: ffi::FfiNavigationState::from(&self.navigation_state),
             fetched_at_ms: self.fetched_at_ms,
             from_cache,
         }
@@ -575,6 +668,48 @@ fn series_range(history: &[ffi::FfiMeasurementPoint]) -> ffi::FfiSeriesRange {
         .collect();
     let (min, max) = graph::value_range(&owned);
     ffi::FfiSeriesRange { min, max }
+}
+
+fn is_gauge_height_characteristic(shortname: &str, unit: &str, expected_unit: &str) -> bool {
+    graph::is_gauge_height_characteristic(shortname, unit, expected_unit)
+}
+
+fn station_chart_window(
+    history: &[ffi::FfiMeasurementPoint],
+    series_min: f64,
+    series_max: f64,
+    unit: &str,
+    characteristics: &[ffi::FfiCharacteristic],
+) -> ffi::FfiChartWindow {
+    let owned: Vec<MeasurementPoint> = history
+        .iter()
+        .map(|p| MeasurementPoint {
+            timestamp_ms: p.timestamp_ms,
+            value: p.value,
+        })
+        .collect();
+    let chars: Vec<StationCharacteristic> = characteristics.iter().map(Into::into).collect();
+    match graph::station_chart_window(&owned, series_min, series_max, unit, &chars) {
+        Some(window) => ffi::FfiChartWindow {
+            has_window: true,
+            min: window.min,
+            max: window.max,
+            thresholds: window
+                .thresholds
+                .into_iter()
+                .map(|t| ffi::FfiChartThreshold {
+                    shortname: t.shortname,
+                    value: t.value,
+                })
+                .collect(),
+        },
+        None => ffi::FfiChartWindow {
+            has_window: false,
+            min: 0.0,
+            max: 0.0,
+            thresholds: Vec::new(),
+        },
+    }
 }
 
 fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {

@@ -4,6 +4,7 @@
 // Run via `task smoke` (or `task test:all`) from the repo root; it hits
 // the live public API using WASSERSPIEGEL_API from .envrc (no token).
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -187,10 +188,42 @@ int main(int argc, char **argv)
         }
 
         auto m = client->fetch_station(id);
-        std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts\n",
+        std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts, "
+                    "%zu characteristics, nav %s/%s\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,
                     m.unit.c_str(), (long long) m.measured_at_ms, m.change_1day,
-                    m.change_3day, m.change_7day, (size_t) m.history.size());
+                    m.change_3day, m.change_7day, (size_t) m.history.size(),
+                    (size_t) m.characteristics.size(),
+                    m.navigation_state.state_mnw_mhw.c_str(),
+                    m.navigation_state.state_nsw_hsw.c_str());
+
+        if (m.characteristics.empty()) {
+            std::fprintf(stderr, "no characteristics returned for %s\n", id.c_str());
+            return 1;
+        }
+        bool hasMnw = false;
+        bool hasMhw = false;
+        for (const auto &c : m.characteristics) {
+            if (c.shortname == "MNW") hasMnw = true;
+            if (c.shortname == "MHW") hasMhw = true;
+            if (!std::isfinite(c.value) || c.shortname.empty()) {
+                std::fprintf(stderr, "invalid characteristic entry\n");
+                return 1;
+            }
+        }
+        if (!hasMnw || !hasMhw) {
+            std::fprintf(stderr, "Mannheim MNW/MHW characteristics missing\n");
+            return 1;
+        }
+        const auto validState = [](const std::string &state) {
+            return state == "low" || state == "normal" || state == "high"
+                || state == "unknown";
+        };
+        if (!validState(std::string(m.navigation_state.state_mnw_mhw))
+            || !validState(std::string(m.navigation_state.state_nsw_hsw))) {
+            std::fprintf(stderr, "invalid navigation state\n");
+            return 1;
+        }
 
         auto sliced = wasserspiegel::slice_series(
             rust::Slice<const wasserspiegel::FfiMeasurementPoint>(m.history), 24, 200);
@@ -199,9 +232,28 @@ int main(int argc, char **argv)
         std::printf("24h slice: %zu pts, min %.1f max %.1f\n",
                     (size_t) sliced.size(), range.min, range.max);
 
+        auto chart = wasserspiegel::station_chart_window(
+            rust::Slice<const wasserspiegel::FfiMeasurementPoint>(m.history),
+            198.0, 274.0, "cm",
+            rust::Slice<const wasserspiegel::FfiCharacteristic>(m.characteristics));
+        std::printf("chart window: valid=%d min=%.1f max=%.1f thresholds=%zu\n",
+                    chart.has_window, chart.min, chart.max,
+                    (size_t) chart.thresholds.size());
+        if (!chart.has_window || chart.thresholds.empty()) {
+            std::fprintf(stderr, "chart window helper returned no thresholds\n");
+            return 1;
+        }
+
         auto cached = client->load_cached_station(id);
-        std::printf("cache reload: from_cache=%d level=%.0f\n", cached.from_cache,
-                    cached.current_level);
+        std::printf("cache reload: from_cache=%d level=%.0f characteristics=%zu nav=%s/%s\n",
+                    cached.from_cache, cached.current_level,
+                    (size_t) cached.characteristics.size(),
+                    cached.navigation_state.state_mnw_mhw.c_str(),
+                    cached.navigation_state.state_nsw_hsw.c_str());
+        if (cached.characteristics.size() != m.characteristics.size()) {
+            std::fprintf(stderr, "cached characteristics did not round-trip\n");
+            return 1;
+        }
         return 0;
     } catch (const rust::Error &e) {
         std::fprintf(stderr, "rust error [%s]: %s\n",

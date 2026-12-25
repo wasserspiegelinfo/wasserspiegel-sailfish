@@ -44,10 +44,35 @@ fn fetch_real_station_without_token() {
         metrics.measured_at_ms,
         metrics.change_1day
     );
+    println!(
+        "characteristics: {} navigation: {}/{}",
+        metrics.characteristics.len(),
+        metrics.navigation_state.state_mnw_mhw,
+        metrics.navigation_state.state_nsw_hsw
+    );
     assert_eq!(metrics.station_name, "MANNHEIM");
     assert!(metrics.current_level.is_finite());
     assert!(metrics.measured_at_ms > 0);
     assert!(metrics.history.len() > 100);
+    assert!(!metrics.characteristics.is_empty());
+    assert!(metrics
+        .characteristics
+        .iter()
+        .any(|c| c.shortname.eq_ignore_ascii_case("MNW")));
+    assert!(metrics
+        .characteristics
+        .iter()
+        .any(|c| c.shortname.eq_ignore_ascii_case("MHW")));
+    assert!(metrics
+        .characteristics
+        .iter()
+        .all(|c| c.value.is_finite() && !c.shortname.trim().is_empty()));
+    for state in [
+        &metrics.navigation_state.state_mnw_mhw,
+        &metrics.navigation_state.state_nsw_hsw,
+    ] {
+        assert!(["low", "normal", "high", "unknown"].contains(&state.as_str()));
+    }
 }
 
 #[test]

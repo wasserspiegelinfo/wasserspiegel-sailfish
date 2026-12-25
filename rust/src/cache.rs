@@ -10,11 +10,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
-use crate::models::ExternalId;
+use crate::models::{
+    normalize_navigation_state, ExternalId, NavigationState, StationCharacteristic,
+};
 
 const CACHE_VERSION_DIR: &str = "v2";
 const MAP_OVERVIEW_SCHEMA_VERSION: u32 = 1;
@@ -47,6 +49,94 @@ fn from_opt(v: Option<f64>) -> f64 {
     v.unwrap_or(f64::NAN)
 }
 
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct SerializableCharacteristic {
+    #[serde(default)]
+    shortname: String,
+    #[serde(default)]
+    longname: String,
+    #[serde(default)]
+    unit: String,
+    #[serde(default)]
+    value: Option<f64>,
+    #[serde(default)]
+    occurrences: Vec<String>,
+    #[serde(default)]
+    timespan_start: Option<String>,
+    #[serde(default)]
+    timespan_end: Option<String>,
+    #[serde(default)]
+    valid_from: Option<String>,
+}
+
+impl From<&StationCharacteristic> for SerializableCharacteristic {
+    fn from(c: &StationCharacteristic) -> Self {
+        SerializableCharacteristic {
+            shortname: c.shortname.clone(),
+            longname: c.longname.clone(),
+            unit: c.unit.clone(),
+            value: Some(c.value).filter(|v| v.is_finite()),
+            occurrences: c.occurrences.clone(),
+            timespan_start: c.timespan_start.clone(),
+            timespan_end: c.timespan_end.clone(),
+            valid_from: c.valid_from.clone(),
+        }
+    }
+}
+
+impl SerializableCharacteristic {
+    fn into_domain(self) -> Option<StationCharacteristic> {
+        if self.shortname.trim().is_empty() {
+            return None;
+        }
+        let value = self.value.filter(|v| v.is_finite())?;
+        Some(StationCharacteristic {
+            shortname: self.shortname,
+            longname: self.longname,
+            unit: self.unit,
+            value,
+            occurrences: self.occurrences,
+            timespan_start: self.timespan_start,
+            timespan_end: self.timespan_end,
+            valid_from: self.valid_from,
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct SerializableNavigationState {
+    #[serde(default)]
+    state_mnw_mhw: Option<String>,
+    #[serde(default)]
+    state_nsw_hsw: Option<String>,
+}
+
+impl From<&NavigationState> for SerializableNavigationState {
+    fn from(n: &NavigationState) -> Self {
+        SerializableNavigationState {
+            state_mnw_mhw: Some(n.state_mnw_mhw.clone()),
+            state_nsw_hsw: Some(n.state_nsw_hsw.clone()),
+        }
+    }
+}
+
+impl From<SerializableNavigationState> for NavigationState {
+    fn from(n: SerializableNavigationState) -> Self {
+        NavigationState {
+            state_mnw_mhw: normalize_navigation_state(n.state_mnw_mhw.as_deref()),
+            state_nsw_hsw: normalize_navigation_state(n.state_nsw_hsw.as_deref()),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct SerializableMetrics {
     station_id: String,
@@ -62,6 +152,10 @@ struct SerializableMetrics {
     change_7day: Option<f64>,
     unit: String,
     history: Vec<SerializablePoint>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    characteristic_values: Vec<SerializableCharacteristic>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    navigation_state: SerializableNavigationState,
     fetched_at_ms: i64,
 }
 
@@ -88,6 +182,12 @@ impl From<&StationMetrics> for SerializableMetrics {
                     value: p.value,
                 })
                 .collect(),
+            characteristic_values: m
+                .characteristics
+                .iter()
+                .map(SerializableCharacteristic::from)
+                .collect(),
+            navigation_state: SerializableNavigationState::from(&m.navigation_state),
             fetched_at_ms: m.fetched_at_ms,
         }
     }
@@ -116,6 +216,12 @@ impl From<SerializableMetrics> for StationMetrics {
                     value: p.value,
                 })
                 .collect(),
+            characteristics: s
+                .characteristic_values
+                .into_iter()
+                .filter_map(SerializableCharacteristic::into_domain)
+                .collect(),
+            navigation_state: s.navigation_state.into(),
             fetched_at_ms: s.fetched_at_ms,
         }
     }
@@ -497,6 +603,32 @@ mod tests {
                     value: 75.5,
                 },
             ],
+            characteristics: vec![
+                StationCharacteristic {
+                    shortname: "MNW".into(),
+                    longname: "Mittel der Niedrigwasserstände".into(),
+                    unit: "cm".into(),
+                    value: 132.0,
+                    occurrences: vec![],
+                    timespan_start: Some("2010-11-01".into()),
+                    timespan_end: Some("2020-10-31".into()),
+                    valid_from: None,
+                },
+                StationCharacteristic {
+                    shortname: "HHW".into(),
+                    longname: "Höchster Hochwasserstand".into(),
+                    unit: "cm".into(),
+                    value: 917.0,
+                    occurrences: vec!["1882-12-29".into()],
+                    timespan_start: None,
+                    timespan_end: None,
+                    valid_from: None,
+                },
+            ],
+            navigation_state: NavigationState {
+                state_mnw_mhw: "normal".into(),
+                state_nsw_hsw: "high".into(),
+            },
             fetched_at_ms: 1_755_000_600_000,
         }
     }
@@ -522,6 +654,17 @@ mod tests {
         assert_eq!(loaded.history[1].value, 75.5);
         assert_eq!(loaded.measured_at_ms, m.measured_at_ms);
         assert_eq!(fetched_at, m.fetched_at_ms);
+        assert_eq!(loaded.characteristics.len(), 2);
+        assert_eq!(loaded.characteristics[0].shortname, "MNW");
+        assert_eq!(loaded.characteristics[0].value, 132.0);
+        assert_eq!(
+            loaded.characteristics[0].timespan_start.as_deref(),
+            Some("2010-11-01")
+        );
+        assert_eq!(loaded.characteristics[1].shortname, "HHW");
+        assert_eq!(loaded.characteristics[1].occurrences, vec!["1882-12-29"]);
+        assert_eq!(loaded.navigation_state.state_mnw_mhw, "normal");
+        assert_eq!(loaded.navigation_state.state_nsw_hsw, "high");
 
         let stations = vec![StationSummary {
             id: "rhein-bonn".into(),
@@ -560,6 +703,8 @@ mod tests {
             change_7day: f64::NAN,
             unit: "cm".into(),
             history: vec![],
+            characteristics: vec![],
+            navigation_state: NavigationState::default(),
             fetched_at_ms: 1,
         };
         cache.store_station_metrics(&m).unwrap();
@@ -586,6 +731,78 @@ mod tests {
         assert!(loaded[0].km.is_nan());
         assert!(loaded[0].latitude.is_nan());
         assert!(loaded[0].longitude.is_nan());
+    }
+
+    #[test]
+    fn legacy_cached_metrics_without_gauge_fields_load_empty_unknown() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let legacy = serde_json::json!({
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [], "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), legacy.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        assert_eq!(loaded.current_level, 12.0);
+        assert!(loaded.characteristics.is_empty());
+        assert_eq!(loaded.navigation_state, NavigationState::default());
+    }
+
+    #[test]
+    fn null_or_unknown_cached_gauge_fields_load_safely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let null_fields = serde_json::json!({
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "characteristic_values": null,
+                "navigation_state": null,
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), null_fields.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        assert!(loaded.characteristics.is_empty());
+        assert_eq!(loaded.navigation_state, NavigationState::default());
+
+        let unknown = serde_json::json!({
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "y", "station_name": "Y", "water": "R",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "characteristic_values": [
+                    {"shortname": "MNW", "longname": "MNW", "unit": "cm", "value": 100.0},
+                    {"shortname": "NULLVAL", "longname": "bad", "unit": "cm", "value": null},
+                    {"shortname": "", "longname": "bad", "unit": "cm", "value": 1.0}
+                ],
+                "navigation_state": {"state_mnw_mhw": "bogus", "state_nsw_hsw": "high"},
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_y.json"), unknown.to_string()).unwrap();
+        let (loaded, _) = cache.load_station_metrics("y").unwrap();
+        assert_eq!(loaded.characteristics.len(), 1);
+        assert_eq!(loaded.characteristics[0].shortname, "MNW");
+        assert_eq!(loaded.navigation_state.state_mnw_mhw, "unknown");
+        assert_eq!(loaded.navigation_state.state_nsw_hsw, "high");
     }
 
     #[test]
