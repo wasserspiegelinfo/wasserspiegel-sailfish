@@ -35,7 +35,7 @@ The app SHALL persist favorite records locally in its sandboxed settings, ordere
 - **THEN** both favorites are loaded in most-recently-favorited-first order with their stored name and river metadata
 
 #### Scenario: Re-favoriting moves a station to the front
-- **WHEN** the user removes and then re-adds a station, or adds a station already stored under the same ID after migration
+- **WHEN** the user removes a station from favorites and adds it again
 - **THEN** the station appears once at the front of favorites with no duplicate entry
 
 #### Scenario: Removal persists across restarts
@@ -52,7 +52,7 @@ The app SHALL persist favorite records locally in its sandboxed settings, ordere
 
 ### Requirement: Legacy favorite IDs are migrated to slug IDs
 
-The app SHALL migrate favorite IDs that use legacy PegelOnline UUIDs through the station catalog `external_ids` mapping using case-insensitive comparison, preferring `pegelonline` when multiple match. Resolved favorites SHALL replace the legacy ID with the slug ID and catalog metadata, preserve order, and deduplicate by resolved ID; non-legacy slug favorites SHALL never be removed by migration; unresolved legacy favorites SHALL be dropped only once a catalog is available.
+The app SHALL migrate favorite IDs that use legacy PegelOnline UUIDs through the station catalog `external_ids` mapping using case-insensitive comparison, preferring `pegelonline` when multiple match. Resolved favorites SHALL replace the legacy ID with the slug ID and catalog metadata, preserve order, and deduplicate by resolved ID; non-legacy slug favorites SHALL never be removed by migration; unresolved legacy favorites SHALL be dropped only once a complete non-empty catalog is available.
 
 #### Scenario: Legacy UUID favorite resolves
 - **WHEN** a persisted favorite uses a legacy UUID that matches a catalog station's `external_ids`
@@ -63,11 +63,11 @@ The app SHALL migrate favorite IDs that use legacy PegelOnline UUIDs through the
 - **THEN** the same catalog station resolves as for the lowercase UUID
 
 #### Scenario: Resolved collisions deduplicate
-- **WHEN** a legacy favorite and a slug favorite both resolve to the same catalog station ID
+- **WHEN** a legacy favorite and a slug favorite both resolve to the same catalog station ID, including case-variant slug IDs
 - **THEN** the favorite list contains one record for that station in the earliest preserved position
 
 #### Scenario: Unresolved legacy favorite is dropped after catalog load
-- **WHEN** a complete station catalog is available and contains no station whose `external_ids` include a persisted legacy favorite UUID
+- **WHEN** a complete non-empty station catalog is available from cache or a successful network fetch and contains no station whose `external_ids` include a persisted legacy favorite UUID
 - **THEN** that legacy favorite is removed from favorites and persisted storage
 
 #### Scenario: Missing slug favorite is not removed by migration
@@ -83,15 +83,19 @@ While the station catalog is unavailable, the app SHALL keep unresolved legacy U
 - **THEN** the legacy favorite is hidden from the favorites page and map strip, the stored favorite remains persisted, non-legacy favorites remain visible, and no summary request uses the legacy UUID
 
 #### Scenario: Catalog load completes migration
-- **WHEN** the station catalog later loads successfully
+- **WHEN** a complete non-empty station catalog later loads successfully
 - **THEN** the pending legacy favorite is resolved or removed according to the migration rules and the updated favorites list is persisted
+
+#### Scenario: Toggle with a legacy ID resolves through migration
+- **WHEN** a favorite toggle is invoked for a legacy station ID
+- **THEN** the app resolves it through the same catalog migration helper and stores the resolved slug record when a catalog is available, otherwise no unresolved legacy favorite is stored and no summary request uses the UUID
 
 ### Requirement: Unavailable favorites are kept and removable
 
-The app SHALL NOT auto-delete stored slug favorites whose ID is absent from a loaded station catalog. It SHALL mark them unavailable once a successful complete network catalog omits their ID, keep stored metadata visible with a remove action, and return them to available if the ID reappears. When offline, when a fetch fails, or before a catalog loads, favorites SHALL remain available from stored/cached/bundled metadata.
+The app SHALL NOT auto-delete stored slug favorites whose ID is absent from a loaded station catalog. It SHALL mark them unavailable only when a successful complete non-empty network catalog fetch omits their ID, keep stored metadata visible with a remove action, and return them to available if the ID reappears. When offline, when a fetch fails or returns empty/incomplete data, or before a network catalog load succeeds, favorites SHALL remain available from stored/cached/bundled metadata.
 
 #### Scenario: Favorite absent from loaded catalog becomes unavailable
-- **WHEN** a usable complete station catalog loads successfully and lacks a stored slug favorite ID
+- **WHEN** a successful complete non-empty network station catalog fetch lacks a stored slug favorite ID
 - **THEN** the favorite remains stored and visible as unavailable rather than being deleted
 
 #### Scenario: Unavailable favorite can be removed
@@ -99,16 +103,20 @@ The app SHALL NOT auto-delete stored slug favorites whose ID is absent from a lo
 - **THEN** the favorite is removed from storage and disappears from the list and map
 
 #### Scenario: Offline or catalog failure does not mark favorites unavailable
-- **WHEN** the app is offline, the catalog load fails, or no catalog has loaded yet
+- **WHEN** the app is offline, the network catalog load fails, or only cached catalog data exists
 - **THEN** stored slug favorites remain available using cached/bundled/stored metadata and are not marked unavailable or removed
 
+#### Scenario: Empty or incomplete network catalog is ignored for availability
+- **WHEN** a network station catalog fetch returns zero stations or fails as incomplete
+- **THEN** favorites are not marked unavailable, legacy favorites are not dropped, and previous stored/cached metadata remains usable
+
 #### Scenario: Station returns and favorite becomes available again
-- **WHEN** a favorite marked unavailable is present in a later loaded catalog
+- **WHEN** a favorite marked unavailable is present in a later successful complete non-empty network catalog fetch
 - **THEN** it is shown as available again without re-favoriting
 
 ### Requirement: Favorites page lists and manages all favorites
 
-The app SHALL provide a Favorites page reachable from the map PullDownMenu entry **Favorites** listing every visible favorite in stored order, including unavailable ones. Rows SHALL show name/river, allow removal always, open the dashboard on primary tap only when available, offer locate for finite mapped coordinates (returning to the map and centering/highlighting/previewing), show an empty state, and work offline.
+The app SHALL provide a Favorites page reachable from the map PullDownMenu entry **Favorites** listing every visible favorite in stored order, including unavailable ones. Rows SHALL show name/river, allow removal always, open the dashboard on primary tap only when available, offer locate when the station has finite coordinates in the current map display (returning to the map and centering/highlighting/previewing), show an empty state, and work offline.
 
 #### Scenario: Map menu opens the favorites page
 - **WHEN** the user selects **Favorites** from the map PullDownMenu
@@ -127,7 +135,7 @@ The app SHALL provide a Favorites page reachable from the map PullDownMenu entry
 - **THEN** primary tap does not open its dashboard, the row shows its unavailable state, and its remove action still works
 
 #### Scenario: Locate from the favorites page centers the station
-- **WHEN** the user activates locate on a favorite whose station has finite coordinates in current map/cached/bundled data
+- **WHEN** the user activates locate on a favorite whose station has finite coordinates in the current map data (`appController.mapStations` / MapPage station lookup)
 - **THEN** the app returns to the map, centers and highlights that station, and opens its preview card
 
 #### Scenario: Locate is unavailable without coordinates

@@ -4,7 +4,7 @@
 
 ### Requirement: Quick-access strip shows recent and last stations
 
-The map SHALL show a persistent quick-access strip of saved last, cached recent, and favorite stations in that order (deduplicated across sources, cap three), with favorites filling remaining slots up to the cap; with no history or favorites it SHALL show two distinct suggested stations from bundled/cached metadata without persisting them. It SHALL show unavailable favorites as disabled/removable chips, omit the strip only when no station metadata exists, provide Locate only for mapped finite coordinates, and work offline.
+The map SHALL show a persistent quick-access strip of saved last, recent, and favorite stations in that order (deduplicated, cap three), with favorites filling remaining slots; with no history or favorites it SHALL show two distinct suggested stations from bundled/cached metadata without persisting them. It SHALL show unavailable favorites as disabled/removable chips, omit the strip only when no metadata exists, provide Locate only for mapped finite coordinates, and work offline.
 
 #### Scenario: Strip lists deduplicated recents
 - **WHEN** recents contain the saved last station and other recent stations
@@ -53,3 +53,19 @@ The map SHALL show a persistent quick-access strip of saved last, cached recent,
 #### Scenario: Quick access works offline
 - **WHEN** the network is unavailable but cached station metadata or stored favorite metadata exists
 - **THEN** the quick-access strip still lists the cached/stored stations and remains actionable, with remove available for unavailable favorites and locate limited to mapped stations
+
+### Requirement: Open details commits the selection and opens the dashboard
+
+The station card's "Open details" action SHALL commit the previewed station through the existing selection flow (persist station id/name/water, update recents with dedupe and cap of three) and push the existing dashboard page; tapping an available quick-access station chip SHALL open that station's dashboard directly with the same commit behavior, while an unavailable favorite chip SHALL not open the dashboard and SHALL offer removal instead.
+
+#### Scenario: Open details from preview
+- **WHEN** the user activates "Open details" on a previewed station
+- **THEN** that station becomes the saved last station and first recent entry, and the existing dashboard page opens for it
+
+#### Scenario: Quick-access chip opens dashboard directly
+- **WHEN** the user taps the primary action of an available recent-station or favorite-station chip
+- **THEN** that station is committed and its dashboard opens directly without map pan or zoom
+
+#### Scenario: Unavailable favorite chip does not open dashboard
+- **WHEN** the user taps the primary area of an unavailable favorite-station chip
+- **THEN** the dashboard does not open, the saved last station and recents remain unchanged, and the chip's remove action remains available
