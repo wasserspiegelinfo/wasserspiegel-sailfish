@@ -31,6 +31,7 @@ Item {
     }
     onWidthChanged: layoutChanged()
     onHeightChanged: layoutChanged()
+    onGeometryReadyChanged: if (geometryReady) layoutChanged()
     onStationsChanged: scheduleMarkerRepaint()
     onSelectedStationIdChanged: scheduleMarkerRepaint()
 

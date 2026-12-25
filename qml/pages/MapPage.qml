@@ -452,7 +452,7 @@ Page {
                 }
                 Button {
                     id: cardCloseButton
-                    height: Theme.itemSizeExtraSmall
+                    height: Theme.itemSizeSmall
                     text: qsTr("Close")
                     onClicked: {
                         page.previewStationId = ""
@@ -503,6 +503,7 @@ Page {
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
+                height: Theme.itemSizeSmall
                 text: qsTr("Open details")
                 enabled: page.previewStation !== null
                 onClicked: page.openDetails()
