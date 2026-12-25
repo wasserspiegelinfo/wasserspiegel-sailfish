@@ -200,9 +200,10 @@ Item {
             if (marker.priority === 0) {
                 chosen = desired
             } else {
-                // At most one nudge keeps secondary labels near their marker;
-                // otherwise skip the label while keeping the marker.
-                var offsets = [0, -1, 1]
+                // Nudge up/down within a bounded range; leader lines make any
+                // offset explicit, and labels that still collide are skipped
+                // while their markers and reference-list values remain.
+                var offsets = [0, -1, 1, -2, 2, -3, 3]
                 for (var o = 0; o < offsets.length; o++) {
                     var candidate = Math.max(0, Math.min(
                                                desired + offsets[o] * labelStep, maxY))
