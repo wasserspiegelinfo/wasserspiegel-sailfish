@@ -210,6 +210,49 @@ Page {
                 title: qsTr("Wasserspiegel")
             }
 
+            SilicaListView {
+                id: quickAccessStrip
+                visible: count > 0
+                width: parent.width
+                height: visible ? Theme.itemSizeSmall : 0
+                orientation: ListView.Horizontal
+                model: appController.quickAccessStations
+                clip: true
+
+                delegate: BackgroundItem {
+                    id: quickDelegate
+                    width: Math.max(Theme.itemSizeLarge * 2,
+                                    quickNameLabel.implicitWidth
+                                    + (page.hasCoordinates(modelData.id)
+                                       ? Theme.itemSizeSmall : 0)
+                                    + 2 * Theme.horizontalPageMargin)
+                    height: Theme.itemSizeSmall
+
+                    Label {
+                        id: quickNameLabel
+                        anchors {
+                            left: parent.left
+                            leftMargin: Theme.horizontalPageMargin
+                            verticalCenter: parent.verticalCenter
+                        }
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        color: quickDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        text: modelData.name + " / " + modelData.water
+                    }
+
+                    IconButton {
+                        anchors.right: parent.right
+                        width: Theme.itemSizeSmall
+                        height: Theme.itemSizeSmall
+                        visible: page.hasCoordinates(modelData.id)
+                        icon.source: "image://theme/icon-m-location"
+                        onClicked: page.locateStation(modelData)
+                    }
+
+                    onClicked: page.commitStation(modelData)
+                }
+            }
+
             Row {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
@@ -297,49 +340,6 @@ Page {
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.highlightColor
                     text: page.transientMessage
-                }
-            }
-
-            SilicaListView {
-                id: quickAccessStrip
-                visible: count > 0
-                width: parent.width
-                height: visible ? Theme.itemSizeSmall : 0
-                orientation: ListView.Horizontal
-                model: appController.quickAccessStations
-                clip: true
-
-                delegate: BackgroundItem {
-                    id: quickDelegate
-                    width: Math.max(Theme.itemSizeLarge * 2,
-                                    quickNameLabel.implicitWidth
-                                    + (page.hasCoordinates(modelData.id)
-                                       ? Theme.itemSizeSmall : 0)
-                                    + 2 * Theme.horizontalPageMargin)
-                    height: Theme.itemSizeSmall
-
-                    Label {
-                        id: quickNameLabel
-                        anchors {
-                            left: parent.left
-                            leftMargin: Theme.horizontalPageMargin
-                            verticalCenter: parent.verticalCenter
-                        }
-                        font.pixelSize: Theme.fontSizeExtraSmall
-                        color: quickDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
-                        text: modelData.name + " / " + modelData.water
-                    }
-
-                    IconButton {
-                        anchors.right: parent.right
-                        width: Theme.itemSizeSmall
-                        height: Theme.itemSizeSmall
-                        visible: page.hasCoordinates(modelData.id)
-                        icon.source: "image://theme/icon-m-location"
-                        onClicked: page.locateStation(modelData)
-                    }
-
-                    onClicked: page.commitStation(modelData)
                 }
             }
 
