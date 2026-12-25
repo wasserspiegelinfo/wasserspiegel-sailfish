@@ -687,7 +687,7 @@ void AppController::ensureStationListLoaded(bool force)
     const quint64 generation = ++m_stationListGeneration;
     const auto clientHolder = m_client;
     const QPointer<AppController> guard(this);
-    QtConcurrent::run([clientHolder, guard]() {
+    QtConcurrent::run([clientHolder, guard, generation]() {
         auto *client = &*clientHolder->box;
         std::shared_ptr<std::vector<wasserspiegel::FfiStationSummary>> list;
         QString error;
