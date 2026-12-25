@@ -314,7 +314,7 @@ Page {
             }
 
             Label {
-                visible: page.previewStationId === ""
+                visible: page.legendVisible
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
                 font.pixelSize: Theme.fontSizeExtraSmall
