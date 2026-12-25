@@ -176,7 +176,7 @@ AppController::AppController(QObject *parent)
     m_locationDeadlineTimer = new QTimer(this);
     m_locationDeadlineTimer->setSingleShot(true);
     connect(m_locationDeadlineTimer, &QTimer::timeout, this, [this]() {
-        handleLocationDeadline(m_locationRequestGeneration);
+        handleLocationDeadline(m_locationDeadlineGeneration);
     });
 }
 
@@ -1323,6 +1323,7 @@ void AppController::releasePositionSource()
 {
     if (m_locationDeadlineTimer)
         m_locationDeadlineTimer->stop();
+    m_locationDeadlineGeneration = 0;
     if (m_positionSource) {
         QGeoPositionInfoSource *source = m_positionSource;
         m_positionSource = nullptr;
@@ -1678,6 +1679,7 @@ void AppController::requestNearestStations(const QString &requester)
     }
 
     emitLocationChanged(requester);
+    m_locationDeadlineGeneration = generation;
     m_locationDeadlineTimer->start(15000);
     source->requestUpdate(15000);
 }

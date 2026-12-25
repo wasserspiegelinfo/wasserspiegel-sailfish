@@ -338,6 +338,7 @@ private:
     QTimer *m_locationDeadlineTimer = nullptr;
     QString m_locationOwner;
     quint64 m_locationRequestGeneration = 0;
+    quint64 m_locationDeadlineGeneration = 0;
     qint64 m_locationRequestStartedMs = 0;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;

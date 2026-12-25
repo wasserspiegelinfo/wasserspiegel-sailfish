@@ -15,6 +15,8 @@ Page {
     readonly property bool pickerShowStatus: pickerBusy
         || appController.pickerLocationError !== ""
         || pickerHintEnded
+        || (appController.pickerLocationHasFix
+            && appController.pickerLocationAccuracyM >= 0)
 
     Component.onCompleted: {
         appController.onStationPickerOpened()

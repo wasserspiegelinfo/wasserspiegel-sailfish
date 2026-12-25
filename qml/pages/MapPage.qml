@@ -658,6 +658,7 @@ Page {
                 Repeater {
                     model: appController.mapNearbyStations
                     delegate: BackgroundItem {
+                        id: nearbyRow
                         width: nearbyColumn.width
                         height: Theme.itemSizeMedium
 
@@ -672,7 +673,7 @@ Page {
                             Label {
                                 width: parent.width
                                 font.pixelSize: Theme.fontSizeSmall
-                                color: parent.parent.highlighted
+                                color: nearbyRow.highlighted
                                        ? Theme.highlightColor : Theme.primaryColor
                                 truncationMode: TruncationMode.Fade
                                 text: modelData.name + " / " + modelData.water
@@ -833,6 +834,8 @@ Page {
             else
                 parts.push(qsTr("%1 km from map center").arg(page.previewDistanceKm.toFixed(1)))
         }
-        return parts.join(" · ")
+        if (page.previewDistanceSource === "gps")
+            parts.push(page.formatAccuracy(appController.mapUserAccuracyM))
+        return parts.filter(function(part) { return part !== "" }).join(" · ")
     }
 }
