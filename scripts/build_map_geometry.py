@@ -176,11 +176,22 @@ def main():
         if len(ring) >= 3:
             outline.append(round_ring(ring))
 
-    river_lines = []
+    def add_river_line(groups, name, line):
+        if not any(point_in_bbox(point) for point in line):
+            return
+        simplified = simplify(line, SIMPLIFY_EPS_DEG)
+        if len(simplified) >= 2:
+            groups.setdefault(name, []).append(round_ring(simplified))
+
+    river_groups = {}
+    natural_earth_aliases = {"Rhin": "Rhein", "Rhine": "Rhein"}
     for feature in rivers["features"]:
         geometry = feature.get("geometry")
         if not geometry:
             continue
+        properties = feature.get("properties") or {}
+        name = properties.get("name") or ""
+        name = natural_earth_aliases.get(name, name)
         if geometry["type"] == "LineString":
             lines = [geometry["coordinates"]]
         elif geometry["type"] == "MultiLineString":
@@ -188,11 +199,7 @@ def main():
         else:
             continue
         for line in lines:
-            if not any(point_in_bbox(p) for p in line):
-                continue
-            simplified = simplify(line, SIMPLIFY_EPS_DEG)
-            if len(simplified) >= 2:
-                river_lines.append(round_ring(simplified))
+            add_river_line(river_groups, name, line)
 
     # Add missing German rivers from OpenStreetMap waterway relations.
     by_name = {}
@@ -201,7 +208,7 @@ def main():
         if not name:
             continue
         by_name.setdefault(name, []).append(relation)
-    for relations in by_name.values():
+    for name, relations in by_name.items():
         relation = max(
             relations,
             key=lambda r: sum(
@@ -215,9 +222,13 @@ def main():
             if len(geometry) < 2:
                 continue
             line = [(point["lon"], point["lat"]) for point in geometry]
-            simplified = simplify(line, SIMPLIFY_EPS_DEG)
-            if len(simplified) >= 2:
-                river_lines.append(round_ring(simplified))
+            add_river_line(river_groups, name, line)
+
+    river_groups = [
+        {"name": name, "lines": lines}
+        for name, lines in river_groups.items()
+        if lines
+    ]
 
     stations = []
     for station in station_payload.get("stations", []):
@@ -269,18 +280,22 @@ def main():
         ),
         "bbox": BBOX,
         "outline": outline,
-        "rivers": river_lines,
+        "rivers": river_groups,
         "cities": cities,
         "stations": stations,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    vertices = sum(len(r) for r in outline) + sum(len(r) for r in river_lines)
+    river_lines = sum(len(group["lines"]) for group in river_groups)
+    vertices = (
+        sum(len(r) for r in outline)
+        + sum(len(line) for group in river_groups for line in group["lines"])
+    )
     print(
         f"wrote {args.out}: {len(outline)} outline rings, "
-        f"{len(river_lines)} river lines, {vertices} vertices, "
-        f"{len(cities)} cities, {len(stations)} stations, "
-        f"{args.out.stat().st_size} bytes"
+        f"{len(river_groups)} rivers / {river_lines} lines, "
+        f"{vertices} vertices, {len(cities)} cities, "
+        f"{len(stations)} stations, {args.out.stat().st_size} bytes"
     )
 
 

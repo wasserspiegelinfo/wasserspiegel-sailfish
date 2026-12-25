@@ -222,10 +222,10 @@ new build). Then launch **Wasserspiegel** from the app grid.
 7. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city
-   orientation labels), OpenStreetMap river data
-   (`© OpenStreetMap contributors`, ODbL, simplified), and the station
-   catalog - no online tiles and no `QtLocation`/`QtPositioning`
-   dependency. Favorites/star toggles, GPS
+   orientation labels and river names shown when zoomed in),
+   OpenStreetMap river data (`© OpenStreetMap contributors`, ODbL,
+   simplified), and the station catalog - no online tiles and no
+   `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
    nearest lookup, shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
 8. The live combined service reports v0.3.0 via `/healthz`; unified

@@ -325,13 +325,17 @@ Item {
             if (data.rivers) {
                 ctx.beginPath()
                 for (var r3 = 0; r3 < data.rivers.length; ++r3) {
-                    var line = data.rivers[r3]
-                    if (line.length < 2) continue
-                    for (var k = 0; k < line.length; ++k) {
-                        var x3 = toX(line[k][0])
-                        var y3 = toY(line[k][1])
-                        if (k === 0) ctx.moveTo(x3, y3)
-                        else ctx.lineTo(x3, y3)
+                    var river = data.rivers[r3]
+                    var riverLines = river.lines || []
+                    for (var rl = 0; rl < riverLines.length; ++rl) {
+                        var line = riverLines[rl]
+                        if (line.length < 2) continue
+                        for (var k = 0; k < line.length; ++k) {
+                            var x3 = toX(line[k][0])
+                            var y3 = toY(line[k][1])
+                            if (k === 0) ctx.moveTo(x3, y3)
+                            else ctx.lineTo(x3, y3)
+                        }
                     }
                 }
                 ctx.lineWidth = 1.2
@@ -361,11 +365,11 @@ Item {
             var selected = mapView.selectedStationId
 
             // Subtle city dots and non-overlapping labels for orientation.
+            var placedLabels = []
             if (mapView.cities && mapView.cities.length > 0) {
                 var cityFontSize = Math.max(16, Math.round(Theme.fontSizeExtraSmall * 0.85))
                 ctx.font = cityFontSize + "px sans-serif"
                 ctx.textBaseline = "middle"
-                var placedLabels = []
                 for (var ci = 0; ci < mapView.cities.length; ++ci) {
                     var city = mapView.cities[ci]
                     if (!isFinite(city.latitude) || !isFinite(city.longitude))
@@ -399,6 +403,70 @@ Item {
                         placedLabels.push({ x: labelX, y: labelY, w: labelW, h: labelH })
                         ctx.fillStyle = Theme.rgba(Theme.primaryColor, 0.72)
                         ctx.fillText(label, labelX, csy)
+                    }
+                }
+            }
+
+            // River names appear at deeper zoom next to the visible river section.
+            if (mapView.zoom >= 2.0 && mapView.geometryData
+                    && mapView.geometryData.rivers) {
+                var riverFontSize = Math.max(14, Math.round(Theme.fontSizeExtraSmall * 0.72))
+                ctx.font = "italic " + riverFontSize + "px sans-serif"
+                ctx.textBaseline = "middle"
+                var riverGroups = mapView.geometryData.rivers
+                for (var rg = 0; rg < riverGroups.length; ++rg) {
+                    var riverGroup = riverGroups[rg]
+                    var riverName = riverGroup.name || ""
+                    if (riverName === "")
+                        continue
+                    var bestPoint = null
+                    var bestDist = Number.MAX_VALUE
+                    var groupLines = riverGroup.lines || []
+                    for (var gli = 0; gli < groupLines.length; ++gli) {
+                        var groupLine = groupLines[gli]
+                        for (var gi = 0; gi < groupLine.length; ++gi) {
+                            var point = groupLine[gi]
+                            var pwx = mapView.projectLon(point[0])
+                            var pwy = mapView.projectLat(point[1])
+                            var psx = screenW / 2 + (pwx - mapView.centerX) * scale
+                            var psy = screenH / 2 + (pwy - mapView.centerY) * scale
+                            if (psx < 0 || psy < 0 || psx > screenW || psy > screenH)
+                                continue
+                            var ddx = psx - screenW / 2
+                            var ddy = psy - screenH / 2
+                            var dist2 = ddx * ddx + ddy * ddy
+                            if (dist2 < bestDist) {
+                                bestDist = dist2
+                                bestPoint = { x: psx, y: psy }
+                            }
+                        }
+                    }
+                    if (bestPoint === null)
+                        continue
+                    var rLabelX = bestPoint.x + 6
+                    var rLabelY = bestPoint.y - riverFontSize * 0.55
+                    var rLabelW = riverName.length * riverFontSize * 0.52
+                    var rLabelH = riverFontSize
+                    var rOverlaps = false
+                    for (var rpi = 0; rpi < placedLabels.length; ++rpi) {
+                        var rRect = placedLabels[rpi]
+                        if (rLabelX < rRect.x + rRect.w && rLabelX + rLabelW > rRect.x
+                                && rLabelY < rRect.y + rRect.h
+                                && rLabelY + rLabelH > rRect.y) {
+                            rOverlaps = true
+                            break
+                        }
+                    }
+                    if (!rOverlaps && rLabelX + rLabelW < screenW - 2
+                            && rLabelY > 2) {
+                        placedLabels.push({
+                            x: rLabelX,
+                            y: rLabelY,
+                            w: rLabelW,
+                            h: rLabelH
+                        })
+                        ctx.fillStyle = Theme.rgba(Theme.highlightColor, 0.72)
+                        ctx.fillText(riverName, rLabelX, bestPoint.y)
                     }
                 }
             }
