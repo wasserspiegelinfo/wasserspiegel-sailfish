@@ -2,38 +2,54 @@
 
 ## ADDED Requirements
 
-### Requirement: Summary maps characteristic values and navigation state
+### Requirement: Summary maps finite characteristic values and metadata
 
-The client SHALL parse `characteristic_values` from station summaries into shortname, longname, unit, value, and optional valid-from/timespan/occurrence metadata, preserving API order and tolerating a missing or empty array. It SHALL also parse optional `navigation_state` strings, normalize absent or unrecognized states to `unknown`, and never recompute navigation states locally.
+The client SHALL parse optional `characteristic_values` (missing, null, or array) into shortname, longname, unit, finite value, and optional metadata, preserving API order. Entries with empty shortname or missing/null/non-finite value SHALL be dropped without failing the summary, never defaulted to zero; an empty longname is allowed and the UI falls back to shortname.
 
 #### Scenario: Full characteristic values map with metadata
-- **WHEN** a summary contains `characteristic_values` entries with shortname, longname, unit, value, and optional `valid_from`, `timespan_start`, `timespan_end`, or `occurrences`
-- **THEN** the dashboard-facing model contains every entry in API order with all present metadata preserved
+- **WHEN** a summary contains `characteristic_values` entries with shortname, longname, unit, finite value, and optional `valid_from`, `timespan_start`, `timespan_end`, or `occurrences`
+- **THEN** the model contains every valid entry in API order with all present metadata preserved
 
-#### Scenario: Missing or empty characteristic values
-- **WHEN** a summary omits `characteristic_values` or returns an empty array
-- **THEN** the mapped model contains an empty characteristic list without failing the summary load
+#### Scenario: Missing, null, or empty characteristic values
+- **WHEN** a summary omits `characteristic_values`, returns `null`, or returns an empty array
+- **THEN** parsing succeeds with an empty characteristic list and the rest of the summary still maps
+
+#### Scenario: Invalid characteristic entries are dropped individually
+- **WHEN** an array contains an entry with empty shortname, null/missing value, or non-finite value alongside valid entries
+- **THEN** only invalid entries are dropped, valid entries remain in order, and the whole summary still succeeds
+
+#### Scenario: Empty longname remains usable
+- **WHEN** a characteristic entry has a valid shortname/value but an empty or missing longname
+- **THEN** the entry is preserved with its empty longname and the UI can display the shortname without inventing a description
+
+### Requirement: Summary passes server navigation state through
+
+The client SHALL parse optional `navigation_state.state_mnw_mhw` and `state_nsw_hsw` from the server, normalize missing, null, empty, or unrecognized values to `unknown`, and never recompute navigation states locally from thresholds or observation freshness.
 
 #### Scenario: Navigation state is passed through from server
-- **WHEN** a summary returns `navigation_state` values `low`, `normal`, `high`, or `unknown` for `state_mnw_mhw` and `state_nsw_hsw`
-- **THEN** the model exposes those server-computed states verbatim without recalculating them from thresholds
+- **WHEN** a summary returns `navigation_state` values `low`, `normal`, `high`, or `unknown`
+- **THEN** the model exposes those server-computed states verbatim without recalculating them locally
 
 #### Scenario: Missing or unrecognized navigation state
-- **WHEN** `navigation_state` is absent or contains an unrecognized value
-- **THEN** the affected state is mapped to `unknown`
+- **WHEN** `navigation_state` is missing, null, not an object, or contains an unrecognized/missing state value
+- **THEN** the affected state maps to `unknown`
+
+#### Scenario: No local threshold recomputation
+- **WHEN** thresholds and latest values would classify differently from the server-provided navigation state
+- **THEN** the app keeps the server state and does not override it with a client-side calculation
 
 ### Requirement: Station summary cache round-trips gauge context
 
-The station summary cache SHALL persist and restore characteristic values with their metadata and the normalized navigation state. Legacy cached summaries missing these fields SHALL load successfully as empty characteristic values and unknown navigation states instead of being treated as corrupt.
+The station summary cache SHALL persist and restore finite characteristic values with metadata and normalized navigation states. Legacy cached summaries missing these fields, or payloads with explicit null fields, SHALL load as empty characteristics and `unknown` navigation states instead of being treated as corrupt.
 
 #### Scenario: Cached gauge context round-trips
-- **WHEN** a summary containing characteristic values with metadata and navigation states is cached and loaded offline
-- **THEN** the loopback restore preserves every characteristic value, its metadata, and both navigation states
+- **WHEN** a summary containing finite characteristic values with metadata and navigation states is cached and loaded offline
+- **THEN** the round-trip restore preserves every characteristic value, its metadata, and both navigation states
 
 #### Scenario: Legacy cached summary without gauge fields
-- **WHEN** a cached summary was written before characteristic values and navigation states were added to the model
+- **WHEN** a cached summary was written before characteristic values and navigation states existed
 - **THEN** loading succeeds with an empty characteristic list and `unknown` navigation states
 
-#### Scenario: Cached navigation state includes unknown values
-- **WHEN** a cached summary has unknown or missing navigation states
-- **THEN** cache round-trip restores them as `unknown` rather than failing deserialization
+#### Scenario: Null or unknown cached gauge fields
+- **WHEN** a cached summary contains explicit null arrays/states or unknown navigation states
+- **THEN** cache loading succeeds and restores empty characteristics and `unknown` states rather than failing deserialization
