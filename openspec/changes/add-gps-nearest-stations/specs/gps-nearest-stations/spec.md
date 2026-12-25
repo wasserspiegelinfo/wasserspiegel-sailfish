@@ -2,97 +2,145 @@
 
 ## Purpose
 
-Defines explicit, privacy-preserving one-shot GPS lookup for finding the closest stations, including timing/hint rules, ranked nearby results, actionable error states, and the required Sailjail and Qt Positioning configuration.
+Defines explicit, privacy-preserving one-shot GPS lookup for finding the closest stations, including timing/hint rules, ranked nearby results, actionable error states, page ownership, and the required Sailjail and Qt Positioning configuration.
 
 ## ADDED Requirements
 
 ### Requirement: GPS lookup is explicit, one-shot, and privacy-preserving
 
-The app SHALL request location only after the user taps the map GPS button or the picker's GPS action, SHALL request one fresh fix with a 15 s timeout with no launch/background/continuous tracking, SHALL stop and release acquisition on fix, timeout, cancel, page exit, or app backgrounding, and SHALL keep raw coordinates only in memory without persisting or logging them.
+The app SHALL start location acquisition only after the user taps the map GPS button or picker GPS action (the OS launcher may check declared permissions at launch), SHALL request one fix with an app-owned 15 s deadline and no launch/background tracking, SHALL stop/release acquisition on fix, timeout, cancel, page exit, or backgrounding, and SHALL keep raw coordinates out of app QSettings/cache/logs/network.
 
 #### Scenario: Map GPS action starts locating
 - **WHEN** the user taps the map bottom-left GPS locate button
-- **THEN** a locating state is shown and exactly one fresh fix request starts (subject to the last-known hint rule)
+- **THEN** a locating state with a visible Cancel action is shown and one lookup starts
 
 #### Scenario: Picker GPS action starts locating
-- **WHEN** the user activates the GPS action in the station picker
-- **THEN** the same one-shot lookup flow starts and the picker shows a locating state
+- **WHEN** the user activates Nearby stations (GPS) in the station picker
+- **THEN** the same one-shot lookup starts and the picker shows a locating state with Cancel
 
-#### Scenario: No location request on launch or in background
-- **WHEN** the app launches, the map opens, or the app is backgrounded without an explicit GPS tap
-- **THEN** no location source is started and no location permission request or background tracking occurs
+#### Scenario: No location acquisition on launch or in background
+- **WHEN** the app is launched from the app grid or backgrounded without an explicit GPS tap
+- **THEN** the app itself does not start position acquisition or background tracking (launcher permission checks are OS behavior)
 
 #### Scenario: Acquisition stops on cancel or page exit
-- **WHEN** the user cancels the lookup, leaves the page, or backgrounds the app while locating
-- **THEN** the active position source is stopped/released and no late update changes the UI
+- **WHEN** the user cancels, leaves the page, or backgrounds the app while locating
+- **THEN** the position source is invalidated/released immediately and late updates cannot change UI state
 
-#### Scenario: Coordinates are not persisted or logged
-- **WHEN** a location fix is obtained and results are shown
-- **THEN** raw latitude/longitude/accuracy are not written to QSettings, station/overview caches, or debug logs, and manual station/search behavior is unaffected
+#### Scenario: App does not store, log, or transmit raw coordinates
+- **WHEN** a fix is obtained and results are shown
+- **THEN** raw latitude/longitude/accuracy are not written by Wasserspiegel to QSettings, station/overview caches, app logs, or API payloads; docs note that the system GeoClue provider may maintain its own last-fix cache outside the app
 
-### Requirement: Recent last-known positions act as a hint while a fresh fix is requested
+### Requirement: Recent last-known positions hint while a fresh fix is requested
 
-When a lookup starts, the app SHALL use a valid last-known position no older than 5 minutes to show immediate hint results while still requesting one fresh fix; a fresh valid fix SHALL replace the hint, and if the fresh request times out the app SHALL keep the recent hint results. Older, invalid, or missing last-known positions SHALL be ignored.
-
-#### Scenario: Fresh fix replaces hint
-- **WHEN** a recent last-known position hint is shown and a fresh fix arrives before timeout
-- **THEN** the user position and nearby results update to the fresh fix and the refining/hint state clears
+On lookup start the app SHALL use a valid last-known fix ≤5 min old only as an immediate hint while still requesting a fresh fix; any update is fresh only when its fix timestamp is not older than the request start window (not merely because positionUpdated fired), stale/invalid updates SHALL NOT be treated as fresh, a fresh fix SHALL replace the hint, and the app-owned 15 s deadline SHALL keep a recent hint on expiry or report timeout without a hint.
 
 #### Scenario: Recent last-known hint shown immediately
 - **WHEN** the lookup starts and the platform supplies a valid last-known position ≤5 minutes old
-- **THEN** the map/picker can show hint results immediately while the fresh fix request is still pending
+- **THEN** hint results can show immediately while the fresh request is pending
 
-#### Scenario: Timeout keeps a recent hint
-- **WHEN** the fresh fix request times out and a recent last-known hint was already applied
-- **THEN** the hint results remain displayed with a non-blocking hint/refining-ended state and Retry is available
+#### Scenario: Fresh fix replaces hint
+- **WHEN** a fresh valid fix arrives before the app deadline
+- **THEN** user position and nearby results update to the fresh fix and the hint state clears
+
+#### Scenario: Stale or invalid update is not fresh
+- **WHEN** positionUpdated delivers invalid data or a cached/stale timestamp older than the request start window
+- **THEN** it is ignored as fresh (or kept only as an eligible recent hint) and the app keeps waiting for a fresh fix or deadline
+
+#### Scenario: Deadline keeps a recent hint or reports timeout
+- **WHEN** the app-owned 15 s deadline expires without a fresh fix
+- **THEN** recent hint results remain with a non-blocking hint-ended state if present; otherwise a timeout error with Retry is shown
 
 #### Scenario: Stale or missing last-known position is ignored
-- **WHEN** the last-known position is older than 5 minutes, invalid, or absent
-- **THEN** it is ignored and the app waits for the fresh fix or reports a timeout error
+- **WHEN** the last-known position is older than 5 minutes, future/invalid, or absent
+- **THEN** it is ignored and only a fresh fix can populate results
 
 ### Requirement: Top-3 nearest stations are ranked by distance
 
-On a valid fix, the app SHALL compute up to three distinct closest stations from finite station coordinates in the cached station catalog or bundled station-location fallback, sorted by ascending great-circle distance with km values and deterministic station-id tie-breaking, skipping missing or non-finite coordinates and avoiding duplicate IDs.
+On a valid fix, the app SHALL rank up to three distinct closest stations by ascending great-circle distance with km values and deterministic station-id tie-breaking from usable geolocated records in cached catalog or bundled metadata, SHALL skip missing/non-finite/out-of-range coordinates, SHALL include coordinates/metadata for neutral preview when not in the overview, and SHALL clamp float roundoff in distance math.
 
 #### Scenario: Stations are sorted by distance
-- **WHEN** a valid fix is available with at least three geolocated stations
-- **THEN** the app returns the three closest stations in ascending km order with distance values
+- **WHEN** a valid fix has at least three geolocated stations
+- **THEN** the app returns the three closest stations in ascending km order with known/accepted distance values
 
-#### Scenario: Missing coordinates and duplicates are skipped
-- **WHEN** some stations lack finite coordinates or duplicate IDs exist
-- **THEN** those entries are skipped and the top-3 list contains distinct geolocated stations
+#### Scenario: Missing or invalid coordinates are skipped
+- **WHEN** candidate stations include missing, non-finite, or out-of-range coordinates or duplicate IDs
+- **THEN** unusable/duplicate entries are skipped and the top-3 list has distinct usable stations
 
-#### Scenario: Deterministic tie handling
-- **WHEN** two candidate stations have the same distance
-- **THEN** ordering is deterministic by station id and the result is limited to three stations
+#### Scenario: Deterministic tie and duplicate handling
+- **WHEN** two distinct stations tie in distance or duplicate IDs carry differing coordinates
+- **THEN** deduplication and ordering are deterministic (station id tie-break) and limited to three results
 
 #### Scenario: Bundled metadata fallback works offline
-- **WHEN** the network/catalog cache is unavailable but bundled station locations exist
-- **THEN** nearby ranking still works from the bundled locations
+- **WHEN** network/catalog cache is unavailable but bundled station locations have usable coordinates
+- **THEN** nearby ranking works from bundled locations
+
+#### Scenario: Result metadata supports catalog-only preview
+- **WHEN** a nearby result station is absent from the current map overview
+- **THEN** the result carries enough id/name/water/coordinates metadata for the map to highlight/preview it neutrally and commit it
 
 #### Scenario: No station metadata available
-- **WHEN** no cached or bundled station coordinates are available
-- **THEN** the app reports an actionable station-catalog-unavailable error and keeps manual search/map available
+- **WHEN** no cached or bundled usable station coordinates exist
+- **THEN** an actionable station-catalog-unavailable error is shown and manual search/map remain available
 
-### Requirement: Location failures provide actionable guidance and manual fallback
+### Requirement: Location accuracy and distance labels are explicit
 
-The app SHALL map positioning failures to actionable in-app messages with Retry — permission denied/revoked, Positioning disabled/unavailable, unknown/unavailable source, timeout/no fix, and empty station metadata — SHALL keep manual search and the existing map-center nearest action usable, and SHALL NOT rely on an unverified Settings deep-link or crash.
+The app SHALL display a distance value in km for each nearby result and SHALL show an accuracy label whenever a finite non-negative HorizontalAccuracy attribute is present; missing accuracy SHALL be omitted rather than shown as 0 m, and GPS distance labels SHALL say from your location distinct from map-center distance labels.
 
-#### Scenario: Positioning permission denied or revoked
-- **WHEN** the positioning source reports access/permission failure
-- **THEN** the UI explains that Positioning must be enabled for Wasserspiegel in Sailfish Settings and offers Retry while manual search remains available
+#### Scenario: Accuracy present
+- **WHEN** a fix includes a finite non-negative HorizontalAccuracy in metres
+- **THEN** the UI displays an accuracy label (e.g. ±X m) alongside locating/result context
 
-#### Scenario: Positioning disabled or service unavailable
-- **WHEN** the positioning source reports a closed/disabled service or no usable source
-- **THEN** the UI shows an actionable unavailable/disabled message with Retry and the app does not crash
+#### Scenario: Accuracy missing
+- **WHEN** a fix has no HorizontalAccuracy attribute or an invalid/non-finite value
+- **THEN** no accuracy label is shown and the result remains usable
+
+#### Scenario: GPS distance label differs from map-center
+- **WHEN** the preview card is populated from a GPS nearby result
+- **THEN** the distance is labelled relative to your location, not “from map center”
+
+### Requirement: Location failures provide combined actionable guidance and manual fallback
+
+The app SHALL map positioning failures and ambiguous provider outcomes to actionable in-app guidance with Retry — permission denied/revoked, Positioning disabled/unavailable/source setup failure, timeout/no fix, and empty metadata — SHALL combine Settings guidance when the exact cause is ambiguous, SHALL keep manual search/map-center nearest usable, and SHALL NOT rely on an unverified Settings deep-link or crash.
+
+#### Scenario: Permission denied or revoked
+- **WHEN** positioning reports access denial or permission has been revoked
+- **THEN** the UI explains enabling Positioning for Wasserspiegel in Sailfish Settings, offers Retry, and keeps manual search/map available
+
+#### Scenario: Disabled, unavailable, or ambiguous provider failure
+- **WHEN** the provider reports Closed/UnknownSource/setup failure or a lookup times out without a clear cause
+- **THEN** the UI shows combined actionable Positioning/service guidance with Retry and does not crash
 
 #### Scenario: Timeout with no fix or hint
-- **WHEN** the fresh request times out with no recent hint available
-- **THEN** the UI shows a no-location/no-fix message with Retry and leaves manual search/map selection usable
+- **WHEN** the 15 s deadline expires with no recent hint
+- **THEN** the UI shows a no-location/no-fix message with Retry and leaves manual options usable
 
 #### Scenario: Catalog unavailable during lookup
-- **WHEN** a valid fix arrives but no cached or bundled station metadata is available
-- **THEN** the app shows the station-catalog-unavailable message with Retry and does not drop the manual station options
+- **WHEN** a valid fix arrives but no usable cached/bundled station metadata exists
+- **THEN** the UI shows station-catalog-unavailable guidance with Retry and does not drop manual options
+
+#### Scenario: Fresh install and upgrade permission checks
+- **WHEN** a fresh install or upgraded app is launched from the app grid and location is denied/revoked
+- **THEN** the app handles the OS permission state without crashing, shows guidance, and documents/verifies whether relaunch is needed before Retry works
+
+### Requirement: GPS lookup state is scoped to the initiating page
+
+Each map or picker lookup SHALL publish results/centering only to the initiating page: a picker lookup SHALL NOT recenter the covered map, leaving the picker SHALL cancel/clear picker-visible results, map Back SHALL preserve its viewport/preview, API-client swaps SHALL cancel/clear location state, and a fix arriving before station metadata SHALL wait and rank when usable metadata arrives without reacquiring GPS or publishing after cancel.
+
+#### Scenario: Picker lookup does not move map
+- **WHEN** the user looks up nearby stations from the picker and returns to the map
+- **THEN** the map keeps its prior viewport/preview and does not show picker results as map results
+
+#### Scenario: Leaving picker clears picker results
+- **WHEN** the picker is closed or reopened after a picker lookup
+- **THEN** stale picker-visible nearby results are cleared and no late callback from the cancelled request updates it
+
+#### Scenario: Fix arrives before station metadata
+- **WHEN** a valid fix completes before catalog/bundled metadata is loaded
+- **THEN** the same active request ranks and publishes when usable metadata arrives without restarting GPS or publishing after cancellation
+
+#### Scenario: API client swap clears location state
+- **WHEN** the API base/client is swapped successfully
+- **THEN** any active lookup is cancelled and nearby/user-location result state is cleared until a new explicit lookup
 
 ### Requirement: Sailjail permission and Qt Positioning dependencies are configured
 
