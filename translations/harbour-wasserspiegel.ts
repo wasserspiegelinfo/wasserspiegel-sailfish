@@ -344,10 +344,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Trend: %1 · Reference level: %2 · 90-day range: %3</source>
         <translation type="unfinished"></translation>
     </message>

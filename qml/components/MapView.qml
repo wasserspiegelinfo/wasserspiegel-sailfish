@@ -352,7 +352,7 @@ Item {
             var scale = mapView.baseScale * mapView.zoom
             if (scale <= 0)
                 return
-            var markerRadius = Math.min(6.5, 4.0 + (mapView.zoom - 1.0) * 0.9)
+            var markerRadius = Math.min(8.0, 4.0 + (mapView.zoom - 1.0) * 0.8)
             var screenW = width
             var screenH = height
             var margin = markerRadius + 8
