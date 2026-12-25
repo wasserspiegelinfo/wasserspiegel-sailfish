@@ -36,9 +36,9 @@
 
 Device verification results so far (Sailfish OS 5.1, aarch64):
 - Passed: package install/upgrade, no GPS on launch, map GPS icon + visible picker GPS icon/PullDown menu (both trigger lookup), fresh fix centers map with user marker/accuracy/top-3 nearby list, nearby list close button dismisses list, nearby row preview/card/close returns to list, "from your location" distance label, map-center menu label, picker nearby list/selection/dashboard, revoked Location permission guidance + Retry, timeout guidance + Retry, recent hint state + Retry, no raw coordinates in QSettings/logs.
-- Remaining device-only edge checks: out-of-bounds fix notice, catalog-only neutral preview surviving refresh, pending-metadata settlement, cancel during slow acquisition, repeated taps/late callbacks/client swap, query whitespace/one-char interactions, German UI spot-check. These paths are covered by code review/unit tests where applicable and left explicit here.
+- Remaining device-only edge checks: out-of-bounds fix notice, catalog-only neutral preview surviving refresh, pending-metadata settlement, cancel during slow acquisition, repeated taps/late callbacks/client swap, query whitespace/one-char interactions, German UI spot-check. These paths are covered by code review/unit tests where applicable and tracked in GitHub issue #10. First-lookup GeoClue timeout/hint behavior is tracked in #11; landscape/short-viewport panel layout in #12.
 
 ## Workflow follow-up
 
-- Run plan review and PR review (open-code-review/Kimi as requested by the user) before merging; archive the change after implementation, device verification, and review fixes.
+- PR #9 merged after OCR and Gemini 4 Neon reviews; plan archived on 2026-12-25. Follow-ups: #10, #11, #12.
 - Re-check on-device Positioning permission/GeoClue behavior and exact Qt Positioning RPM dependency wording if Sailfish/Harbour SDK rules change.
