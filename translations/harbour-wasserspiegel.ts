@@ -304,10 +304,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Catalog fallback - map overview unavailable</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Cached - data from %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -369,6 +365,10 @@
     </message>
     <message>
         <source>%1 km from map center</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fallback stations - map overview unavailable</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
