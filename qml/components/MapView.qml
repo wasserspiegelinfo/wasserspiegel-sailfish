@@ -513,6 +513,7 @@ Item {
         property double startPinchX: 0
         property double startPinchY: 0
         onPinchStarted: {
+            mapView.lastPinchTime = Date.now()
             startZoom = mapView.zoom
             startCenterX = mapView.centerX
             startCenterY = mapView.centerY
@@ -520,6 +521,7 @@ Item {
             startPinchY = pinch.center.y
         }
         onPinchUpdated: {
+            mapView.lastPinchTime = Date.now()
             var nextZoom = Math.max(mapView.minZoom, Math.min(mapView.maxZoom, startZoom * pinch.scale))
             if (nextZoom <= 0)
                 return
@@ -536,7 +538,10 @@ Item {
             mapView.scheduleMarkerRepaint()
             mapView.emitViewportChanged()
         }
-        onPinchFinished: markersCanvas.requestPaint()
+        onPinchFinished: {
+            mapView.lastPinchTime = Date.now()
+            markersCanvas.requestPaint()
+        }
 
         MouseArea {
             id: mapMouseArea
@@ -570,7 +575,7 @@ Item {
                 }
             }
             onReleased: {
-                if (!moved) {
+                if (!moved && Date.now() - mapView.lastPinchTime > 250) {
                     var station = mapView.visibleStationAt(pressX, pressY)
                     if (station)
                         mapView.stationTapped(station.id)
