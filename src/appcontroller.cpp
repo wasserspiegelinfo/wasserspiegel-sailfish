@@ -882,7 +882,8 @@ QVariantList AppController::mapStationDataToVariantList() const
         item.insert(QStringLiteral("datum"), rustString(s.datum));
         item.insert(QStringLiteral("hasLatest"), s.has_latest);
         item.insert(QStringLiteral("latestValue"), s.latest_value);
-        item.insert(QStringLiteral("measuredAtMs"), s.measured_at_ms);
+        item.insert(QStringLiteral("measuredAtMs"),
+                    static_cast<qlonglong>(s.measured_at_ms));
         item.insert(QStringLiteral("unit"), rustString(s.unit));
         item.insert(QStringLiteral("change1Day"), s.change_1day);
         item.insert(QStringLiteral("change3Day"), s.change_3day);
@@ -890,8 +891,10 @@ QVariantList AppController::mapStationDataToVariantList() const
         item.insert(QStringLiteral("hasStats"), s.has_stats);
         item.insert(QStringLiteral("statsMin"), s.stats_min);
         item.insert(QStringLiteral("statsMax"), s.stats_max);
-        item.insert(QStringLiteral("statsStartMs"), s.stats_start_ms);
-        item.insert(QStringLiteral("statsEndMs"), s.stats_end_ms);
+        item.insert(QStringLiteral("statsStartMs"),
+                    static_cast<qlonglong>(s.stats_start_ms));
+        item.insert(QStringLiteral("statsEndMs"),
+                    static_cast<qlonglong>(s.stats_end_ms));
         item.insert(QStringLiteral("statsObservationCount"),
                     static_cast<qlonglong>(s.stats_observation_count));
         item.insert(QStringLiteral("trendStatus"), rustString(s.trend_status));
