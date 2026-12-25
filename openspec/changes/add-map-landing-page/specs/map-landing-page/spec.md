@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Defines the map-first landing experience: an offline Germany/river vector map with station markers and trend colors, a selected-station preview card, quick access to recent stations, map-center nearest lookup, and explicit loading, offline, and error states.
+Defines the map-first landing experience: an offline Germany/river vector map with station markers and trend colors, a selected-station preview card, quick access to recent stations, map-center nearest lookup, and explicit loading, offline, freshness, timeout, and error states.
 
 ## ADDED Requirements
 
 ### Requirement: Map is the root landing screen and preserves state across detail navigation
 
-The app SHALL open the map landing page as its initial page on fresh installs and subsequent launches, showing a Germany overview without auto-zoom; the station dashboard SHALL be pushed only for a selected station, and the map's viewport and preview selection SHALL survive a dashboard visit and Back.
+The app SHALL open the map landing page as its initial page on fresh installs and subsequent launches, showing a Germany overview without auto-zoom; the dashboard SHALL be pushed only for a selected station, saved-station data SHALL still refresh for the cover, and the map's viewport and preview selection SHALL survive a dashboard visit and Back.
 
 #### Scenario: Fresh install opens map
 - **WHEN** the app launches with no saved station or recents
@@ -16,11 +16,15 @@ The app SHALL open the map landing page as its initial page on fresh installs an
 
 #### Scenario: Subsequent launch opens map with saved station
 - **WHEN** the app launches with a saved last station and recents
-- **THEN** the map landing page is shown at the Germany overview without auto-zoom, and the saved last/recent stations are available in the quick-access strip and as cached map markers
+- **THEN** the map landing page is shown at the Germany overview without auto-zoom, the saved last/recent stations are available in the quick-access strip and as cached map markers, and the saved station's cached/live data still refreshes so the cover shows its reading
 
 #### Scenario: Missing or cleared selection shows map prompt
 - **WHEN** a saved station is cleared because it is missing or unresolvable
 - **THEN** the app remains on the map landing page with a pick-station prompt and the cover shows its no-station placeholder instead of opening a demo-data dashboard
+
+#### Scenario: Station missing while dashboard is on top
+- **WHEN** a summary request for the open dashboard returns a genuine station-not-found error
+- **THEN** the app clears the invalid selection, closes the dashboard back to the map landing page with a pick-station prompt, removes the saved station settings, and leaves the cover on its no-station placeholder without demo readings
 
 #### Scenario: Back from dashboard restores map state
 - **WHEN** the user opens a station dashboard from the map and then navigates back
@@ -60,15 +64,19 @@ The map SHALL render a bundled simplified Germany outline and major river lines 
 
 ### Requirement: Map markers and legend reflect API trend status with accessible cues
 
-The map SHALL derive marker colors and legend states from the API `trend_status` values (`rising`, `falling`, `stable`, `unknown`) without recomputing trends locally, SHALL pair every state with a non-color cue (directional icon/arrow or explicit label), SHALL use a color-blind-safe palette, and SHALL render stale, no-data, non-collectable, and inactive stations as neutral/unknown rather than as a false trend.
+The map SHALL derive marker colors and legend states from the API `trend_status` (`rising`, `falling`, `stable`, `unknown`) without recomputing trends locally, SHALL pair every state with a non-color cue, SHALL use a color-blind-safe palette, and SHALL render stale, no-data, non-collectable, inactive, or unrecognized statuses as neutral `unknown`; the legend SHALL explain the API's ±5 cm/24 h stable band.
 
 #### Scenario: Trend statuses map to marker states and legend
 - **WHEN** overview stations report `rising`, `falling`, `stable`, or `unknown` trend statuses
-- **THEN** markers use the corresponding color and non-color cue, and the legend describes all four states
+- **THEN** markers use the corresponding color and non-color cue, and the legend describes all four states including the ±5 cm/24 h stable band
 
 #### Scenario: Stale or missing data is neutral
 - **WHEN** a station has `latest: null`, `is_stale: true`, `is_collectable: false`, or an `unknown` trend status
 - **THEN** its marker and card use the neutral unknown/no-data state and never display a rising or falling state
+
+#### Scenario: Unrecognized or missing status normalizes to unknown
+- **WHEN** the overview returns an absent or unrecognized `trend_status` value
+- **THEN** the station still parses and renders with the neutral `unknown` marker state rather than failing the map load
 
 #### Scenario: Legend is readable without relying on color alone
 - **WHEN** the legend is viewed in either Sailfish theme or by a color-blind user
@@ -80,23 +88,31 @@ The map SHALL derive marker colors and legend states from the API `trend_status`
 
 ### Requirement: Overview station data is shown as provided by the API
 
-The app SHALL map overview fields from `GET /api/v1/map/overview?period=P90D` as returned, SHALL display `level_status` as reference-level state and `range_status` as 90-day range state without recomputing either locally, SHALL display unavailable placeholders for missing latest, trend, stats, or status values instead of zero or a false normal state, and SHALL qualify centimeter values with the station datum when it is not the default gauge datum.
+The app SHALL render overview fields from `GET /api/v1/map/overview?period=P90D` without recomputing statuses, SHALL show unavailable placeholders for missing latest/trend/stats/status values instead of zero or false states, SHALL qualify cm with the datum only when a recognized non-gauge datum is present, and SHALL keep measurement, data-generated, and fetch/cache times distinct.
 
 #### Scenario: Station with full overview data renders
 - **WHEN** the overview contains a station with latest value, 24 h/3 d/7 d trends, stats, and statuses
 - **THEN** the card displays the latest level/unit, 24 h delta, trend/level/range status labels, measurement timestamp, and 90-day range context from the response
 
-#### Scenario: Station with missing values
-- **WHEN** the overview station has null latest, empty trend, or null stats
+#### Scenario: Station with missing or partial values
+- **WHEN** the overview station has null latest, an empty or partial trend object, null stats, or an absent status
 - **THEN** the affected card fields and statuses show unavailable/neutral placeholders rather than `0 cm`, `stable`, or `normal`
 
 #### Scenario: Normalnull datum is identified
 - **WHEN** an overview station reports `datum: "normalnull"`
 - **THEN** the card labels its centimeter value as relative to Normalnull rather than presenting it identically to a gauge datum
 
+#### Scenario: Absent or null datum key is accepted
+- **WHEN** the deployed overview response omits the `datum` key or returns `datum: null`
+- **THEN** the payload parses successfully and the card shows the standard centimeter label without a Normalnull qualifier
+
+#### Scenario: Measurement, data-generated, and fetch times stay distinct
+- **WHEN** a station has a measurement timestamp, the response has `generated_at`, and the app has a local fetch/cache timestamp
+- **THEN** the card's measurement label uses the station's latest observation timestamp, the map freshness timestamp uses `generated_at`, and cache/offline behavior uses the fetch/cache state without conflating the three
+
 ### Requirement: Tapping a marker previews the station without committing selection
 
-Tapping a map marker or selecting it through the nearest action SHALL show it as a preview in the station card without changing the saved last station or recent-station list; the card SHALL show name, river, latest level/unit/datum where known, 24 h delta, trend/level/range statuses, measurement time, stale/no-data state, and distance when produced by the nearest action.
+Tapping a map marker or selecting it through the nearest action SHALL show it as a preview in the station card without changing the saved last station or recent-station list; the card SHALL show name, river, latest level/unit/datum where known, 24 h delta, trend/level/range statuses, measurement time, stale/no-data state, and distance when produced by the nearest action, and SHALL clear or disable a preview whose station disappears after a refresh.
 
 #### Scenario: Marker tap shows preview card
 - **WHEN** the user taps a station marker
@@ -109,6 +125,10 @@ Tapping a map marker or selecting it through the nearest action SHALL show it as
 #### Scenario: Preview shows distance after nearest
 - **WHEN** the preview station was chosen by the nearest action
 - **THEN** the card shows the distance in kilometers from the map center used for the lookup
+
+#### Scenario: Preview disappears after refresh
+- **WHEN** the overview refresh or fallback switch no longer contains the previewed station
+- **THEN** the preview card closes or is disabled and does not show stale values for a station absent from the map data
 
 ### Requirement: Open details commits the selection and opens the dashboard
 
@@ -124,19 +144,27 @@ The station card's "Open details" action SHALL commit the previewed station thro
 
 ### Requirement: Quick-access strip shows recent and last stations
 
-The map SHALL show a persistent quick-access strip of cached recent/last stations (deduplicated, preserving the existing cap of three), SHALL hide the strip when there are no eligible stations, SHALL provide a secondary locate action that centers/highlights the station on the map and opens its preview card, and SHALL keep the strip usable from cached metadata while offline.
+The map SHALL show a persistent quick-access strip built from the saved last station and cached recent stations (deduplicated, cap of three), including the saved last station even when recents are empty, SHALL hide the strip when empty, SHALL provide secondary Locate only when the station is on the map with finite coordinates, and SHALL keep the strip usable from cached metadata offline.
 
 #### Scenario: Strip lists deduplicated recents
 - **WHEN** recents contain the saved last station and other recent stations
 - **THEN** each station appears once in the strip, ordered most recent first, with no duplicate of the last station
+
+#### Scenario: Saved last station appears with empty recents
+- **WHEN** a saved last station exists but the recent-station list is empty or does not contain it
+- **THEN** the saved last station is included in the quick-access strip without duplicating it later
 
 #### Scenario: Empty strip is hidden
 - **WHEN** there are no recent or saved stations, or legacy entries are still unresolved
 - **THEN** no empty quick-access strip is shown
 
 #### Scenario: Secondary locate centers the station
-- **WHEN** the user activates the locate action on a quick-access chip
+- **WHEN** the user activates the locate action on a quick-access chip whose station is on the map
 - **THEN** the map centers on that station, highlights it, and opens its preview card
+
+#### Scenario: Locate is disabled for unmapped stations
+- **WHEN** a quick-access station has missing coordinates or is absent from the map data
+- **THEN** its locate action is hidden or disabled while its primary tap still commits and opens the dashboard
 
 #### Scenario: Quick access works offline
 - **WHEN** the network is unavailable but cached station metadata exists
@@ -144,11 +172,19 @@ The map SHALL show a persistent quick-access strip of cached recent/last station
 
 ### Requirement: Map-center nearest finds the closest geolocated station
 
-A map action SHALL find the single closest station with finite coordinates to the current map center using great-circle distance, SHALL center and highlight that station, show it in the preview card, and display its distance in kilometers; it SHALL show an actionable message when no geolocated station exists and SHALL not request GPS or location permission.
+A map action SHALL find the single closest station with finite coordinates to the current map center using great-circle distance among stations displayed on the map (overview or catalog fallback), SHALL center and highlight that station, show it in the preview card with distance in kilometers, SHALL show an actionable message when none exists, and SHALL not request GPS or location permission.
 
 #### Scenario: Nearest station is found
 - **WHEN** the user triggers the nearest action with stations having valid coordinates available
 - **THEN** the closest station to the map center is centered, highlighted, previewed in the card, and shown with its distance in kilometers
+
+#### Scenario: Nearest works with catalog fallback
+- **WHEN** only neutral catalog-fallback stations are displayed on the map
+- **THEN** the nearest action still finds the closest geolocated station and previews its basic station information with unavailable data placeholders
+
+#### Scenario: Nearest includes stations without current data
+- **WHEN** the closest geolocated station has no current latest value or is non-collectable
+- **THEN** it is still returned as the closest station and previewed as a neutral no-data card
 
 #### Scenario: No geolocated stations available
 - **WHEN** the nearest action runs and no station has finite coordinates
@@ -160,51 +196,71 @@ A map action SHALL find the single closest station with finite coordinates to th
 
 ### Requirement: Map loading, offline cache, freshness, and error states are explicit
 
-The map SHALL show a loading state when no cached overview exists, SHALL display cached overview immediately when available, SHALL refresh the overview on map open when the cache is older than one hour and on manual pull-down refresh, SHALL show an explicit stale/cached freshness indicator, and SHALL preserve cached markers and quick access when offline; failed or invalid overview loads SHALL never replace a complete cached overview.
+The map SHALL show loading when no cache exists, display cached overview immediately, refresh when the map/app becomes active if the cache is older than one hour (treating negative age as stale) and on manual pull-down, show data-generated time separately from cached/offline notice, keep cached or catalog-fallback data on failure/timeout, and never cache invalid responses.
 
 #### Scenario: First load without cache
 - **WHEN** the map opens with no cached overview and the fetch is in progress
 - **THEN** a loading indicator is shown and no false empty-success state is displayed
 
 #### Scenario: Cached overview shown immediately
-- **WHEN** the map opens with a cached overview
-- **THEN** cached markers and quick access are displayed immediately while freshness is shown and a refresh runs only when the cache is older than one hour or the user requests it
+- **WHEN** the map opens with a cached overview younger than one hour
+- **THEN** cached markers and quick access are displayed immediately with the data-generated time and no refresh is started until activation/age rules or manual refresh require it
 
-#### Scenario: Offline uses cached overview
-- **WHEN** the overview refresh fails with network or server error while a cached overview exists
-- **THEN** the cached stations remain on the map with an explicit cached/freshness notice and no partial or empty overview replaces them
+#### Scenario: Stale cache refreshes on activation
+- **WHEN** the map page becomes active or the app resumes and the cached overview is older than one hour or its age is negative from clock skew
+- **THEN** one background refresh starts without clearing cached markers
+
+#### Scenario: Offline or timeout uses cached overview
+- **WHEN** an overview refresh fails with a timeout, network, or server error while a cached overview exists
+- **THEN** the loading state stops, cached stations remain on the map with an explicit cached/offline notice and retry action, and no partial or empty overview replaces them
+
+#### Scenario: Overview request times out
+- **WHEN** the overview request exceeds the client's bounded connect or global timeout
+- **THEN** the fetch fails with a network/timeout error, loading clears, cached overview or catalog fallback remains usable with retry, and the app never hangs or writes partial cache data
 
 #### Scenario: Overview unavailable falls back to catalog markers
-- **WHEN** no usable overview exists and the overview endpoint fails or is unavailable
-- **THEN** the app shows an error/retry notice and still renders cached station-catalog markers with neutral/unknown status, keeping quick access and manual search available
+- **WHEN** no usable overview exists and the overview endpoint fails, times out, or returns route-not-found on an older server
+- **THEN** the app shows an error/retry or "map overview unavailable / needs API ≥ v0.2.0" notice and still renders cached station-catalog markers with neutral/unknown status, keeping quick access and manual search available
+
+#### Scenario: Cached indicator only when stale or failed
+- **WHEN** a fresh cache was loaded and the last refresh succeeded (or no refresh was needed this session)
+- **THEN** the map shows the data-generated time without an offline/cached warning; the cached/offline notice appears only when the last refresh failed or the cache is stale with no successful refresh this session
 
 #### Scenario: Invalid overview response is not cached
 - **WHEN** the overview response cannot be parsed or is missing required response fields
 - **THEN** the app reports a parse error, keeps any previous complete cached overview, and does not write the invalid payload to cache
 
+#### Scenario: Overview route-not-found does not loop global config state
+- **WHEN** the overview endpoint returns 404 route-not-found on a valid API base that lacks the map endpoint
+- **THEN** the map shows the scoped unavailable-overview notice and catalog fallback without toggling the global configuration/Settings banner loop
+
 #### Scenario: Configuration error banner
-- **WHEN** the configured API URL is invalid or unreachable
-- **THEN** the map shows a visible configuration notice that opens Settings, and the app does not crash or send requests to an invalid URL
+- **WHEN** the configured API URL is invalid or empty at startup/save
+- **THEN** the map shows a visible configuration notice that opens Settings, and the app does not crash or send requests to an invalid URL; ordinary network unreachability is reported as a map/network error rather than a configuration error
 
 ### Requirement: Map rendering and hit testing remain responsive with the full catalog
 
-The map SHALL cull markers outside the visible viewport and bound redraw/hit-testing work so panning and zooming remain responsive with the full station catalog on the target device; marker taps SHALL resolve to one deterministic station within a touch-sized hit area even where markers overlap.
+The map SHALL cull markers outside the visible viewport, draw static geography without per-frame full-scene repaint, and bound redraw/hit-testing work so panning and zooming with the full station catalog meet a <=16 ms marker-repaint target (warn above 33 ms) on the target device; marker taps SHALL resolve to one deterministic station within a touch-sized hit area even where markers overlap.
 
 #### Scenario: Full catalog performance
-- **WHEN** the map displays the full active station catalog (hundreds of markers) and the user pans or zooms
-- **THEN** offscreen markers are not drawn and the interaction remains responsive on the target phone
+- **WHEN** the map displays the full active station catalog (~788 markers) and the user pans or zooms
+- **THEN** offscreen markers are not drawn, static geometry is not repainted every frame, and the marker layer stays within the repaint budget without visible multi-frame stalls on the target phone
 
 #### Scenario: Overlapping markers resolve deterministically
 - **WHEN** the user taps near overlapping markers
-- **THEN** exactly one station is previewed using a deterministic nearest-within-hit-area rule
+- **THEN** exactly one station is previewed using a deterministic nearest-within-hit-area rule, tie-broken by station id
 
 ### Requirement: Map UI follows Sailfish Silica patterns and platform localization
 
-The map page SHALL use native Sailfish Silica controls, theme colors/padding, safe margins, and standard page/pull-down patterns without fake system chrome, glass/blur effects, or unverified map APIs; interactive targets SHALL meet Sailfish touch-target sizing, and all new user-facing strings SHALL have German translations.
+The map page SHALL use native Sailfish Silica controls, theme colors/padding, safe margins, and page semantics without fake system chrome, glass/blur effects, or unverified map APIs; pull-down actions SHALL remain reachable without stealing map pan/pinch gestures, interactive targets SHALL meet touch-target sizing, and all new user-facing strings SHALL have German translations.
 
 #### Scenario: Native Sailfish presentation
 - **WHEN** the map page is inspected on the Sailfish target
 - **THEN** it uses native page/header/menu/card/button patterns and theme styling, with no fake status bar, blur/glass surface, or unverified QtLocation dependency
+
+#### Scenario: Map gestures and menu actions do not conflict
+- **WHEN** the user drags/pinches the map or pulls down from the page chrome
+- **THEN** map gestures pan/zoom without accidentally opening the pull-down menu, and pull-down actions remain reachable from the page chrome
 
 #### Scenario: Touch targets and localization
 - **WHEN** the map controls, quick-access chips, and card actions are displayed in German locale

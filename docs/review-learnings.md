@@ -63,6 +63,20 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - [ ] **Upkeep is planned:** German translations contain real strings (not just `lupdate`
       placeholders), UI banners/placeholders and Taskfile descriptions are updated, SDK engine
       setup changes are documented, and rollback limitations are explicit.
+- [ ] **Review claims are verified before planning:** check live `/healthz`, response headers/body,
+      and source commit history; never infer deployed version from missing fields, and re-check
+      live API state before implementation.
+- [ ] **Independent request streams have separate generation/loading state:** client swaps reset
+      loading and start a fresh fetch; stale completions are discarded by a dedicated counter.
+- [ ] **Every network fetch has bounded timeouts and graceful failure:** clear loading state, show
+      retry/error, keep cached or fallback data, never hang or cache partial results.
+- [ ] **Removed behavior is reconciled across every capability spec:** scan all specs for
+      contradictory scenarios (for example demo data) and patch via MODIFIED deltas; do not edit
+      base specs directly in a pending change.
+- [ ] **List/flag contracts are explicit in design/tasks:** never claim a `QVariantList` carries a
+      top-level flag; separate top-level properties from per-item fields and document the shape.
+- [ ] **Map/flickable gesture ownership is explicit:** decide how PullDownMenu/pull-down and map
+      pan/pinch coexist and verify it on the target device.
 
 ## From plan review — `migrate-to-rust-api` (Opus 5.5)
 
@@ -159,3 +173,34 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   connection test, picker search/station selection, live dashboard + graph period switches,
   restart persistence, offline cached fallback, and legacy UUID resolved/unresolved migration
   on the target device; host tests cannot catch QML binding/sandbox persistence issues.
+
+## From plan reviews — `add-map-landing-page` (Opus 5.5 / Kimi K2.7)
+
+- **Verify live API contracts and version claims before trusting review output.** Run
+  `/healthz`, inspect `Content-Encoding`/response body, and check source commit history instead
+  of inferring a deployed version from missing fields: the live service reported v0.3.0 with
+  gzip (~84.5 KB wire / ~398 KB decoded), yet omitted `datum` because that field was added in a
+  later commit after the version bump. Re-check live fields before acting on review findings.
+- **Give independent request streams their own generation/loading state.** Reusing a shared
+  request counter or leaving a loading guard set across a client swap drops in-flight results or
+  blocks the new fetch; use a dedicated map generation counter, reset loading on client swap, and
+  restart the fetch for the new client.
+- **Scoped endpoint failures must not toggle global configuration state.** A missing
+  `/map/overview` route on an older/custom server is not a wrong API URL for the rest of the app;
+  keep it in the screen's error/fallback state and show a scoped notice + catalog fallback instead
+  of setting global `needsConfig` and creating a Settings-banner loop.
+- **Removing user-visible behavior is cross-spec work.** Removing demo-data launch behavior
+  changes `water-level-dashboard`, `station-catalog`, and `app-configuration` scenarios as well as
+  code; scan every capability spec for contradictions and patch via MODIFIED deltas (base specs
+  change only at archive), and delete the helpers/labels so the old path is unreachable.
+- **Make list/flag contracts unambiguous before coding.** A `QVariantList` cannot carry a top-level
+  `hasOverviewData` flag; document a plain station list plus a separate top-level boolean property,
+  and copy the list once into an id lookup in QML instead of binding repeated property reads.
+- **Every network feature must include timeout and graceful-failure behavior in specs and tasks.**
+  Use the client's bounded connect/global timeouts, clear loading on failure, keep cached or
+  fallback data and expose retry, and never hang or cache partial responses.
+- **Decide map gesture vs PullDownMenu ownership early.** Silica `PullDownMenu` requires a flickable
+  and will conflict with vertical map pans; specify which chrome owns pull-down and which area
+  consumes map drag/pinch, then verify on the device.
+- **Validate assets with the right offline tool.** JSON map data can be checked with
+  `python3 -m json.tool`; `node --check` rejects QML JS files with `.pragma library`/`.import`.
