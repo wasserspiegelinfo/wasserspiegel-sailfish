@@ -1106,9 +1106,11 @@ void AppController::testConnection()
         bool ok = false;
         QString message;
         QString kind;
+        QString normalizedBase;
         try {
             auto box = wasserspiegel::new_client(effective.toStdString(), cacheDir().toStdString());
             probe = std::make_shared<ClientHolder>(ClientHolder{ std::move(box) });
+            normalizedBase = rustString(probe->box->api_base());
             const qint64 count = probe->box->fetch_station_count();
             ok = true;
             message = AppController::tr("OK - %1 stations available").arg(count);
@@ -1122,8 +1124,14 @@ void AppController::testConnection()
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, ok, message, kind, probe, effective]() {
+        QTimer::singleShot(0, guard, [guard, ok, message, kind, probe, effective, normalizedBase]() {
             if (ok && probe) {
+                const QString previousBase = guard->m_clientReady && guard->m_client
+                    ? rustString(guard->m_client->box->api_base())
+                    : QString();
+                const bool baseChanged = previousBase.isEmpty()
+                    || previousBase != normalizedBase;
+
                 guard->m_client = probe;
                 guard->m_clientReady = true;
                 guard->m_apiBase = effective;
@@ -1137,7 +1145,22 @@ void AppController::testConnection()
                     guard->m_settings.setValue(QStringLiteral("api/url"), effective);
                 guard->m_settings.sync();
 
-                guard->resetMapStateForClientChange();
+                if (baseChanged) {
+                    // Invalidate any in-flight station response from the old
+                    // server and clear server-scoped dashboard/map state.
+                    ++guard->m_requestGeneration;
+                    if (guard->m_loading) {
+                        guard->m_loading = false;
+                        emit guard->loadingChanged();
+                    }
+                    guard->resetMapStateForClientChange();
+                    guard->resetDisplayValues();
+                    emit guard->stationChanged();
+                    emit guard->graphSeriesChanged();
+                    emit guard->characteristicValuesChanged();
+                    emit guard->navigationStateChanged();
+                    emit guard->chartWindowChanged();
+                }
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
                 emit guard->settingsChanged();

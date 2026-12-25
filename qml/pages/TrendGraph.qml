@@ -99,15 +99,12 @@ Item {
             }
             ctx.lineWidth = 1
             ctx.strokeStyle = Theme.rgba(Theme.highlightColor, 0.65)
-            ctx.fillStyle = Theme.rgba(Theme.highlightColor, 0.9)
-            ctx.font = Theme.fontSizeTiny + "px sans-serif"
-            ctx.textAlign = "right"
-            ctx.textBaseline = "bottom"
+            var x = graph.leftMargin
+            var right = graph.leftMargin + w
             for (var g = 0; g < groups.length; g++) {
                 var group = groups[g]
                 var y = group.y
-                var x = graph.leftMargin
-                var right = graph.leftMargin + w
+                x = graph.leftMargin
                 ctx.beginPath()
                 while (x < right) {
                     ctx.moveTo(x, y)
@@ -115,15 +112,56 @@ Item {
                     x += 9
                 }
                 ctx.stroke()
-                var label = group.labels.join("/") + " " + graph.formatValue(group.value)
-                var labelY = y - 2
-                if (labelY < graph.topPadding + Theme.fontSizeTiny) {
-                    labelY = y + Theme.fontSizeTiny + 2
-                    ctx.textBaseline = "top"
-                } else {
-                    ctx.textBaseline = "bottom"
+            }
+
+            // Captions are positioned independently of lines: nudge or omit
+            // colliding captions while keeping every threshold line visible.
+            ctx.fillStyle = Theme.rgba(Theme.highlightColor, 0.9)
+            ctx.font = Theme.fontSizeTiny + "px sans-serif"
+            ctx.textAlign = "right"
+            ctx.textBaseline = "top"
+            var captionHeight = Theme.fontSizeTiny + 2
+            var captionGroups = groups.slice(0)
+            captionGroups.sort(function(a, b) { return a.y - b.y })
+            var placedCaptions = []
+            for (var cg = 0; cg < captionGroups.length; cg++) {
+                var captionGroup = captionGroups[cg]
+                var cy = captionGroup.y
+                var candidates = []
+                if (cy - captionHeight - 2 >= graph.topPadding)
+                    candidates.push(cy - captionHeight - 2)
+                if (cy + 2 + captionHeight <= height)
+                    candidates.push(cy + 2)
+                if (cy - 2 * captionHeight - 4 >= graph.topPadding)
+                    candidates.push(cy - 2 * captionHeight - 4)
+                if (cy + 2 + 2 * captionHeight <= height)
+                    candidates.push(cy + 2 + captionHeight + 2)
+                var chosenTop = null
+                for (var ci = 0; ci < candidates.length; ci++) {
+                    var candidate = candidates[ci]
+                    var overlaps = false
+                    for (var pi = 0; pi < placedCaptions.length; pi++) {
+                        var placed = placedCaptions[pi]
+                        if (candidate < placed.bottom + 1
+                                && candidate + captionHeight > placed.top - 1) {
+                            overlaps = true
+                            break
+                        }
+                    }
+                    if (!overlaps) {
+                        chosenTop = candidate
+                        break
+                    }
                 }
-                ctx.fillText(label, right - 2, labelY)
+                if (chosenTop === null)
+                    continue
+                placedCaptions.push({
+                    top: chosenTop,
+                    bottom: chosenTop + captionHeight
+                })
+                var label = captionGroup.labels.join("/") + " "
+                    + graph.formatValue(captionGroup.value)
+                ctx.fillText(label, right - 2, chosenTop)
             }
 
             // subtle fill under the line

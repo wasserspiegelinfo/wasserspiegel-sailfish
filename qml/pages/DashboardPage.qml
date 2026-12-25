@@ -24,13 +24,17 @@ Page {
         return (value || "").trim().toUpperCase()
     }
 
+    function isDepthKey(key) {
+        return key === "TUGLW" || key === "TURNW"
+    }
+
     function isAverageKey(key) {
         return key === "MNW" || key === "MW" || key === "MHW"
     }
 
     function isMarkKey(key) {
-        return key === "GLW" || key === "HSW"
-            || key.indexOf("TU") === 0 || key.indexOf("M_") === 0
+        return key === "GLW" || key === "HSW" || key === "M_I" || key === "M_II"
+            || isDepthKey(key)
     }
 
     function isExtremeKey(key) {
@@ -73,7 +77,7 @@ Page {
             parts.push(qsTr("valid from %1").arg(entry.validFrom))
         if (entry.occurrences && entry.occurrences.length > 0)
             parts.push(qsTr("occurrences: %1").arg(entry.occurrences.join(", ")))
-        if (key.indexOf("TU") === 0)
+        if (isDepthKey(key))
             parts.push(qsTr("channel depth (not gauge height)"))
         return parts.join(" · ")
     }
@@ -135,7 +139,7 @@ Page {
             var description = knownLabel(shortname)
             if (description === "")
                 description = (entry.longname || "").trim()
-            if (upper(shortname).indexOf("TU") === 0) {
+            if (isDepthKey(upper(shortname))) {
                 var depthNote = qsTr("fairway depth, not a gauge height")
                 description = description === ""
                               ? depthNote
@@ -148,11 +152,15 @@ Page {
 
     function findCharacteristicValue(shortname) {
         var key = upper(shortname)
+        var expectedUnit = (appController.unit || "").trim().toLowerCase()
         var list = appController.characteristicValues || []
         for (var i = 0; i < list.length; i++) {
             var entry = list[i]
-            if (entry && upper(entry.shortname) === key && isFinite(entry.value))
-                return entry.value
+            if (!entry || upper(entry.shortname) !== key || !isFinite(entry.value))
+                continue
+            if ((entry.unit || "").trim().toLowerCase() !== expectedUnit)
+                continue
+            return entry.value
         }
         return NaN
     }
@@ -611,6 +619,7 @@ Page {
             // ---- grouped reference values ----
 
             SectionHeader {
+                visible: page.referenceRows.length > 0
                 text: qsTr("Reference values")
             }
 

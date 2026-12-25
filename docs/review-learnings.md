@@ -303,3 +303,11 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 ## From implementation and device verification — `add-station-gauge-context`
 
 - **Canvas/Qt Quick label collision must preserve visual order around a fixed priority label.** A greedy gauge-label placement that allows secondary labels to cross the fixed current-level marker or cascades collisions upward can visibly attach a label to the wrong marker and drop the topmost reference. Merge coincident reference values into one label, keep label order non-crossing around the current marker, bound nudges with explicit leader lines, and skip only when no nearby slot fits; verify dense/clustered real data on device because the Sailfish build does not validate QML placement.
+
+## From PR review — `add-station-gauge-context` PR #20 (GPT-6 Sol)
+
+- **Scope every server-derived cache by normalized API base, including per-station summaries.** A stale station summary from a previous API server can otherwise load immediately after a base swap and remain visible if the new fetch fails; scope reads/writes by normalized base and deliberately ignore unscoped legacy entries.
+- **On a successful client/base swap, invalidate in-flight station requests and compare the normalized base.** Reset loading/generation before starting the new fetch so an old server's late completion cannot repopulate or persist station data; testing the same normalized base must not clear gauge/dashboard context.
+- **Unit-filter every derived comparison, not only shared scales.** Hero/delta-vs-MW math must ignore a characteristic whose unit differs from the summary unit instead of comparing raw numbers.
+- **Unknown shorthand names must not inherit recognized-group semantics.** Only recognized depth marks (`TuGLW`/`TuRNW`) get depth notes/grouping; unknown `Tu*`/`M_*` names use API longname/shortname fallback and the generic group.
+- **Apply the same collision policy to chart captions as to gauge labels.** Keep all threshold lines, but nudge or omit colliding captions deterministically so nearby thresholds stay readable without hiding data.

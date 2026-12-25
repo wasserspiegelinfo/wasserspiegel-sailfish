@@ -190,6 +190,9 @@ mod ffi {
         /// keeps the existing client).
         fn set_config(self: &CoreClient, api_base: String) -> Result<()>;
 
+        /// Normalized API base currently used by this client.
+        fn api_base(self: &CoreClient) -> String;
+
         /// GET /api/v1/stations/{id}/summary?period=P10D; refreshes cache.
         fn fetch_station(self: &CoreClient, station_id: &str) -> Result<FfiStationMetrics>;
 
@@ -554,17 +557,25 @@ impl CoreClient {
         Ok(())
     }
 
+    fn api_base(&self) -> String {
+        read_client(&self.client).api_base().to_string()
+    }
+
     fn fetch_station(&self, station_id: &str) -> CoreResult<ffi::FfiStationMetrics> {
         let client = read_client(&self.client);
         let metrics = client.fetch_station(station_id)?;
-        if let Err(e) = self.cache.store_station_metrics(&metrics) {
+        if let Err(e) = self
+            .cache
+            .store_station_metrics(&metrics, client.api_base())
+        {
             log_cache_failure("station metrics", &e);
         }
         Ok(metrics.into_ffi(false))
     }
 
     fn load_cached_station(&self, station_id: &str) -> CoreResult<ffi::FfiStationMetrics> {
-        let (metrics, _) = self.cache.load_station_metrics(station_id)?;
+        let api_base = read_client(&self.client).api_base().to_string();
+        let (metrics, _) = self.cache.load_station_metrics(station_id, &api_base)?;
         Ok(metrics.into_ffi(true))
     }
 

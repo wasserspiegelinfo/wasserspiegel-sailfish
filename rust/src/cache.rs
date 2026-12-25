@@ -21,14 +21,17 @@ use crate::models::{
 const CACHE_VERSION_DIR: &str = "v2";
 const MAP_OVERVIEW_SCHEMA_VERSION: u32 = 1;
 const STATIONS_SCHEMA_VERSION: u32 = 1;
+const STATION_METRICS_SCHEMA_VERSION: u32 = 1;
 
 /// Distinguishes simultaneous tmp files from concurrent workers.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Serialize, Deserialize)]
-struct CachedEnvelope<T> {
+struct StationMetricsEnvelope {
+    schema_version: u32,
+    api_base: String,
     fetched_at_ms: i64,
-    payload: T,
+    payload: SerializableMetrics,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -437,8 +440,14 @@ impl Cache {
 
     // ---- station metrics ----
 
-    pub fn store_station_metrics(&self, metrics: &StationMetrics) -> CoreResult<()> {
-        let env = CachedEnvelope {
+    pub fn store_station_metrics(
+        &self,
+        metrics: &StationMetrics,
+        api_base: &str,
+    ) -> CoreResult<()> {
+        let env = StationMetricsEnvelope {
+            schema_version: STATION_METRICS_SCHEMA_VERSION,
+            api_base: api_base.to_string(),
             fetched_at_ms: metrics.fetched_at_ms,
             payload: SerializableMetrics::from(metrics),
         };
@@ -446,9 +455,37 @@ impl Cache {
         self.write_json(&fname, &env)
     }
 
-    pub fn load_station_metrics(&self, station_id: &str) -> CoreResult<(StationMetrics, i64)> {
+    pub fn load_station_metrics(
+        &self,
+        station_id: &str,
+        api_base: &str,
+    ) -> CoreResult<(StationMetrics, i64)> {
         let fname = format!("station_{}.json", sanitize_id(station_id));
-        let env: CachedEnvelope<SerializableMetrics> = self.read_json(&fname)?;
+        let path = self.path_for(&fname)?;
+        let data = fs::read(&path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => CoreError::NotFound(format!("no cached {fname}")),
+            _ => CoreError::Cache(format!("failed to read {fname}: {e}")),
+        })?;
+        // Unscoped pre-gauge station caches are ignored (a cache miss) so
+        // another server's summary cannot be shown after a base swap.
+        let value: serde_json::Value = serde_json::from_slice(&data)
+            .map_err(|e| CoreError::Cache(format!("corrupt cache {fname}: {e}")))?;
+        if value.get("api_base").is_none() {
+            return Err(CoreError::NotFound(format!("no scoped cached {fname}")));
+        }
+        let env: StationMetricsEnvelope = serde_json::from_value(value)
+            .map_err(|e| CoreError::Cache(format!("corrupt cache {fname}: {e}")))?;
+        if env.schema_version != STATION_METRICS_SCHEMA_VERSION {
+            return Err(CoreError::Cache(format!(
+                "unsupported station cache schema {}",
+                env.schema_version
+            )));
+        }
+        if env.api_base != api_base {
+            return Err(CoreError::NotFound(
+                "no cached station summary for configured API base".into(),
+            ));
+        }
         let metrics = StationMetrics::from(env.payload);
         Ok((metrics.clone(), metrics.fetched_at_ms))
     }
@@ -647,8 +684,8 @@ mod tests {
         let cache = temp_cache(tmp.path());
 
         let m = sample_metrics();
-        cache.store_station_metrics(&m).unwrap();
-        let (loaded, fetched_at) = cache.load_station_metrics(&m.station_id).unwrap();
+        cache.store_station_metrics(&m, BASE).unwrap();
+        let (loaded, fetched_at) = cache.load_station_metrics(&m.station_id, BASE).unwrap();
         assert_eq!(loaded.station_name, "MANNHEIM");
         assert_eq!(loaded.history.len(), 2);
         assert_eq!(loaded.history[1].value, 75.5);
@@ -707,8 +744,8 @@ mod tests {
             navigation_state: NavigationState::default(),
             fetched_at_ms: 1,
         };
-        cache.store_station_metrics(&m).unwrap();
-        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        cache.store_station_metrics(&m, BASE).unwrap();
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
         assert!(loaded.km.is_nan());
         assert!(loaded.latitude.is_nan());
         assert!(loaded.longitude.is_nan());
@@ -739,6 +776,8 @@ mod tests {
         let dir = tmp.path().join(CACHE_VERSION_DIR);
         fs::create_dir_all(&dir).unwrap();
         let legacy = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
             "fetched_at_ms": 123,
             "payload": {
                 "station_id": "x", "station_name": "X", "water": "Y",
@@ -750,10 +789,46 @@ mod tests {
         });
         fs::write(dir.join("station_x.json"), legacy.to_string()).unwrap();
         let cache = temp_cache(tmp.path());
-        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
         assert_eq!(loaded.current_level, 12.0);
         assert!(loaded.characteristics.is_empty());
         assert_eq!(loaded.navigation_state, NavigationState::default());
+    }
+
+    #[test]
+    fn unscoped_legacy_station_cache_is_ignored_and_cache_is_base_scoped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let unscoped = serde_json::json!({
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [], "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), unscoped.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        assert!(matches!(
+            cache.load_station_metrics("x", BASE),
+            Err(CoreError::NotFound(_))
+        ));
+
+        let m = sample_metrics();
+        cache
+            .store_station_metrics(&m, "https://a.example")
+            .unwrap();
+        assert!(matches!(
+            cache.load_station_metrics(&m.station_id, "https://b.example"),
+            Err(CoreError::NotFound(_))
+        ));
+        let (loaded, _) = cache
+            .load_station_metrics(&m.station_id, "https://a.example")
+            .unwrap();
+        assert_eq!(loaded.station_id, m.station_id);
     }
 
     #[test]
@@ -762,6 +837,8 @@ mod tests {
         let dir = tmp.path().join(CACHE_VERSION_DIR);
         fs::create_dir_all(&dir).unwrap();
         let null_fields = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
             "fetched_at_ms": 123,
             "payload": {
                 "station_id": "x", "station_name": "X", "water": "Y",
@@ -776,11 +853,13 @@ mod tests {
         });
         fs::write(dir.join("station_x.json"), null_fields.to_string()).unwrap();
         let cache = temp_cache(tmp.path());
-        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
         assert!(loaded.characteristics.is_empty());
         assert_eq!(loaded.navigation_state, NavigationState::default());
 
         let unknown = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
             "fetched_at_ms": 123,
             "payload": {
                 "station_id": "y", "station_name": "Y", "water": "R",
@@ -798,7 +877,7 @@ mod tests {
             }
         });
         fs::write(dir.join("station_y.json"), unknown.to_string()).unwrap();
-        let (loaded, _) = cache.load_station_metrics("y").unwrap();
+        let (loaded, _) = cache.load_station_metrics("y", BASE).unwrap();
         assert_eq!(loaded.characteristics.len(), 1);
         assert_eq!(loaded.characteristics[0].shortname, "MNW");
         assert_eq!(loaded.navigation_state.state_mnw_mhw, "unknown");
@@ -898,7 +977,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let cache = temp_cache(tmp.path());
         assert!(matches!(
-            cache.load_station_metrics("nope"),
+            cache.load_station_metrics("nope", BASE),
             Err(CoreError::NotFound(_))
         ));
     }
