@@ -311,8 +311,10 @@ Page {
                 delegate: BackgroundItem {
                     id: quickDelegate
                     width: Math.max(Theme.itemSizeLarge * 2,
-                                    quickNameLabel.implicitWidth + (page.hasCoordinates(modelData.id)
-                                        ? Theme.itemSizeSmall : 0) + Theme.paddingMedium)
+                                    quickNameLabel.implicitWidth
+                                    + (page.hasCoordinates(modelData.id)
+                                       ? Theme.itemSizeSmall : 0)
+                                    + 2 * Theme.horizontalPageMargin)
                     height: Theme.itemSizeSmall
 
                     Label {
@@ -324,9 +326,6 @@ Page {
                         }
                         font.pixelSize: Theme.fontSizeExtraSmall
                         color: quickDelegate.highlighted ? Theme.highlightColor : Theme.primaryColor
-                        truncationMode: TruncationMode.Fade
-                        width: parent.width - Theme.horizontalPageMargin
-                               - (page.hasCoordinates(modelData.id) ? Theme.itemSizeSmall : 0)
                         text: modelData.name + " / " + modelData.water
                     }
 
@@ -410,9 +409,14 @@ Page {
         visible: running
     }
 
-    ViewPlaceholder {
+    Label {
         anchors.centerIn: mapView
-        enabled: !appController.mapLoading && page.stationList.length === 0
+        visible: !appController.mapLoading && page.stationList.length === 0
+        width: mapView.width - 2 * Theme.horizontalPageMargin
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        font.pixelSize: Theme.fontSizeSmall
+        color: Theme.secondaryColor
         text: qsTr("No map stations available")
     }
 
