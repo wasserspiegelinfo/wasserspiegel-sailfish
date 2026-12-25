@@ -36,6 +36,9 @@ trends and keep your favourite station on the home screen cover.
 %install
 %qmake5_install
 
+# qmake is invoked with QMAKE_STRIP=: by the SDK; strip the executable here so
+# Harbour/rpmlint does not report an unstripped binary.
+%{__strip} --strip-unneeded %{buildroot}%{_bindir}/%{name}
 
 desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/applications                %{buildroot}%{_datadir}/applications/*.desktop
 
