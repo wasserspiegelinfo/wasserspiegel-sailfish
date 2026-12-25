@@ -285,3 +285,9 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   `type="unfinished"`; after a build, grep the German catalog for `unfinished` and clear any
   markers on non-empty translations before committing, or `lrelease -nounfinished` will skip
   those strings. Verify the clean-tree build leaves `.ts` files unchanged.
+
+
+## From device verification — `add-favorite-stations`
+
+- **Treat provider `QGeoPositionInfoSource::updateTimeout` as advisory, not the app deadline.** Sailfish GeoClue can emit `updateTimeout` within seconds even when `requestUpdate(15000)` was requested; wiring it straight to the terminal timeout handler aborted lookups before the app-owned 15 s deadline and made Retry look ineffective. Keep the app timer authoritative, ignore early provider timeouts, and show an inline `BusyIndicator` with the locating/refining text and Cancel until the app deadline or a fix arrives.
+- **A `PullDownMenu` inside a short chrome `Flickable` needs a full-height hit area only after the drag finishes.** Menu items rendered below the flickable height were visible but received no touch events (taps fell through to the map). Expand the flickable height while the menu is active, but gate it on `!flickable.dragging` so height changes do not disturb the pull-down gesture; verify all menu entries from the map page on device.
