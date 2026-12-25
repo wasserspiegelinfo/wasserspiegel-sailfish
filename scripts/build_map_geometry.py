@@ -9,6 +9,7 @@ normal qmake build and the generated JSON is committed in the repo.
 import argparse
 import json
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -20,6 +21,13 @@ RIVERS_URL = (
     "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/"
     "geojson/ne_10m_rivers_lake_centerlines.geojson"
 )
+OSM_RIVERS_URL = "https://overpass-api.de/api/interpreter"
+OSM_RIVER_NAMES = (
+    "Neckar|Saar|Saale|Havel|Spree|Lahn|Ruhr|Fulda|Werra|Eder|Diemel|Hunte|"
+    "Aller|Leine|Eider|Trave|Warnow|Peene|Treene|Wümme|Stör|Ohre|Ilmenau|"
+    "Oste|Jade|Hase|Nahe|Lippe|Sieg|Wupper|Unstrut|Mulde|Altmühl|Lech|Isar|"
+    "Regen|Naab"
+)
 BBOX = {"min_lon": 5.4, "min_lat": 46.8, "max_lon": 15.6, "max_lat": 55.6}
 SIMPLIFY_EPS_DEG = 0.02
 
@@ -29,6 +37,29 @@ def download(url: str, target: Path) -> None:
         return
     print(f"downloading {url}")
     urllib.request.urlretrieve(url, target)
+
+
+def download_osm_rivers(target: Path) -> None:
+    if target.exists():
+        return
+    query = (
+        '[out:json][timeout:120];'
+        f'relation["waterway"="river"]["name"~"^({OSM_RIVER_NAMES})$"]'
+        "(46.8,5.4,55.6,15.6);out geom;"
+    )
+    data = urllib.parse.urlencode({"data": query}).encode()
+    request = urllib.request.Request(
+        OSM_RIVERS_URL,
+        data=data,
+        headers={
+            "User-Agent": "wasserspiegel-app-dev/1.0",
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    print("downloading OpenStreetMap river relations via Overpass")
+    with urllib.request.urlopen(request, timeout=180) as response:
+        target.write_bytes(response.read())
 
 
 def simplify(points, eps):
@@ -79,6 +110,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--countries", type=Path)
     parser.add_argument("--rivers", type=Path)
+    parser.add_argument("--osm-rivers", type=Path)
     parser.add_argument(
         "--out",
         type=Path,
@@ -90,10 +122,13 @@ def main():
         tmpdir = Path(tmp)
         countries_path = args.countries or (tmpdir / "countries.geojson")
         rivers_path = args.rivers or (tmpdir / "rivers.geojson")
+        osm_rivers_path = args.osm_rivers or (tmpdir / "osm_rivers.json")
         download(COUNTRIES_URL, countries_path)
         download(RIVERS_URL, rivers_path)
+        download_osm_rivers(osm_rivers_path)
         countries = json.loads(countries_path.read_text())
         rivers = json.loads(rivers_path.read_text())
+        osm_rivers = json.loads(osm_rivers_path.read_text())
 
     germany = next(
         f for f in countries["features"] if f["properties"].get("ISO_A3") == "DEU"
@@ -122,11 +157,36 @@ def main():
             if len(simplified) >= 2:
                 river_lines.append(round_ring(simplified))
 
+    # Add missing German rivers from OpenStreetMap waterway relations.
+    by_name = {}
+    for relation in osm_rivers.get("elements", []):
+        name = relation.get("tags", {}).get("name")
+        if not name:
+            continue
+        by_name.setdefault(name, []).append(relation)
+    for relations in by_name.values():
+        relation = max(
+            relations,
+            key=lambda r: sum(
+                len(member.get("geometry") or []) for member in r.get("members", [])
+            ),
+        )
+        for member in relation.get("members", []):
+            if member.get("role") not in ("main_stream", ""):
+                continue
+            geometry = member.get("geometry") or []
+            if len(geometry) < 2:
+                continue
+            line = [(point["lon"], point["lat"]) for point in geometry]
+            simplified = simplify(line, SIMPLIFY_EPS_DEG)
+            if len(simplified) >= 2:
+                river_lines.append(round_ring(simplified))
+
     data = {
         "attribution": (
             "Map geometry derived from Natural Earth public-domain data "
-            "(naturalearthdata.com): ne_10m_admin_0_countries and "
-            "ne_10m_rivers_lake_centerlines, simplified."
+            "(naturalearthdata.com) and OpenStreetMap river data "
+            "(© OpenStreetMap contributors, ODbL), simplified."
         ),
         "bbox": BBOX,
         "outline": outline,

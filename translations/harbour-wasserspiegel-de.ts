@@ -28,8 +28,8 @@
         <translation>Datenquelle: PEGELONLINE</translation>
     </message>
     <message>
-        <source>Map geometry: Natural Earth (public domain)</source>
-        <translation>Kartengeometrie: Natural Earth (gemeinfrei)</translation>
+        <source>Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)</source>
+        <translation>Kartendaten: Natural Earth (gemeinfrei), © OpenStreetMap-Mitwirkende (ODbL)</translation>
     </message>
     <message>
         <source>TRMNL dashboard version</source>

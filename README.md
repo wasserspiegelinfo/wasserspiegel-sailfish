@@ -25,7 +25,7 @@ catalog (slug IDs, nested nullable location, `external_ids`) and
   offline Germany/river geometry (`data/germany-map.json`), dashboard with
   Canvas trend graph, station picker (client-side search), settings page,
   active cover. `scripts/build_map_geometry.py` regenerates the bundled
-  Natural Earth geometry manually (not run by qmake).
+  Natural Earth + OpenStreetMap geometry manually (not run by qmake).
 
 ## Getting started
 
@@ -216,8 +216,9 @@ new build). Then launch **Wasserspiegel** from the app grid.
 6. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
 7. Map geometry is bundled from Natural Earth public-domain data
-   (`naturalearthdata.com`, simplified) - no online tiles and no
-   `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
+   (`naturalearthdata.com`) and OpenStreetMap river data
+   (`© OpenStreetMap contributors`, ODbL, simplified) - no online tiles
+   and no `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
    nearest lookup, shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
 8. The live combined service reports v0.3.0 via `/healthz`; unified

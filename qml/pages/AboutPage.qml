@@ -81,7 +81,7 @@ Page {
                         leftMargin: Theme.horizontalPageMargin
                         verticalCenter: parent.verticalCenter
                     }
-                    text: qsTr("Map geometry: Natural Earth (public domain)")
+                    text: qsTr("Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)")
                     color: Theme.highlightColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
