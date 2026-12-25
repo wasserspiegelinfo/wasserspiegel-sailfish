@@ -142,6 +142,14 @@ Each map or picker lookup SHALL publish results/centering only to the initiating
 - **WHEN** the API base/client is swapped successfully
 - **THEN** any active lookup is cancelled and nearby/user-location result state is cleared until a new explicit lookup
 
+#### Scenario: New request supersedes an active lookup
+- **WHEN** a map or picker lookup starts while another lookup is active
+- **THEN** the older request stops and cannot publish later callbacks, already-published map results remain intact, and the new requester owns the new results
+
+#### Scenario: Cancel keeps published hint/results
+- **WHEN** the owning user cancels while locating/refining after a recent hint was already published
+- **THEN** acquisition stops and the already-published hint/results/marker remain in memory for that owner (picker results still clear on leave)
+
 ### Requirement: Sailjail permission and Qt Positioning dependencies are configured
 
 The packaged app SHALL declare `Permissions=Internet;Location` in `harbour-wasserspiegel.desktop`, link only the allowed Qt Positioning dependency needed for C++ `QGeoPositionInfoSource` (`QT += positioning`, `pkgconfig(Qt5Positioning)`/runtime library), SHALL NOT add `QtLocation`, QML `QtPositioning` imports, or deprecated `qt5-qtdeclarative-import-positioning`, and SHALL pass Harbour/Qt dependency validation.
