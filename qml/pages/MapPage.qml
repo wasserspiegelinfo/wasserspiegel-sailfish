@@ -253,21 +253,6 @@ Page {
                 }
             }
 
-            Item {
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                x: Theme.horizontalPageMargin
-                height: Theme.itemSizeSmall
-
-                IconButton {
-                    id: legendButton
-                    anchors.right: parent.right
-                    width: Theme.itemSizeSmall
-                    height: Theme.itemSizeSmall
-                    icon.source: "image://theme/icon-m-about"
-                    onClicked: page.legendVisible = !page.legendVisible
-                }
-            }
-
             BackgroundItem {
                 visible: appController.needsConfig
                 width: parent.width
@@ -518,6 +503,23 @@ Page {
                 onClicked: page.openDetails()
             }
         }
+    }
+
+    IconButton {
+        id: legendButton
+        z: 20
+        width: Theme.itemSizeSmall
+        height: Theme.itemSizeSmall
+        anchors {
+            right: parent.right
+            rightMargin: Theme.horizontalPageMargin
+            bottom: parent.bottom
+            bottomMargin: stationCard.visible
+                ? stationCard.height + Theme.paddingMedium + Theme.paddingLarge
+                : Theme.paddingLarge
+        }
+        icon.source: "image://theme/icon-m-about"
+        onClicked: page.legendVisible = !page.legendVisible
     }
 
     function cardDetailText(station) {
