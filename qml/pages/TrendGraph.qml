@@ -100,7 +100,7 @@ Item {
             ctx.lineWidth = 1
             ctx.strokeStyle = Theme.rgba(Theme.highlightColor, 0.65)
             ctx.fillStyle = Theme.rgba(Theme.highlightColor, 0.9)
-            ctx.font = Theme.fontSizeTiny + "px " + Theme.fontFamily
+            ctx.font = Theme.fontSizeTiny + "px sans-serif"
             ctx.textAlign = "right"
             ctx.textBaseline = "bottom"
             for (var g = 0; g < groups.length; g++) {

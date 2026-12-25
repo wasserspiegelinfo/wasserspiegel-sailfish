@@ -570,7 +570,7 @@ Page {
                             text: page.periodRangeText()
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryColor
-                            elide: Text.ElideRight
+                            truncationMode: TruncationMode.Elide
                         }
                     }
 

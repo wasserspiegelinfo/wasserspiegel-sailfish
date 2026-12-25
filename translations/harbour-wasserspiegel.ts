@@ -166,6 +166,27 @@
 </source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - Station gauge context: split hero, contextual threshold chart, vertical gauge staff
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Grouped reference values with timespans, valid-from dates, and occurrences
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Server navigation states with cached/historical labeling
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Inline legend and abbreviations with info button and German translations
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -287,6 +308,174 @@
         <source>Last measurement</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Mean low water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mean daily water level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mean high water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lowest low water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lowest daily water level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highest water level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highest flood level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Equivalent water level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fairway depth below GlW</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fairway depth below reference low water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Flood mark I</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Flood mark II</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highest navigable water level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>valid from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>occurrences: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>channel depth (not gauge height)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Averages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shipping &amp; flood marks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Historical extremes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Other reference values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>fairway depth, not a gauge height</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>last update</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>vs MW</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1: %2–%3 %4</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Range (MNW–MHW)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shipping (NSW–HSW)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Navigation states reflect the last server evaluation from cached data.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Legend &amp; abbreviations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference values use the station&apos;s summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>TuGLW and TuRNW describe fairway depths below a reference level, not gauge heights, so they are not plotted on the gauge staff or trend graph.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Abbreviations at this station</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No station-specific reference values are available; navigation states are explained below.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Navigation states</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Range (MNW–MHW) compares the latest fresh measurement with the mean low water (MNW) and mean high water (MHW) thresholds. Shipping (NSW–HSW) compares it with the highest navigable water level (HSW). Missing or stale data makes the server report Unknown at evaluation time. Cached or offline states show the last server evaluation, not live freshness.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide legend and abbreviations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show legend and abbreviations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Toggles the Legend &amp; abbreviations section</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>FavoriteButton</name>
@@ -311,6 +500,13 @@
     </message>
     <message>
         <source>No favorite stations yet</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>GaugeStaff</name>
+    <message>
+        <source>Gauge staff with current level and reference markers</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

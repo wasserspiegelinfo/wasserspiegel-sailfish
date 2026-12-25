@@ -280,7 +280,7 @@ Item {
             font.pixelSize: Theme.fontSizeExtraSmall
             font.bold: modelData.kind === "current"
             verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+            truncationMode: TruncationMode.Elide
         }
     }
 
