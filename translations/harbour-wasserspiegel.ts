@@ -304,10 +304,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Search station</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Catalog fallback - map overview unavailable</source>
         <translation type="unfinished"></translation>
     </message>
