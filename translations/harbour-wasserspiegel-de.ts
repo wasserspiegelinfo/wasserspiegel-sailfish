@@ -354,7 +354,7 @@
     </message>
     <message>
         <source>Nearest to map center</source>
-        <translation>Nächstgelegene zur Kartenmitte</translation>
+        <translation>Nächste Station zur Kartenmitte</translation>
     </message>
     <message>
         <source>Refresh map</source>

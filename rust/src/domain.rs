@@ -392,7 +392,6 @@ pub fn classify_location_fix(
         || request_started_ms <= 0
         || now_ms <= 0
         || fix_timestamp_ms > now_ms.saturating_add(LOCATION_FRESH_TOLERANCE_MS)
-        || fix_timestamp_ms < 0
     {
         return "invalid".to_string();
     }

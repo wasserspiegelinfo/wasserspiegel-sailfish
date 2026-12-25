@@ -1454,10 +1454,8 @@ void AppController::resetLocationState()
     ++m_locationRequestGeneration;
     releasePositionSource();
     m_locationPendingMetadata = false;
-    m_locationPendingIsHint = false;
     m_locationPendingLatitude = -1.0;
     m_locationPendingLongitude = -1.0;
-    m_locationPendingAccuracyM = -1.0;
     m_locationLastHintTimestampMs = 0;
     m_locationRequestStartedMs = 0;
     const bool hadOwner = !m_locationOwner.isEmpty();
@@ -1492,16 +1490,6 @@ std::vector<wasserspiegel::FfiStationSummary> AppController::locationCandidateSt
     for (const auto &s : m_mapStationData)
         appendMapStation(s);
     return out;
-}
-
-bool AppController::hasUsableLocationStation(
-    const std::vector<wasserspiegel::FfiStationSummary> &pool) const
-{
-    if (pool.empty())
-        return false;
-    const auto nearest = wasserspiegel::nearest_stations(
-        constSlice<wasserspiegel::FfiStationSummary>(pool), 0.0, 0.0, 1);
-    return !nearest.empty();
 }
 
 bool AppController::locationMetadataInFlight() const
@@ -1573,8 +1561,14 @@ void AppController::maybeResolvePendingLocation()
     if (ownerUsingRecentHint(owner) && !ownerHasResults(owner)
         && validCoordinate(m_locationPendingLatitude, m_locationPendingLongitude)) {
         if (updateOwnerNearbyResults(owner, m_locationPendingLatitude,
-                                     m_locationPendingLongitude))
+                                     m_locationPendingLongitude)) {
+            clearLocationError(owner);
             emitLocationChanged(owner);
+        } else if (!locationMetadataInFlight()) {
+            releasePositionSource();
+            setLocationError(owner, QStringLiteral("catalog_unavailable"),
+                             tr("No station locations are available. Check your connection and try again."));
+        }
     }
 }
 
@@ -1592,7 +1586,6 @@ void AppController::requestNearestStations(const QString &requester)
     releasePositionSource();
     ++m_locationRequestGeneration;
     m_locationPendingMetadata = false;
-    m_locationPendingIsHint = false;
     m_locationLastHintTimestampMs = 0;
     if (hadActiveLookup || hadPendingMetadata) {
         if (!previousOwner.isEmpty())
@@ -1610,7 +1603,6 @@ void AppController::requestNearestStations(const QString &requester)
     m_locationRequestStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_locationPendingLatitude = -1.0;
     m_locationPendingLongitude = -1.0;
-    m_locationPendingAccuracyM = -1.0;
     setOwnerActiveFlags(requester, true, false, false, false);
 
     if (!m_clientReady) {
@@ -1618,8 +1610,7 @@ void AppController::requestNearestStations(const QString &requester)
     } else if (!m_stationList.empty()) {
         m_catalogStationsSettled = true;
     } else {
-        if (!m_stationsLoading)
-            m_catalogStationsSettled = false;
+        m_catalogStationsSettled = false;
         ensureStationListLoaded();
         if (!m_stationList.empty())
             m_catalogStationsSettled = true;
@@ -1746,8 +1737,6 @@ void AppController::applyHintOrStaleFix(double latitude, double longitude, doubl
     m_locationLastHintTimestampMs = timestampMs;
     m_locationPendingLatitude = latitude;
     m_locationPendingLongitude = longitude;
-    m_locationPendingAccuracyM = (hasAccuracy && validAccuracy(accuracyM)) ? accuracyM : -1.0;
-    m_locationPendingIsHint = true;
     setOwnerPosition(owner, latitude, longitude, accuracyM, hasAccuracy);
     setOwnerActiveFlags(owner, false, true, false, true);
     clearLocationError(owner);
@@ -1763,8 +1752,6 @@ void AppController::applyFreshFix(double latitude, double longitude, double accu
         return;
     m_locationPendingLatitude = latitude;
     m_locationPendingLongitude = longitude;
-    m_locationPendingAccuracyM = (hasAccuracy && validAccuracy(accuracyM)) ? accuracyM : -1.0;
-    m_locationPendingIsHint = false;
     setOwnerPosition(owner, latitude, longitude, accuracyM, hasAccuracy);
 
     if (updateOwnerNearbyResults(owner, latitude, longitude)) {
@@ -1796,8 +1783,10 @@ void AppController::onPositionTimeout(quint64 generation)
         return;
     if (ownerUsingRecentHint(owner)) {
         setOwnerActiveFlags(owner, false, false, false, true);
-        clearLocationError(owner);
+        if (ownerHasResults(owner))
+            clearLocationError(owner);
         emitLocationChanged(owner);
+        maybeResolvePendingLocation();
     } else {
         setLocationError(owner, QStringLiteral("timeout"),
                          tr("Location request timed out. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again."));

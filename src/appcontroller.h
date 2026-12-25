@@ -257,7 +257,6 @@ private:
     void clearOwnerLocationState(const QString &owner, bool clearResults);
     void emitLocationChanged(const QString &owner);
     std::vector<wasserspiegel::FfiStationSummary> locationCandidateStations() const;
-    bool hasUsableLocationStation(const std::vector<wasserspiegel::FfiStationSummary> &pool) const;
     bool locationMetadataInFlight() const;
     void maybeResolvePendingLocation();
     QVariantList nearbyStationsToVariantList(
@@ -342,10 +341,8 @@ private:
     qint64 m_locationRequestStartedMs = 0;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;
-    bool m_locationPendingIsHint = false;
     double m_locationPendingLatitude = -1.0;
     double m_locationPendingLongitude = -1.0;
-    double m_locationPendingAccuracyM = -1.0;
     bool m_bundledStationsSettled = false;
     bool m_catalogStationsSettled = false;
 
