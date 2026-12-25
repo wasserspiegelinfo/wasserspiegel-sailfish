@@ -8,7 +8,7 @@ Item {
     property real currentLevel: NaN
     property string unit: "cm"
 
-    readonly property real labelHeight: Theme.fontSizeExtraSmall * 1.4
+    readonly property real labelHeight: Theme.fontSizeTiny * 1.5
     readonly property real labelStep: labelHeight + Theme.paddingSmall * 0.5
     readonly property real barLeft: Theme.paddingSmall * 0.5
     readonly property real barWidth: Theme.paddingSmall * 0.8
@@ -162,7 +162,9 @@ Item {
             if (marker.priority === 0) {
                 chosen = desired
             } else {
-                var offsets = [0, -1, 1, -2, 2, -3, 3]
+                // At most one nudge keeps secondary labels near their marker;
+                // otherwise skip the label while keeping the marker.
+                var offsets = [0, -1, 1]
                 for (var o = 0; o < offsets.length; o++) {
                     var candidate = Math.max(0, Math.min(
                                                desired + offsets[o] * labelStep, maxY))
@@ -181,6 +183,7 @@ Item {
                 style: marker.style,
                 visible: chosen !== null,
                 y: chosen !== null ? chosen : desired,
+                markerY: marker.y,
                 text: marker.text
             })
         }
@@ -190,6 +193,7 @@ Item {
     readonly property var labels: buildLabels()
 
     onMarkerDataChanged: canvas.requestPaint()
+    onLabelsChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onVisibleChanged: if (visible) canvas.requestPaint()
@@ -262,6 +266,22 @@ Item {
                     ctx.stroke()
                 }
             }
+
+            // Connect nudged labels to their marker so they do not look
+            // attached to a neighbouring marker.
+            var labels = gauge.labels || []
+            ctx.lineWidth = 1
+            ctx.strokeStyle = Theme.rgba(Theme.secondaryColor, 0.55)
+            for (var l = 0; l < labels.length; l++) {
+                var label = labels[l]
+                if (!label.visible || label.kind === "current") continue
+                var labelCenter = label.y + gauge.labelHeight / 2
+                if (Math.abs(labelCenter - label.markerY) < 1) continue
+                ctx.beginPath()
+                ctx.moveTo(gauge.labelLeft - 2, label.markerY)
+                ctx.lineTo(gauge.labelLeft - 2, labelCenter)
+                ctx.stroke()
+            }
         }
     }
 
@@ -277,7 +297,7 @@ Item {
             color: modelData.kind === "current"
                    ? Theme.highlightColor
                    : Theme.secondaryColor
-            font.pixelSize: Theme.fontSizeExtraSmall
+            font.pixelSize: Theme.fontSizeTiny
             font.bold: modelData.kind === "current"
             verticalAlignment: Text.AlignVCenter
             truncationMode: TruncationMode.Elide
