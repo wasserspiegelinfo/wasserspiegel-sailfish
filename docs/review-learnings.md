@@ -311,3 +311,9 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Unit-filter every derived comparison, not only shared scales.** Hero/delta-vs-MW math must ignore a characteristic whose unit differs from the summary unit instead of comparing raw numbers.
 - **Unknown shorthand names must not inherit recognized-group semantics.** Only recognized depth marks (`TuGLW`/`TuRNW`) get depth notes/grouping; unknown `Tu*`/`M_*` names use API longname/shortname fallback and the generic group.
 - **Apply the same collision policy to chart captions as to gauge labels.** Keep all threshold lines, but nudge or omit colliding captions deterministically so nearby thresholds stay readable without hiding data.
+
+## From OCR review — `add-station-gauge-context` PR #20
+
+- **Reuse the serialized/raw model type for validation-sensitive conversions.** A separate cache struct duplicating nullable/default and finite-entry validation slowly drifts from live API parsing; convert through the same raw type/helper so cache and network paths enforce identical invariants.
+- **Smoke tests must use the same slice/range contract as production.** Passing hard-coded series bounds with full history can pass or fail with the day's live data and no longer exercises the production call path; derive bounds from the same sliced observations.
+- **Avoid redundant reset helpers that emit mixed server state.** When a client swap already clears display values and emits all NOTIFY groups, calling an additional reset helper that recomputes old history and emits partial signals creates transient mixed state; clear via one path with complete signals.

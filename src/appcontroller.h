@@ -251,7 +251,6 @@ private:
     QString migrateSelection(bool catalogLoaded);
     void clearSelectionForMissing();
     void resetDisplayValues();
-    void resetGaugeContext();
     void rerunSearch();
     void setError(const QString &message, const QString &kind = QString());
     void setNeedsConfig(bool value);

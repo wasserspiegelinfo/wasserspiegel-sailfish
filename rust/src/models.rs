@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(crate) fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de> + Default,
@@ -186,6 +186,21 @@ pub struct StationCharacteristic {
     pub timespan_start: Option<String>,
     pub timespan_end: Option<String>,
     pub valid_from: Option<String>,
+}
+
+impl From<&StationCharacteristic> for StationCharacteristicRaw {
+    fn from(c: &StationCharacteristic) -> Self {
+        StationCharacteristicRaw {
+            shortname: c.shortname.clone(),
+            longname: c.longname.clone(),
+            unit: c.unit.clone(),
+            value: Some(c.value).filter(|v| v.is_finite()),
+            occurrences: Some(c.occurrences.clone()),
+            timespan_start: c.timespan_start.clone(),
+            timespan_end: c.timespan_end.clone(),
+            valid_from: c.valid_from.clone(),
+        }
+    }
 }
 
 impl StationCharacteristicRaw {

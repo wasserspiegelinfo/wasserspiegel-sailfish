@@ -233,14 +233,15 @@ int main(int argc, char **argv)
                     (size_t) sliced.size(), range.min, range.max);
 
         auto chart = wasserspiegel::station_chart_window(
-            rust::Slice<const wasserspiegel::FfiMeasurementPoint>(m.history),
-            198.0, 274.0, "cm",
+            rust::Slice<const wasserspiegel::FfiMeasurementPoint>(sliced),
+            range.min, range.max, "cm",
             rust::Slice<const wasserspiegel::FfiCharacteristic>(m.characteristics));
         std::printf("chart window: valid=%d min=%.1f max=%.1f thresholds=%zu\n",
                     chart.has_window, chart.min, chart.max,
                     (size_t) chart.thresholds.size());
-        if (!chart.has_window || chart.thresholds.empty()) {
-            std::fprintf(stderr, "chart window helper returned no thresholds\n");
+        if (!chart.has_window || !std::isfinite(chart.min) || !std::isfinite(chart.max)
+            || chart.min >= chart.max) {
+            std::fprintf(stderr, "chart window helper returned an invalid window\n");
             return 1;
         }
 

@@ -482,18 +482,6 @@ void AppController::resetDisplayValues()
     m_hasData = false;
 }
 
-void AppController::resetGaugeContext()
-{
-    m_characteristics.clear();
-    m_characteristicValues.clear();
-    m_navigationState = unknownNavigationStateMap();
-    m_chartThresholds.clear();
-    recomputeSeries();
-    emit characteristicValuesChanged();
-    emit navigationStateChanged();
-    emit chartWindowChanged();
-}
-
 void AppController::selectStation(const QString &id, const QString &name, const QString &water)
 {
     if (id.isEmpty())
@@ -1358,7 +1346,6 @@ void AppController::resetMapStateForClientChange()
     emit mapErrorChanged();
     emit mapOverviewChanged();
     refreshFavoriteAvailability();
-    resetGaugeContext();
 }
 
 bool AppController::isGaugeHeightCharacteristic(const QString &shortname,

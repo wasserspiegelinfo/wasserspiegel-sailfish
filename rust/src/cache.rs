@@ -10,12 +10,13 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
 use crate::domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
 use crate::models::{
-    normalize_navigation_state, ExternalId, NavigationState, StationCharacteristic,
+    normalize_navigation_state, null_as_default, ExternalId, NavigationState,
+    StationCharacteristicRaw,
 };
 
 const CACHE_VERSION_DIR: &str = "v2";
@@ -50,68 +51,6 @@ fn opt_value(v: f64) -> Option<f64> {
 
 fn from_opt(v: Option<f64>) -> f64 {
     v.unwrap_or(f64::NAN)
-}
-
-fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: Deserialize<'de> + Default,
-{
-    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
-}
-
-#[derive(Serialize, Deserialize, Default)]
-struct SerializableCharacteristic {
-    #[serde(default)]
-    shortname: String,
-    #[serde(default)]
-    longname: String,
-    #[serde(default)]
-    unit: String,
-    #[serde(default)]
-    value: Option<f64>,
-    #[serde(default)]
-    occurrences: Vec<String>,
-    #[serde(default)]
-    timespan_start: Option<String>,
-    #[serde(default)]
-    timespan_end: Option<String>,
-    #[serde(default)]
-    valid_from: Option<String>,
-}
-
-impl From<&StationCharacteristic> for SerializableCharacteristic {
-    fn from(c: &StationCharacteristic) -> Self {
-        SerializableCharacteristic {
-            shortname: c.shortname.clone(),
-            longname: c.longname.clone(),
-            unit: c.unit.clone(),
-            value: Some(c.value).filter(|v| v.is_finite()),
-            occurrences: c.occurrences.clone(),
-            timespan_start: c.timespan_start.clone(),
-            timespan_end: c.timespan_end.clone(),
-            valid_from: c.valid_from.clone(),
-        }
-    }
-}
-
-impl SerializableCharacteristic {
-    fn into_domain(self) -> Option<StationCharacteristic> {
-        if self.shortname.trim().is_empty() {
-            return None;
-        }
-        let value = self.value.filter(|v| v.is_finite())?;
-        Some(StationCharacteristic {
-            shortname: self.shortname,
-            longname: self.longname,
-            unit: self.unit,
-            value,
-            occurrences: self.occurrences,
-            timespan_start: self.timespan_start,
-            timespan_end: self.timespan_end,
-            valid_from: self.valid_from,
-        })
-    }
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -156,7 +95,7 @@ struct SerializableMetrics {
     unit: String,
     history: Vec<SerializablePoint>,
     #[serde(default, deserialize_with = "null_as_default")]
-    characteristic_values: Vec<SerializableCharacteristic>,
+    characteristic_values: Vec<StationCharacteristicRaw>,
     #[serde(default, deserialize_with = "null_as_default")]
     navigation_state: SerializableNavigationState,
     fetched_at_ms: i64,
@@ -188,7 +127,7 @@ impl From<&StationMetrics> for SerializableMetrics {
             characteristic_values: m
                 .characteristics
                 .iter()
-                .map(SerializableCharacteristic::from)
+                .map(StationCharacteristicRaw::from)
                 .collect(),
             navigation_state: SerializableNavigationState::from(&m.navigation_state),
             fetched_at_ms: m.fetched_at_ms,
@@ -222,7 +161,7 @@ impl From<SerializableMetrics> for StationMetrics {
             characteristics: s
                 .characteristic_values
                 .into_iter()
-                .filter_map(SerializableCharacteristic::into_domain)
+                .filter_map(StationCharacteristicRaw::into_domain)
                 .collect(),
             navigation_state: s.navigation_state.into(),
             fetched_at_ms: s.fetched_at_ms,
@@ -615,6 +554,7 @@ fn sanitize_id(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::StationCharacteristic;
 
     fn sample_metrics() -> StationMetrics {
         StationMetrics {
