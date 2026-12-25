@@ -1,0 +1,175 @@
+{
+  "station": {
+    "id": "rhein-mannheim",
+    "name": "MANNHEIM",
+    "water": "RHEIN",
+    "location": {
+      "km": 424.733,
+      "latitude": 49.48394,
+      "longitude": 8.455165
+    },
+    "external_ids": [
+      {
+        "name": "pegelonline",
+        "id": "57090802-c51a-4d09-8340-b4453cd0e1f5"
+      }
+    ]
+  },
+  "characteristic_values": [
+    {
+      "shortname": "GlW",
+      "longname": "gleichwertiger Wasserstand",
+      "unit": "cm",
+      "value": 155.0,
+      "valid_from": "2023-01-01"
+    },
+    {
+      "shortname": "HHW",
+      "longname": "Höchster Hochwasserstand",
+      "unit": "cm",
+      "value": 917.0,
+      "occurrences": [
+        "1882-12-29"
+      ]
+    },
+    {
+      "shortname": "HSW",
+      "longname": "höchster Schifffahrtswasserstand",
+      "unit": "cm",
+      "value": 760.0,
+      "valid_from": "1950-01-01"
+    },
+    {
+      "shortname": "HW",
+      "longname": "Höchster Momentanwasserstand",
+      "unit": "cm",
+      "value": 836.0,
+      "occurrences": [
+        "2013-06-03"
+      ],
+      "timespan_start": "2010-11-01",
+      "timespan_end": "2020-10-31"
+    },
+    {
+      "shortname": "MHW",
+      "longname": "Mittel der Hochwasserstände",
+      "unit": "cm",
+      "value": 644.0,
+      "timespan_start": "2010-11-01",
+      "timespan_end": "2020-10-31"
+    },
+    {
+      "shortname": "MNW",
+      "longname": "Mittel der Niedrigwasserstände",
+      "unit": "cm",
+      "value": 132.0,
+      "timespan_start": "2010-11-01",
+      "timespan_end": "2020-10-31"
+    },
+    {
+      "shortname": "MW",
+      "longname": "Mittel der Tageswasserstände",
+      "unit": "cm",
+      "value": 293.0,
+      "timespan_start": "2010-11-01",
+      "timespan_end": "2020-10-31"
+    },
+    {
+      "shortname": "M_I",
+      "longname": "Marke_I",
+      "unit": "cm",
+      "value": 650.0,
+      "valid_from": "2004-01-01"
+    },
+    {
+      "shortname": "M_II",
+      "longname": "Marke_II",
+      "unit": "cm",
+      "value": 760.0,
+      "valid_from": "2004-01-01"
+    },
+    {
+      "shortname": "NNW",
+      "longname": "Niedrigster Niedrigwasserstand",
+      "unit": "cm",
+      "value": 85.0,
+      "occurrences": [
+        "2018-10-20"
+      ]
+    },
+    {
+      "shortname": "NW",
+      "longname": "Niedrigster Tageswasserstand",
+      "unit": "cm",
+      "value": 85.0,
+      "occurrences": [
+        "2018-10-20"
+      ],
+      "timespan_start": "2010-11-01",
+      "timespan_end": "2020-10-31"
+    },
+    {
+      "shortname": "TuGLW",
+      "longname": "verkehrsgesicherte Fahrrinnentiefe unter GlW (Tiefe unter GlW)",
+      "unit": "cm",
+      "value": 210.0,
+      "valid_from": "2004-01-01"
+    }
+  ],
+  "navigation_state": {
+    "state_mnw_mhw": "normal",
+    "state_nsw_hsw": "normal"
+  },
+  "water_level": {
+    "station_id": "rhein-mannheim",
+    "period": "P10D",
+    "start": "2026-12-15T15:31:15Z",
+    "end": "2026-12-25T15:31:15Z",
+    "unit": "cm",
+    "latest": {
+      "timestamp": "2026-12-25T15:00:00Z",
+      "value": 198.0,
+      "unit": "cm"
+    },
+    "trend": {
+      "p1d": {
+        "timestamp": "2026-12-25T15:00:00Z",
+        "value": -8.395833333333343,
+        "unit": "cm",
+        "start_at": "2026-12-24T00:00:00Z",
+        "end_at": "2026-12-25T00:00:00Z"
+      },
+      "p3d": {
+        "timestamp": "2026-12-25T15:00:00Z",
+        "value": -30.229166666666657,
+        "unit": "cm",
+        "start_at": "2026-12-22T00:00:00Z",
+        "end_at": "2026-12-23T00:00:00Z"
+      },
+      "p7d": {
+        "timestamp": "2026-12-25T15:00:00Z",
+        "value": -27.75,
+        "unit": "cm",
+        "start_at": "2026-12-18T00:00:00Z",
+        "end_at": "2026-12-19T00:00:00Z"
+      }
+    },
+    "observations": [
+      {
+        "timestamp": "2026-12-15T15:45:00Z",
+        "value": 274.0,
+        "unit": "cm"
+      },
+      {
+        "timestamp": "2026-12-15T16:45:00Z",
+        "value": 274.0,
+        "unit": "cm"
+      },
+      {
+        "timestamp": "2026-12-15T17:45:00Z",
+        "value": 273.0,
+        "unit": "cm"
+      }
+    ]
+  }
+}

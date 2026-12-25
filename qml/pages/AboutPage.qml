@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.6.0"
+                value: "0.7.0"
             }
 
             SectionHeader {
@@ -126,7 +126,12 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.6.0\n" +
+                text: "0.7.0\n" +
+                      qsTr("  - Station gauge context: split hero, contextual threshold chart, vertical gauge staff\n") +
+                      qsTr("  - Grouped reference values with timespans, valid-from dates, and occurrences\n") +
+                      qsTr("  - Server navigation states with cached/historical labeling\n") +
+                      qsTr("  - Inline legend and abbreviations with info button and German translations\n\n") +
+                      "0.6.0\n" +
                       qsTr("  - Favorite stations with star toggles on dashboard, map preview, and picker\n") +
                       qsTr("  - Favorites page with remove, open, and locate actions\n") +
                       qsTr("  - Favorite stations in quick access with offline and migration support\n") +

@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
+#include <QVariantMap>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -53,6 +54,13 @@ class AppController : public QObject
     Q_PROPERTY(double seriesMax READ seriesMax NOTIFY graphSeriesChanged)
     Q_PROPERTY(qint64 seriesStartMs READ seriesStartMs NOTIFY graphSeriesChanged)
     Q_PROPERTY(qint64 seriesEndMs READ seriesEndMs NOTIFY graphSeriesChanged)
+
+    // gauge context, server navigation state, and contextual chart window
+    Q_PROPERTY(QVariantList characteristicValues READ characteristicValues NOTIFY characteristicValuesChanged)
+    Q_PROPERTY(QVariantMap navigationState READ navigationState NOTIFY navigationStateChanged)
+    Q_PROPERTY(QVariantList chartThresholds READ chartThresholds NOTIFY chartWindowChanged)
+    Q_PROPERTY(double chartMin READ chartMin NOTIFY chartWindowChanged)
+    Q_PROPERTY(double chartMax READ chartMax NOTIFY chartWindowChanged)
 
     // station search
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
@@ -132,6 +140,8 @@ public:
     Q_INVOKABLE bool isFavorite(const QString &id) const;
     Q_INVOKABLE void toggleFavorite(const QString &id, const QString &name, const QString &water);
     Q_INVOKABLE void removeFavorite(const QString &id);
+    Q_INVOKABLE bool isGaugeHeightCharacteristic(const QString &shortname,
+                                                  const QString &unit) const;
 
     // property getters
     QString stationId() const { return m_stationId; }
@@ -156,6 +166,11 @@ public:
     double seriesMax() const { return m_seriesMax; }
     qint64 seriesStartMs() const { return m_seriesStartMs; }
     qint64 seriesEndMs() const { return m_seriesEndMs; }
+    QVariantList characteristicValues() const { return m_characteristicValues; }
+    QVariantMap navigationState() const { return m_navigationState; }
+    QVariantList chartThresholds() const { return m_chartThresholds; }
+    double chartMin() const { return m_chartMin; }
+    double chartMax() const { return m_chartMax; }
     QVariantList searchResults() const { return m_searchResults; }
     bool stationsLoading() const { return m_stationsLoading; }
     QVariantList recentStations() const { return m_visibleRecentStations; }
@@ -207,6 +222,9 @@ signals:
     void errorChanged();
     void stationMissingChanged();
     void graphSeriesChanged();
+    void characteristicValuesChanged();
+    void navigationStateChanged();
+    void chartWindowChanged();
     void searchResultsChanged();
     void stationsLoadingChanged();
     void settingsChanged();
@@ -303,6 +321,7 @@ private:
     bool m_hasData = false;
 
     rust::Vec<wasserspiegel::FfiMeasurementPoint> m_history;
+    std::vector<wasserspiegel::FfiCharacteristic> m_characteristics;
 
     QString m_stationId;
     QString m_stationName;
@@ -326,6 +345,11 @@ private:
     double m_seriesMax = 1.0;
     qint64 m_seriesStartMs = 0;
     qint64 m_seriesEndMs = 0;
+    QVariantList m_characteristicValues;
+    QVariantMap m_navigationState;
+    QVariantList m_chartThresholds;
+    double m_chartMin = 0.0;
+    double m_chartMax = 1.0;
 
     QVariantList m_searchResults;
     QString m_lastSearchQuery;

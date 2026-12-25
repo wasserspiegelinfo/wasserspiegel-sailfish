@@ -193,6 +193,32 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - Station gauge context: split hero, contextual threshold chart, vertical gauge staff
+</source>
+        <translation>  - Stations-Pegelkontext: geteilter Hero, kontextbezogenes Schwellenwertdiagramm, vertikale Pegellatte
+</translation>
+    </message>
+    <message>
+        <source>  - Grouped reference values with timespans, valid-from dates, and occurrences
+</source>
+        <translation>  - Gruppierte Referenzwerte mit Zeiträumen, Gültig-ab-Daten und Vorkommen
+</translation>
+    </message>
+    <message>
+        <source>  - Server navigation states with cached/historical labeling
+</source>
+        <translation>  - Vom Server gelieferte Navigationszustände mit Kennzeichnung als zwischengespeichert/historisch
+</translation>
+    </message>
+    <message>
+        <source>  - Inline legend and abbreviations with info button and German translations
+
+</source>
+        <translation>  - Inline-Legende und Abkürzungen mit Info-Schaltfläche und deutschen Übersetzungen
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -314,6 +340,174 @@
         <source>Last measurement</source>
         <translation>Letzte Messung</translation>
     </message>
+    <message>
+        <source>Mean low water</source>
+        <translation>Mittleres Niedrigwasser</translation>
+    </message>
+    <message>
+        <source>Mean daily water level</source>
+        <translation>Mittlerer Tageswasserstand</translation>
+    </message>
+    <message>
+        <source>Mean high water</source>
+        <translation>Mittleres Hochwasser</translation>
+    </message>
+    <message>
+        <source>Lowest low water</source>
+        <translation>Niedrigstes Niedrigwasser</translation>
+    </message>
+    <message>
+        <source>Lowest daily water level</source>
+        <translation>Niedrigster Tageswasserstand</translation>
+    </message>
+    <message>
+        <source>Highest water level</source>
+        <translation>Höchster Wasserstand</translation>
+    </message>
+    <message>
+        <source>Highest flood level</source>
+        <translation>Höchstes Hochwasser</translation>
+    </message>
+    <message>
+        <source>Equivalent water level</source>
+        <translation>Gleichwertiger Wasserstand</translation>
+    </message>
+    <message>
+        <source>Fairway depth below GlW</source>
+        <translation>Fahrrinnentiefe unter GlW</translation>
+    </message>
+    <message>
+        <source>Fairway depth below reference low water</source>
+        <translation>Fahrrinnentiefe unter Referenzniedrigwasser</translation>
+    </message>
+    <message>
+        <source>Flood mark I</source>
+        <translation>Hochwassermarke I</translation>
+    </message>
+    <message>
+        <source>Flood mark II</source>
+        <translation>Hochwassermarke II</translation>
+    </message>
+    <message>
+        <source>Highest navigable water level</source>
+        <translation>Höchster Schifffahrtswasserstand</translation>
+    </message>
+    <message>
+        <source>valid from %1</source>
+        <translation>gültig ab %1</translation>
+    </message>
+    <message>
+        <source>occurrences: %1</source>
+        <translation>Vorkommen: %1</translation>
+    </message>
+    <message>
+        <source>channel depth (not gauge height)</source>
+        <translation>Fahrrinnentiefe (kein Pegelstand)</translation>
+    </message>
+    <message>
+        <source>Averages</source>
+        <translation>Mittelwerte</translation>
+    </message>
+    <message>
+        <source>Shipping &amp; flood marks</source>
+        <translation>Schifffahrts- und Hochwassermarken</translation>
+    </message>
+    <message>
+        <source>Historical extremes</source>
+        <translation>Historische Extremwerte</translation>
+    </message>
+    <message>
+        <source>Other reference values</source>
+        <translation>Weitere Referenzwerte</translation>
+    </message>
+    <message>
+        <source>fairway depth, not a gauge height</source>
+        <translation>Fahrrinnentiefe, kein Pegelstand</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Niedrig</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Hoch</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <source>last update</source>
+        <translation>letzte Aktualisierung</translation>
+    </message>
+    <message>
+        <source>vs MW</source>
+        <translation>ggü. MW</translation>
+    </message>
+    <message>
+        <source>%1: %2–%3 %4</source>
+        <translation>%1: %2–%3 %4</translation>
+    </message>
+    <message>
+        <source>Range (MNW–MHW)</source>
+        <translation>Bereich (MNW–MHW)</translation>
+    </message>
+    <message>
+        <source>Shipping (NSW–HSW)</source>
+        <translation>Schifffahrt (NSW–HSW)</translation>
+    </message>
+    <message>
+        <source>Navigation states reflect the last server evaluation from cached data.</source>
+        <translation>Navigationszustände geben die letzte Serverbewertung aus zwischengespeicherten Daten wieder.</translation>
+    </message>
+    <message>
+        <source>Reference values</source>
+        <translation>Referenzwerte</translation>
+    </message>
+    <message>
+        <source>Legend &amp; abbreviations</source>
+        <translation>Legende &amp; Abkürzungen</translation>
+    </message>
+    <message>
+        <source>Reference values use the station&apos;s summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
+        <translation>Referenzwerte verwenden die Zusammenfassungseinheit der Station (cm) mit API-Daten, Zeiträumen und Vorkommensdaten. Werte mit einer anderen Einheit werden aufgelistet, aber nicht auf den gemeinsamen Skalen dargestellt.</translation>
+    </message>
+    <message>
+        <source>TuGLW and TuRNW describe fairway depths below a reference level, not gauge heights, so they are not plotted on the gauge staff or trend graph.</source>
+        <translation>TuGLW und TuRNW beschreiben Fahrrinnentiefen unter einem Referenzpegel, keine Pegelstände, und werden daher nicht auf der Pegellatte oder im Trenddiagramm dargestellt.</translation>
+    </message>
+    <message>
+        <source>Abbreviations at this station</source>
+        <translation>Abkürzungen an dieser Station</translation>
+    </message>
+    <message>
+        <source>No station-specific reference values are available; navigation states are explained below.</source>
+        <translation>Keine stationsspezifischen Referenzwerte verfügbar; die Navigationszustände werden unten erklärt.</translation>
+    </message>
+    <message>
+        <source>Navigation states</source>
+        <translation>Navigationszustände</translation>
+    </message>
+    <message>
+        <source>Range (MNW–MHW) compares the latest fresh measurement with the mean low water (MNW) and mean high water (MHW) thresholds. Shipping (NSW–HSW) compares it with the highest navigable water level (HSW). Missing or stale data makes the server report Unknown at evaluation time. Cached or offline states show the last server evaluation, not live freshness.</source>
+        <translation>Bereich (MNW–MHW) vergleicht die neueste aktuelle Messung mit den Schwellenwerten mittleres Niedrigwasser (MNW) und mittleres Hochwasser (MHW). Schifffahrt (NSW–HSW) vergleicht sie mit dem höchsten Schifffahrtswasserstand (HSW). Bei fehlenden oder veralteten Daten meldet der Server zum Auswertungszeitpunkt Unbekannt. Zwischengespeicherte oder Offline-Zustände zeigen die letzte Serverbewertung, nicht die aktuelle Frische.</translation>
+    </message>
+    <message>
+        <source>Hide legend and abbreviations</source>
+        <translation>Legende und Abkürzungen ausblenden</translation>
+    </message>
+    <message>
+        <source>Show legend and abbreviations</source>
+        <translation>Legende und Abkürzungen einblenden</translation>
+    </message>
+    <message>
+        <source>Toggles the Legend &amp; abbreviations section</source>
+        <translation>Blendet den Abschnitt Legende &amp; Abkürzungen ein oder aus</translation>
+    </message>
 </context>
 <context>
     <name>FavoriteButton</name>
@@ -339,6 +533,13 @@
     <message>
         <source>No favorite stations yet</source>
         <translation>Noch keine Favoriten</translation>
+    </message>
+</context>
+<context>
+    <name>GaugeStaff</name>
+    <message>
+        <source>Gauge staff with current level and reference markers</source>
+        <translation>Pegellatte mit aktuellem Stand und Referenzmarkierungen</translation>
     </message>
 </context>
 <context>

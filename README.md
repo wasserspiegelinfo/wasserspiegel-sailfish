@@ -249,10 +249,20 @@ new build). Then launch **Wasserspiegel** from the app grid.
    background. Picker rows have a star button to favorite/unfavorite without
    selecting or closing the picker. Nearby ranking works offline from cached
    catalog or bundled locations when available.
-6. The dashboard shows the current level, measurement time, deltas and the
-   trend graph (24 h / 3 d / 10 d), with a star button beside the header to
-   favorite/unfavorite the selected station. Back returns to the preserved map
-   viewport/preview. Pull down for Refresh / Change station / Settings.
+6. The dashboard shows the current level in a split hero with stacked
+   24 h / 3 d / 7 d deltas, a contextual trend graph (24 h / 3 d / 10 d)
+   with nearby gauge-height threshold lines, a vertical gauge staff, and
+   grouped reference values (averages, shipping & flood marks, historical
+   extremes) with each API entry's own timespan, valid-from, and occurrence
+   metadata. Server-provided navigation states (`state_mnw_mhw`,
+   `state_nsw_hsw`) appear as Low/Normal/High/Unknown with non-color symbols;
+   cached/offline states are labeled as the last server evaluation. An info
+   button next to the inline **Legend & abbreviations** section toggles
+   explanations for all displayed acronyms, units, dates, fairway-depth
+   values (`TuGLW`/`TuRNW`), and navigation-state/cache semantics, including
+   when a station has no characteristics. A star button beside the header
+   favorites/unfavorites the selected station. Back returns to the preserved
+   map viewport/preview. Pull down for Refresh / Change station / Settings.
 7. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
 8. Map geometry and a static PEGELONLINE station-location snapshot are
@@ -434,9 +444,24 @@ rpm --import keyfile.gpg
   unavailable placeholders (`NaN` in memory, `Option<f64>` in cache). Trend
   values are API-computed deltas (latest minus mean of the UTC calendar
   day N days earlier) and are displayed as provided.
+- Station summaries also include top-level `characteristic_values`
+  (shortname, longname, unit, finite value, optional `timespan_start`/
+  `timespan_end`, `valid_from`, `occurrences`) and server-computed
+  `navigation_state` (`state_mnw_mhw`/`state_nsw_hsw`). The client drops
+  entries with empty shortname or missing/null/non-finite values instead of
+  defaulting to zero, preserves valid entries' order/metadata, normalizes
+  missing/unrecognized states to `unknown`, and never recomputes navigation
+  states locally. The cache stores these fields with legacy/null tolerance;
+  older cached payloads load with empty characteristics and unknown states.
+  Gauge-height scales/chart thresholds use a shared case-insensitive,
+  unit-compatible allowlist that excludes `TuGLW`/`TuRNW`/other depth or
+  unknown shortnames; far historical extremes stay in reference values but
+  do not flatten the contextual chart window.
 - Deactivated/non-collectable stations can appear in the catalog list with
   no observations (`latest: null`); the dashboard shows unavailable
-  placeholders.
+  placeholders. A summary may also omit/null `characteristic_values` or
+  `navigation_state`; the dashboard then hides gauge/reference markers or
+  shows Unknown while keeping the graph/legend usable.
 - Error envelopes are `{"error": "..."}`; the client distinguishes genuine
   `station not found` 404s from `route not found` 404s, maps `429` to rate
   limiting, `400` to invalid requests, and exposes stable error kinds to

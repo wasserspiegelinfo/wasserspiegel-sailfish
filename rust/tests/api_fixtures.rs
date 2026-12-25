@@ -51,6 +51,60 @@ fn parses_station_list_v1() {
 }
 
 #[test]
+fn parses_full_mannheim_characteristics_and_navigation_state() {
+    let summary: StationSummaryResponse =
+        serde_json::from_str(&fixture("station_summary_characteristics_v1.json")).unwrap();
+    let raw = summary.characteristic_values.as_ref().unwrap();
+    assert_eq!(raw.len(), 12);
+
+    let values = summary.domain_characteristics();
+    let names: Vec<&str> = values.iter().map(|c| c.shortname.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["GlW", "HHW", "HSW", "HW", "MHW", "MNW", "MW", "M_I", "M_II", "NNW", "NW", "TuGLW"]
+    );
+
+    let glw = &values[0];
+    assert_eq!(glw.longname, "gleichwertiger Wasserstand");
+    assert_eq!(glw.unit, "cm");
+    assert_eq!(glw.value, 155.0);
+    assert_eq!(glw.valid_from.as_deref(), Some("2023-01-01"));
+    assert!(glw.occurrences.is_empty());
+
+    let hhw = &values[1];
+    assert_eq!(hhw.value, 917.0);
+    assert_eq!(hhw.occurrences, vec!["1882-12-29"]);
+
+    let hw = &values[3];
+    assert_eq!(hw.occurrences, vec!["2013-06-03"]);
+    assert_eq!(hw.timespan_start.as_deref(), Some("2010-11-01"));
+    assert_eq!(hw.timespan_end.as_deref(), Some("2020-10-31"));
+
+    let mnw = &values[5];
+    assert_eq!(mnw.value, 132.0);
+    assert_eq!(mnw.timespan_start.as_deref(), Some("2010-11-01"));
+    assert_eq!(mnw.timespan_end.as_deref(), Some("2020-10-31"));
+
+    let tuglw = values.last().unwrap();
+    assert_eq!(tuglw.shortname, "TuGLW");
+    assert_eq!(tuglw.value, 210.0);
+
+    let nav = summary.domain_navigation_state();
+    assert_eq!(nav.state_mnw_mhw, "normal");
+    assert_eq!(nav.state_nsw_hsw, "normal");
+
+    // Existing summary mapping still works alongside the new fields.
+    let metrics = StationMetrics::from_summary(&summary, 1_755_000_600_000);
+    assert_eq!(metrics.current_level, 198.0);
+    assert_eq!(metrics.unit, "cm");
+    assert_eq!(metrics.history.len(), 3);
+    assert_eq!(metrics.characteristics.len(), 12);
+    assert_eq!(metrics.characteristics[0].shortname, "GlW");
+    assert_eq!(metrics.navigation_state.state_mnw_mhw, "normal");
+    assert_eq!(metrics.navigation_state.state_nsw_hsw, "normal");
+}
+
+#[test]
 fn parses_station_summary_into_metrics() {
     let summary: StationSummaryResponse =
         serde_json::from_str(&fixture("station_summary_v1.json")).unwrap();

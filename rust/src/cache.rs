@@ -14,19 +14,25 @@ use serde::{Deserialize, Serialize};
 
 use crate::domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use crate::error::{CoreError, CoreResult};
-use crate::models::ExternalId;
+use crate::models::{
+    normalize_navigation_state, null_as_default, ExternalId, NavigationState,
+    StationCharacteristicRaw,
+};
 
 const CACHE_VERSION_DIR: &str = "v2";
 const MAP_OVERVIEW_SCHEMA_VERSION: u32 = 1;
 const STATIONS_SCHEMA_VERSION: u32 = 1;
+const STATION_METRICS_SCHEMA_VERSION: u32 = 1;
 
 /// Distinguishes simultaneous tmp files from concurrent workers.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Serialize, Deserialize)]
-struct CachedEnvelope<T> {
+struct StationMetricsEnvelope {
+    schema_version: u32,
+    api_base: String,
     fetched_at_ms: i64,
-    payload: T,
+    payload: SerializableMetrics,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -47,6 +53,32 @@ fn from_opt(v: Option<f64>) -> f64 {
     v.unwrap_or(f64::NAN)
 }
 
+#[derive(Serialize, Deserialize, Default)]
+struct SerializableNavigationState {
+    #[serde(default)]
+    state_mnw_mhw: Option<String>,
+    #[serde(default)]
+    state_nsw_hsw: Option<String>,
+}
+
+impl From<&NavigationState> for SerializableNavigationState {
+    fn from(n: &NavigationState) -> Self {
+        SerializableNavigationState {
+            state_mnw_mhw: Some(n.state_mnw_mhw.clone()),
+            state_nsw_hsw: Some(n.state_nsw_hsw.clone()),
+        }
+    }
+}
+
+impl From<SerializableNavigationState> for NavigationState {
+    fn from(n: SerializableNavigationState) -> Self {
+        NavigationState {
+            state_mnw_mhw: normalize_navigation_state(n.state_mnw_mhw.as_deref()),
+            state_nsw_hsw: normalize_navigation_state(n.state_nsw_hsw.as_deref()),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct SerializableMetrics {
     station_id: String,
@@ -62,6 +94,10 @@ struct SerializableMetrics {
     change_7day: Option<f64>,
     unit: String,
     history: Vec<SerializablePoint>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    characteristic_values: Vec<StationCharacteristicRaw>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    navigation_state: SerializableNavigationState,
     fetched_at_ms: i64,
 }
 
@@ -88,6 +124,12 @@ impl From<&StationMetrics> for SerializableMetrics {
                     value: p.value,
                 })
                 .collect(),
+            characteristic_values: m
+                .characteristics
+                .iter()
+                .map(StationCharacteristicRaw::from)
+                .collect(),
+            navigation_state: SerializableNavigationState::from(&m.navigation_state),
             fetched_at_ms: m.fetched_at_ms,
         }
     }
@@ -116,6 +158,12 @@ impl From<SerializableMetrics> for StationMetrics {
                     value: p.value,
                 })
                 .collect(),
+            characteristics: s
+                .characteristic_values
+                .into_iter()
+                .filter_map(StationCharacteristicRaw::into_domain)
+                .collect(),
+            navigation_state: s.navigation_state.into(),
             fetched_at_ms: s.fetched_at_ms,
         }
     }
@@ -331,8 +379,14 @@ impl Cache {
 
     // ---- station metrics ----
 
-    pub fn store_station_metrics(&self, metrics: &StationMetrics) -> CoreResult<()> {
-        let env = CachedEnvelope {
+    pub fn store_station_metrics(
+        &self,
+        metrics: &StationMetrics,
+        api_base: &str,
+    ) -> CoreResult<()> {
+        let env = StationMetricsEnvelope {
+            schema_version: STATION_METRICS_SCHEMA_VERSION,
+            api_base: api_base.to_string(),
             fetched_at_ms: metrics.fetched_at_ms,
             payload: SerializableMetrics::from(metrics),
         };
@@ -340,9 +394,37 @@ impl Cache {
         self.write_json(&fname, &env)
     }
 
-    pub fn load_station_metrics(&self, station_id: &str) -> CoreResult<(StationMetrics, i64)> {
+    pub fn load_station_metrics(
+        &self,
+        station_id: &str,
+        api_base: &str,
+    ) -> CoreResult<(StationMetrics, i64)> {
         let fname = format!("station_{}.json", sanitize_id(station_id));
-        let env: CachedEnvelope<SerializableMetrics> = self.read_json(&fname)?;
+        let path = self.path_for(&fname)?;
+        let data = fs::read(&path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => CoreError::NotFound(format!("no cached {fname}")),
+            _ => CoreError::Cache(format!("failed to read {fname}: {e}")),
+        })?;
+        // Unscoped pre-gauge station caches are ignored (a cache miss) so
+        // another server's summary cannot be shown after a base swap.
+        let value: serde_json::Value = serde_json::from_slice(&data)
+            .map_err(|e| CoreError::Cache(format!("corrupt cache {fname}: {e}")))?;
+        if value.get("api_base").is_none() {
+            return Err(CoreError::NotFound(format!("no scoped cached {fname}")));
+        }
+        let env: StationMetricsEnvelope = serde_json::from_value(value)
+            .map_err(|e| CoreError::Cache(format!("corrupt cache {fname}: {e}")))?;
+        if env.schema_version != STATION_METRICS_SCHEMA_VERSION {
+            return Err(CoreError::Cache(format!(
+                "unsupported station cache schema {}",
+                env.schema_version
+            )));
+        }
+        if env.api_base != api_base {
+            return Err(CoreError::NotFound(
+                "no cached station summary for configured API base".into(),
+            ));
+        }
         let metrics = StationMetrics::from(env.payload);
         Ok((metrics.clone(), metrics.fetched_at_ms))
     }
@@ -472,6 +554,7 @@ fn sanitize_id(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::StationCharacteristic;
 
     fn sample_metrics() -> StationMetrics {
         StationMetrics {
@@ -497,6 +580,32 @@ mod tests {
                     value: 75.5,
                 },
             ],
+            characteristics: vec![
+                StationCharacteristic {
+                    shortname: "MNW".into(),
+                    longname: "Mittel der Niedrigwasserstände".into(),
+                    unit: "cm".into(),
+                    value: 132.0,
+                    occurrences: vec![],
+                    timespan_start: Some("2010-11-01".into()),
+                    timespan_end: Some("2020-10-31".into()),
+                    valid_from: None,
+                },
+                StationCharacteristic {
+                    shortname: "HHW".into(),
+                    longname: "Höchster Hochwasserstand".into(),
+                    unit: "cm".into(),
+                    value: 917.0,
+                    occurrences: vec!["1882-12-29".into()],
+                    timespan_start: None,
+                    timespan_end: None,
+                    valid_from: None,
+                },
+            ],
+            navigation_state: NavigationState {
+                state_mnw_mhw: "normal".into(),
+                state_nsw_hsw: "high".into(),
+            },
             fetched_at_ms: 1_755_000_600_000,
         }
     }
@@ -515,13 +624,24 @@ mod tests {
         let cache = temp_cache(tmp.path());
 
         let m = sample_metrics();
-        cache.store_station_metrics(&m).unwrap();
-        let (loaded, fetched_at) = cache.load_station_metrics(&m.station_id).unwrap();
+        cache.store_station_metrics(&m, BASE).unwrap();
+        let (loaded, fetched_at) = cache.load_station_metrics(&m.station_id, BASE).unwrap();
         assert_eq!(loaded.station_name, "MANNHEIM");
         assert_eq!(loaded.history.len(), 2);
         assert_eq!(loaded.history[1].value, 75.5);
         assert_eq!(loaded.measured_at_ms, m.measured_at_ms);
         assert_eq!(fetched_at, m.fetched_at_ms);
+        assert_eq!(loaded.characteristics.len(), 2);
+        assert_eq!(loaded.characteristics[0].shortname, "MNW");
+        assert_eq!(loaded.characteristics[0].value, 132.0);
+        assert_eq!(
+            loaded.characteristics[0].timespan_start.as_deref(),
+            Some("2010-11-01")
+        );
+        assert_eq!(loaded.characteristics[1].shortname, "HHW");
+        assert_eq!(loaded.characteristics[1].occurrences, vec!["1882-12-29"]);
+        assert_eq!(loaded.navigation_state.state_mnw_mhw, "normal");
+        assert_eq!(loaded.navigation_state.state_nsw_hsw, "high");
 
         let stations = vec![StationSummary {
             id: "rhein-bonn".into(),
@@ -560,10 +680,12 @@ mod tests {
             change_7day: f64::NAN,
             unit: "cm".into(),
             history: vec![],
+            characteristics: vec![],
+            navigation_state: NavigationState::default(),
             fetched_at_ms: 1,
         };
-        cache.store_station_metrics(&m).unwrap();
-        let (loaded, _) = cache.load_station_metrics("x").unwrap();
+        cache.store_station_metrics(&m, BASE).unwrap();
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
         assert!(loaded.km.is_nan());
         assert!(loaded.latitude.is_nan());
         assert!(loaded.longitude.is_nan());
@@ -586,6 +708,120 @@ mod tests {
         assert!(loaded[0].km.is_nan());
         assert!(loaded[0].latitude.is_nan());
         assert!(loaded[0].longitude.is_nan());
+    }
+
+    #[test]
+    fn legacy_cached_metrics_without_gauge_fields_load_empty_unknown() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let legacy = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [], "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), legacy.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
+        assert_eq!(loaded.current_level, 12.0);
+        assert!(loaded.characteristics.is_empty());
+        assert_eq!(loaded.navigation_state, NavigationState::default());
+    }
+
+    #[test]
+    fn unscoped_legacy_station_cache_is_ignored_and_cache_is_base_scoped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let unscoped = serde_json::json!({
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [], "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), unscoped.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        assert!(matches!(
+            cache.load_station_metrics("x", BASE),
+            Err(CoreError::NotFound(_))
+        ));
+
+        let m = sample_metrics();
+        cache
+            .store_station_metrics(&m, "https://a.example")
+            .unwrap();
+        assert!(matches!(
+            cache.load_station_metrics(&m.station_id, "https://b.example"),
+            Err(CoreError::NotFound(_))
+        ));
+        let (loaded, _) = cache
+            .load_station_metrics(&m.station_id, "https://a.example")
+            .unwrap();
+        assert_eq!(loaded.station_id, m.station_id);
+    }
+
+    #[test]
+    fn null_or_unknown_cached_gauge_fields_load_safely() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let null_fields = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "characteristic_values": null,
+                "navigation_state": null,
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), null_fields.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
+        assert!(loaded.characteristics.is_empty());
+        assert_eq!(loaded.navigation_state, NavigationState::default());
+
+        let unknown = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "y", "station_name": "Y", "water": "R",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "characteristic_values": [
+                    {"shortname": "MNW", "longname": "MNW", "unit": "cm", "value": 100.0},
+                    {"shortname": "NULLVAL", "longname": "bad", "unit": "cm", "value": null},
+                    {"shortname": "", "longname": "bad", "unit": "cm", "value": 1.0}
+                ],
+                "navigation_state": {"state_mnw_mhw": "bogus", "state_nsw_hsw": "high"},
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_y.json"), unknown.to_string()).unwrap();
+        let (loaded, _) = cache.load_station_metrics("y", BASE).unwrap();
+        assert_eq!(loaded.characteristics.len(), 1);
+        assert_eq!(loaded.characteristics[0].shortname, "MNW");
+        assert_eq!(loaded.navigation_state.state_mnw_mhw, "unknown");
+        assert_eq!(loaded.navigation_state.state_nsw_hsw, "high");
     }
 
     #[test]
@@ -681,7 +917,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let cache = temp_cache(tmp.path());
         assert!(matches!(
-            cache.load_station_metrics("nope"),
+            cache.load_station_metrics("nope", BASE),
             Err(CoreError::NotFound(_))
         ));
     }
