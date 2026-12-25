@@ -233,3 +233,26 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Pin external map-data sources and record generation metadata.** Use immutable Natural Earth
   tags/commits, read inputs explicitly as UTF-8, and record a `generated_at` date in the bundled
   JSON for traceability.
+
+## From implementation, OCR review, and device testing — `add-gps-nearest-stations`
+
+- **Avoid forward references to later sibling ids in QML visibility bindings.** Binding an
+  earlier panel's `visible` to a later sibling's `visible` left the map bottom overlay permanently
+  hidden even though the controller state was correct; bind both panels to page-level state
+  instead (and verify the overlay on device because the QML build does not catch this).
+- **Sailjail permission changes need a real relaunch/profile check.** Upgrading a manifest with
+  `Location` can leave an existing process on the old sandbox profile, and a fresh launch can
+  wait on the OS permission prompt until the user responds. Verify grant, deny, and revoke by
+  relaunching the app after changing permissions; a revoked `Location` grant should surface the
+  in-app Permission/Settings/Retry guidance without crashing.
+- **GeoClue may return a recent hint and report refinement ended quickly.** On Sailfish, a
+  `requestUpdate` can produce a recent last-known hint and provider timeout/refusal well before
+  the app deadline, while a Retry can deliver a fresh fix with accuracy. Keep the hint results
+  visible, label them honestly, keep Retry available, and do not promise fresh refinement until
+  it is observed on device.
+- **Do not treat missing `positionUpdated` timestamps as fresh by default.** Freshness must come
+  from a valid fix timestamp within the request-start window; ignore invalid timestamp updates
+  and let the deadline/Retry path handle them.
+- **Keep provider/permission logging coordinate-free.** The Qt GeoClue backend logs client paths
+  and setup errors, but never pass `QGeoPositionInfo` or coordinates to app logging; verify both
+  QSettings and the in-app debug log after a fix.
