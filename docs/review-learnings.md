@@ -204,3 +204,32 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
   consumes map drag/pinch, then verify on the device.
 - **Validate assets with the right offline tool.** JSON map data can be checked with
   `python3 -m json.tool`; `node --check` rejects QML JS files with `.pragma library`/`.import`.
+
+## From implementation — `add-map-landing-page`
+
+- **Cast 64-bit FFI integers to `qlonglong` before forming a `QVariant`.** Qt 5 has no
+  `QVariant(int64_t)` overload and aarch64 `int64_t` is `long`, so inserting raw
+  `i64` fields (timestamps/counters) into a `QVariantMap` is ambiguous; cast explicitly
+  and verify with the cross/SDK build rather than host-only checks.
+- **QML data/assets can fail only at runtime, not in C++ compile.** Keep QML asset loads
+  (for example local JSON via `XMLHttpRequest`) and gesture wiring in the device checklist;
+  the Sailfish build passing does not validate QML property bindings or at-runtime parse errors.
+
+## From PR review — `add-map-landing-page` PR #6 (OCR + Kimi K2.7)
+
+- **Reset all server-scoped state on API-base/client swap.** Clear/reload the cached station
+  catalog and overview, invalidate in-flight catalog/map generation counters, and immediately
+  restore local bundled station fallback so the map is not empty or showing the old server's
+  stations while the new client loads.
+- **Map app-resume refresh needs an explicit app-active hook.** A root QML page can remain
+  `PageStatus.Active` while the app is backgrounded, so `PageStatus.Active` alone never re-runs
+  the 1-hour freshness check on resume; connect `Qt.application.stateChanged` as well.
+- **Join OSM relation member ways before simplifying river geometry.** Simplifying individual
+  ways produces thousands of tiny/zero-length segments and inflates the bundled asset; merge
+  shared endpoints first and drop rounded degenerate lines.
+- **Keep localized status wording neutral across contexts.** A label reused for reference-level
+  and 90-day-range states should avoid flood/low-water terms; use consistent participles
+  (`Fallend`) and neutral labels (`Nahe Tiefststand`/`Nahe Höchststand`).
+- **Pin external map-data sources and record generation metadata.** Use immutable Natural Earth
+  tags/commits, read inputs explicitly as UTF-8, and record a `generated_at` date in the bundled
+  JSON for traceability.

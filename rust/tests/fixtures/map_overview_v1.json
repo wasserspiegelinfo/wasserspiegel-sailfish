@@ -1,0 +1,76 @@
+{
+  "generated_at": "2026-12-25T08:30:17Z",
+  "period": "P90D",
+  "unit": "cm",
+  "stations": [
+    {
+      "id": "rhein-mannheim",
+      "name": "MANNHEIM",
+      "water": "RHEIN",
+      "location": {"km": 424.733, "latitude": 49.48, "longitude": 8.45},
+      "is_active": true,
+      "is_collectable": true,
+      "datum": "gauge",
+      "is_stale": false,
+      "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 211.0, "unit": "cm"},
+      "trend": {"p1d": 6.5, "p3d": -2.0, "p7d": 12.0},
+      "stats": {
+        "start": "2026-09-26T08:00:00Z",
+        "end": "2026-12-25T08:00:00Z",
+        "min": 150.0,
+        "max": 250.0,
+        "observation_count": 100
+      },
+      "trend_status": "rising",
+      "level_status": "normal",
+      "range_status": "near_high"
+    },
+    {
+      "id": "normalnull-station",
+      "name": "NN STATION",
+      "water": "DONAU",
+      "location": {"km": null, "latitude": 48.0, "longitude": 11.0},
+      "is_active": true,
+      "is_collectable": true,
+      "datum": "normalnull",
+      "is_stale": false,
+      "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 500.0, "unit": "cm"},
+      "trend": {"p1d": -6.0, "p7d": 1.0},
+      "stats": null,
+      "trend_status": "falling",
+      "level_status": "near_low",
+      "range_status": "unknown"
+    },
+    {
+      "id": "no-datum-no-data",
+      "name": "NO DATUM",
+      "water": "ELBE",
+      "location": {"km": 12.0, "latitude": null, "longitude": null},
+      "is_active": true,
+      "is_collectable": false,
+      "is_stale": true,
+      "latest": null,
+      "trend": {},
+      "stats": null,
+      "trend_status": "unexpected",
+      "level_status": "unexpected",
+      "range_status": ""
+    },
+    {
+      "id": "null-datum",
+      "name": "NULL DATUM",
+      "water": "WESER",
+      "location": {"km": 5.0, "latitude": 52.0, "longitude": 9.0},
+      "is_active": true,
+      "is_collectable": true,
+      "datum": null,
+      "is_stale": false,
+      "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 120.0, "unit": "cm"},
+      "trend": {"p1d": 0.0},
+      "stats": {"start": "2026-12-25T08:00:00Z", "end": "2026-12-25T08:00:00Z", "min": 120.0, "max": 120.0},
+      "trend_status": "stable",
+      "level_status": "normal",
+      "range_status": "unknown"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 Name:       harbour-wasserspiegel
 
 Summary:    Water level dashboard for PegelOnline stations
-Version:    0.3
+Version:    0.4
 Release:    1
 License:    MIT
 URL:        https://github.com/timgluz/wasserspiegel-sailfish
@@ -17,9 +17,9 @@ BuildRequires:  desktop-file-utils
 # qmake links rust/target/aarch64-unknown-linux-gnu/release/libwasserspiegel_core.a
 
 %description
-Shows current water levels from the German PEGELONLINE service. Browse
-measurement stations, follow water level trends and keep your favourite
-station on the home screen cover.
+Shows current water levels from the German PEGELONLINE service on an
+offline map landing page. Browse measurement stations, follow water level
+trends and keep your favourite station on the home screen cover.
 
 
 %prep
@@ -46,6 +46,11 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Fri Dec 25 2026 Timo Sulg <timgluz@gmail.com> - 0.4-1
+- Map landing page with offline Germany/river map and station trend markers
+- Map overview endpoint with reference and 90-day range statuses
+- Quick access to recent stations and map-center nearest lookup
+- Graceful timeout, offline cache and catalog fallback handling
 * Sat Dec 19 2026 Timo Sulg <timgluz@gmail.com> - 0.3-1
 - Migrated to the new wasserspiegel.info public API (no API token)
 - Automatic legacy station ID migration and improved offline cache

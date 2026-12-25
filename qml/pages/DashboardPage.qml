@@ -149,19 +149,6 @@ Page {
                 }
             }
 
-            // ---- demo data hint ----
-
-            Label {
-                visible: !appController.hasStation
-                width: parent.width - 2 * Theme.horizontalPageMargin
-                x: Theme.horizontalPageMargin
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                font.pixelSize: Theme.fontSizeExtraSmall
-                color: Theme.secondaryColor
-                text: qsTr("Sample data - pick a station for live readings")
-            }
-
             // ---- offline / error notices ----
 
             Label {
@@ -270,6 +257,16 @@ Page {
         anchors.centerIn: parent
         running: appController.loading && !page.hasData
         size: BusyIndicatorSize.Large
+    }
+
+    Connections {
+        target: appController
+        onStationMissingChanged: {
+            if (appController.stationMissing && page.status === PageStatus.Active
+                    && pageStack.depth > 1) {
+                pageStack.pop()
+            }
+        }
     }
 
     function formatDelta(v) {

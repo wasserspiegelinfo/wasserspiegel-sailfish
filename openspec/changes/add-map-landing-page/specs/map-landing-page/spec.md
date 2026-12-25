@@ -32,7 +32,7 @@ The app SHALL open the map landing page as its initial page on fresh installs an
 
 ### Requirement: Map provides station search through the existing picker
 
-The map SHALL offer a visible action that opens the existing station picker for local search and recent-station selection, and selecting a station from that picker SHALL commit the selection and open the station dashboard; returning from the picker without selecting SHALL leave the map viewport and preview unchanged.
+The map SHALL offer a search action in its pull-down menu that opens the existing station picker for local search and recent-station selection, and selecting a station from that picker SHALL commit the selection and open the station dashboard; returning from the picker without selecting SHALL leave the map viewport and preview unchanged.
 
 #### Scenario: Search opens picker and selection opens dashboard
 - **WHEN** the user opens search from the map, picks a station, and then navigates back
@@ -144,7 +144,7 @@ The station card's "Open details" action SHALL commit the previewed station thro
 
 ### Requirement: Quick-access strip shows recent and last stations
 
-The map SHALL show a persistent quick-access strip built from the saved last station and cached recent stations (deduplicated, cap of three), including the saved last station even when recents are empty, SHALL hide the strip when empty, SHALL provide secondary Locate only when the station is on the map with finite coordinates, and SHALL keep the strip usable from cached metadata offline.
+The map SHALL show a persistent quick-access strip of saved last and cached recent stations (deduplicated, cap three), including the saved last when recents are empty; with no history it SHALL show two distinct suggested stations from bundled/cached metadata without persisting them. It SHALL omit the strip only when no station metadata exists, provide Locate only for mapped finite coordinates, and work offline from cached metadata.
 
 #### Scenario: Strip lists deduplicated recents
 - **WHEN** recents contain the saved last station and other recent stations
@@ -154,8 +154,12 @@ The map SHALL show a persistent quick-access strip built from the saved last sta
 - **WHEN** a saved last station exists but the recent-station list is empty or does not contain it
 - **THEN** the saved last station is included in the quick-access strip without duplicating it later
 
+#### Scenario: Empty history suggests two stations
+- **WHEN** there are no saved or recent stations and station metadata is available
+- **THEN** the quick-access strip shows two distinct suggested stations from bundled/cached locations without adding them to persisted recents, and tapping one commits it normally
+
 #### Scenario: Empty strip is hidden
-- **WHEN** there are no recent or saved stations, or legacy entries are still unresolved
+- **WHEN** no recent, saved, or suggested station metadata is available
 - **THEN** no empty quick-access strip is shown
 
 #### Scenario: Secondary locate centers the station

@@ -42,6 +42,39 @@ int main(int argc, char **argv)
             return 1;
         }
 
+        auto overview = client->fetch_map_overview();
+        std::printf("map overview: %zu stations, generated %lld, fetched %lld, cache=%d\n",
+                    (size_t) overview.stations.size(),
+                    (long long) overview.generated_at_ms,
+                    (long long) overview.fetched_at_ms, overview.from_cache);
+        if (overview.stations.empty()) {
+            std::fprintf(stderr, "no map overview stations returned\n");
+            return 1;
+        }
+        std::printf("first map station: %s (%s) marker=%s\n",
+                    overview.stations[0].name.c_str(),
+                    overview.stations[0].water.c_str(),
+                    overview.stations[0].marker_state.c_str());
+
+        auto cachedOverview = client->load_cached_map_overview();
+        std::printf("overview cache reload: from_cache=%d stations=%zu\n",
+                    cachedOverview.from_cache, (size_t) cachedOverview.stations.size());
+
+        auto nearestMap = wasserspiegel::nearest_map_station(
+            rust::Slice<const wasserspiegel::FfiMapStation>(overview.stations), 49.5, 8.5);
+        if (!nearestMap.empty()) {
+            std::printf("nearest map station: %s (%.1f km)\n",
+                        nearestMap[0].name.c_str(), nearestMap[0].distance_km);
+        }
+
+        auto fallback = wasserspiegel::catalog_to_map_stations(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations));
+        std::printf("catalog fallback stations: %zu\n", (size_t) fallback.size());
+        std::printf("freshness state: %s\n",
+                    wasserspiegel::map_freshness_state(
+                        overview.fetched_at_ms,
+                        overview.fetched_at_ms, false).c_str());
+
         auto matches = wasserspiegel::filter_stations(
             rust::Slice<const wasserspiegel::FfiStationSummary>(stations), "MANNHEIM", 5);
         if (matches.empty()) {

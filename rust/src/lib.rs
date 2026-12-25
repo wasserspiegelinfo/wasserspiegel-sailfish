@@ -14,7 +14,7 @@ pub mod models;
 
 use cache::Cache;
 use client::Client;
-use domain::{MeasurementPoint, StationMetrics, StationSummary};
+use domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
 use error::{CoreError, CoreResult};
 use migration::{MigrationState, RecentStation};
 use models::ExternalId;
@@ -88,6 +88,52 @@ mod ffi {
         pub max: f64,
     }
 
+    struct FfiMapStation {
+        pub id: String,
+        pub name: String,
+        pub water: String,
+        pub km: f64,
+        pub latitude: f64,
+        pub longitude: f64,
+        pub is_active: bool,
+        pub is_collectable: bool,
+        pub is_stale: bool,
+        pub datum: String,
+        pub has_latest: bool,
+        pub latest_value: f64,
+        pub measured_at_ms: i64,
+        pub unit: String,
+        pub change_1day: f64,
+        pub change_3day: f64,
+        pub change_7day: f64,
+        pub has_stats: bool,
+        pub stats_min: f64,
+        pub stats_max: f64,
+        pub stats_start_ms: i64,
+        pub stats_end_ms: i64,
+        pub stats_observation_count: i64,
+        pub trend_status: String,
+        pub level_status: String,
+        pub range_status: String,
+        pub marker_state: String,
+    }
+
+    struct FfiMapOverview {
+        pub generated_at_ms: i64,
+        pub fetched_at_ms: i64,
+        pub period: String,
+        pub unit: String,
+        pub from_cache: bool,
+        pub stations: Vec<FfiMapStation>,
+    }
+
+    struct FfiNearestMapStation {
+        pub id: String,
+        pub name: String,
+        pub water: String,
+        pub distance_km: f64,
+    }
+
     extern "Rust" {
         type CoreClient;
 
@@ -113,6 +159,12 @@ mod ffi {
 
         /// Cached full station list plus its fetch timestamp.
         fn load_cached_stations_meta(self: &CoreClient) -> Result<FfiCachedStations>;
+
+        /// GET /api/v1/map/overview?period=P90D; refreshes cache on success.
+        fn fetch_map_overview(self: &CoreClient) -> Result<FfiMapOverview>;
+
+        /// Last cached map overview for the configured API base (offline path).
+        fn load_cached_map_overview(self: &CoreClient) -> Result<FfiMapOverview>;
 
         /// Lightweight total station count for connection tests.
         fn fetch_station_count(self: &CoreClient) -> Result<i64>;
@@ -144,6 +196,24 @@ mod ffi {
             lat: f64,
             lon: f64,
         ) -> Vec<FfiStationSummary>;
+
+        /// True when the overview cache is missing, older than one hour, or
+        /// has a negative age (clock skew).
+        fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool;
+
+        /// Returns "fresh", "stale", or "failed" for map freshness display.
+        fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool) -> String;
+
+        /// Build neutral map stations from cached station summaries.
+        fn catalog_to_map_stations(list: &[FfiStationSummary]) -> Vec<FfiMapStation>;
+
+        /// Nearest displayed map station by great-circle distance; empty vec
+        /// when no displayed station has finite coordinates.
+        fn nearest_map_station(
+            list: &[FfiMapStation],
+            lat: f64,
+            lon: f64,
+        ) -> Vec<FfiNearestMapStation>;
 
         /// Stable error category extracted from an FFI error string.
         fn error_kind(message: &str) -> String;
@@ -252,6 +322,51 @@ impl From<&ffi::FfiRecentStation> for RecentStation {
     }
 }
 
+impl From<&MapStation> for ffi::FfiMapStation {
+    fn from(s: &MapStation) -> Self {
+        ffi::FfiMapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            km: s.km,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            is_active: s.is_active,
+            is_collectable: s.is_collectable,
+            is_stale: s.is_stale,
+            datum: s.datum.clone(),
+            has_latest: s.has_latest,
+            latest_value: s.latest_value,
+            measured_at_ms: s.measured_at_ms,
+            unit: s.unit.clone(),
+            change_1day: s.change_1day,
+            change_3day: s.change_3day,
+            change_7day: s.change_7day,
+            has_stats: s.has_stats,
+            stats_min: s.stats_min,
+            stats_max: s.stats_max,
+            stats_start_ms: s.stats_start_ms,
+            stats_end_ms: s.stats_end_ms,
+            stats_observation_count: s.stats_observation_count,
+            trend_status: s.trend_status.clone(),
+            level_status: s.level_status.clone(),
+            range_status: s.range_status.clone(),
+            marker_state: s.marker_state.clone(),
+        }
+    }
+}
+
+fn map_overview_to_ffi(overview: &MapOverview, from_cache: bool) -> ffi::FfiMapOverview {
+    ffi::FfiMapOverview {
+        generated_at_ms: overview.generated_at_ms,
+        fetched_at_ms: overview.fetched_at_ms,
+        period: overview.period.clone(),
+        unit: overview.unit.clone(),
+        from_cache,
+        stations: overview.stations.iter().map(Into::into).collect(),
+    }
+}
+
 impl StationMetrics {
     fn into_ffi(self, from_cache: bool) -> ffi::FfiStationMetrics {
         ffi::FfiStationMetrics {
@@ -332,6 +447,21 @@ impl CoreClient {
         let client = read_client(&self.client);
         client.fetch_station_count()
     }
+
+    fn fetch_map_overview(&self) -> CoreResult<ffi::FfiMapOverview> {
+        let client = read_client(&self.client);
+        let overview = client.fetch_map_overview()?;
+        if let Err(e) = self.cache.store_map_overview(&overview, client.api_base()) {
+            log_cache_failure("map overview", &e);
+        }
+        Ok(map_overview_to_ffi(&overview, false))
+    }
+
+    fn load_cached_map_overview(&self) -> CoreResult<ffi::FfiMapOverview> {
+        let api_base = read_client(&self.client).api_base().to_string();
+        let overview = self.cache.load_map_overview(&api_base)?;
+        Ok(map_overview_to_ffi(&overview, true))
+    }
 }
 
 fn filter_stations(
@@ -386,15 +516,6 @@ fn series_range(history: &[ffi::FfiMeasurementPoint]) -> ffi::FfiSeriesRange {
     ffi::FfiSeriesRange { min, max }
 }
 
-fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
-    const R: f64 = 6371.0;
-    let dlat = (lat2 - lat1).to_radians();
-    let dlon = (lon2 - lon1).to_radians();
-    let a = (dlat / 2.0).sin().powi(2)
-        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
-    2.0 * R * a.sqrt().atan2((1.0 - a).sqrt())
-}
-
 fn nearest_station(
     list: &[ffi::FfiStationSummary],
     lat: f64,
@@ -406,7 +527,7 @@ fn nearest_station(
         if !s.latitude.is_finite() || !s.longitude.is_finite() {
             continue;
         }
-        let d = haversine_km(lat, lon, s.latitude, s.longitude);
+        let d = crate::domain::haversine_km(lat, lon, s.latitude, s.longitude);
         if d < best_d {
             best_d = d;
             best = Some(s);
@@ -414,6 +535,55 @@ fn nearest_station(
     }
     match best {
         Some(s) => vec![ffi::FfiStationSummary::from(&StationSummary::from(s))],
+        None => Vec::new(),
+    }
+}
+
+fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {
+    crate::domain::map_overview_needs_refresh(fetched_at_ms, now_ms)
+}
+
+fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool) -> String {
+    crate::domain::map_freshness_state(fetched_at_ms, now_ms, refresh_failed)
+}
+
+fn catalog_to_map_stations(list: &[ffi::FfiStationSummary]) -> Vec<ffi::FfiMapStation> {
+    let parsed: Vec<StationSummary> = list.iter().map(Into::into).collect();
+    crate::domain::catalog_to_map_stations(&parsed)
+        .iter()
+        .map(Into::into)
+        .collect()
+}
+
+fn nearest_map_station(
+    list: &[ffi::FfiMapStation],
+    lat: f64,
+    lon: f64,
+) -> Vec<ffi::FfiNearestMapStation> {
+    if !lat.is_finite() || !lon.is_finite() {
+        return Vec::new();
+    }
+    let mut best: Option<&ffi::FfiMapStation> = None;
+    let mut best_d = f64::MAX;
+    for s in list {
+        if !s.latitude.is_finite() || !s.longitude.is_finite() {
+            continue;
+        }
+        let d = crate::domain::haversine_km(lat, lon, s.latitude, s.longitude);
+        if d < best_d
+            || (d == best_d && best.map(|b| s.id.as_str() < b.id.as_str()).unwrap_or(true))
+        {
+            best_d = d;
+            best = Some(s);
+        }
+    }
+    match best {
+        Some(s) => vec![ffi::FfiNearestMapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            distance_km: best_d,
+        }],
         None => Vec::new(),
     }
 }
@@ -549,5 +719,70 @@ mod tests {
         let text = err.to_string();
         assert_eq!(error_kind(&text), "rate_limited");
         assert_eq!(error_message(&text), "rate limited: slow down");
+    }
+
+    fn map_station(id: &str, lat: f64, lon: f64) -> ffi::FfiMapStation {
+        ffi::FfiMapStation {
+            id: id.into(),
+            name: id.to_uppercase(),
+            water: "RIVER".into(),
+            km: f64::NAN,
+            latitude: lat,
+            longitude: lon,
+            is_active: true,
+            is_collectable: true,
+            is_stale: false,
+            datum: String::new(),
+            has_latest: true,
+            latest_value: 100.0,
+            measured_at_ms: 1,
+            unit: "cm".into(),
+            change_1day: 1.0,
+            change_3day: 2.0,
+            change_7day: 3.0,
+            has_stats: true,
+            stats_min: 90.0,
+            stats_max: 110.0,
+            stats_start_ms: 1,
+            stats_end_ms: 2,
+            stats_observation_count: 3,
+            trend_status: "stable".into(),
+            level_status: "normal".into(),
+            range_status: "normal".into(),
+            marker_state: "stable".into(),
+        }
+    }
+
+    #[test]
+    fn map_helpers_cover_refresh_freshness_and_neutral_catalog() {
+        assert!(map_overview_needs_refresh(0, 1000));
+        assert!(!map_overview_needs_refresh(1000, 1000 + 3_600_000));
+        assert!(map_overview_needs_refresh(2000, 1000));
+        assert_eq!(map_freshness_state(1000, 1000, false), "fresh");
+        assert_eq!(map_freshness_state(0, 1000, false), "stale");
+        assert_eq!(map_freshness_state(1000, 1000, true), "failed");
+
+        let catalog = vec![station("mapped", 49.5, 8.5, "u1")];
+        let neutral = catalog_to_map_stations(&catalog);
+        assert_eq!(neutral.len(), 1);
+        assert!(!neutral[0].has_latest);
+        assert_eq!(neutral[0].marker_state, "unknown");
+        assert_eq!(neutral[0].latitude, 49.5);
+    }
+
+    #[test]
+    fn nearest_map_station_skips_invalid_and_tie_breaks_by_id() {
+        let list = vec![
+            map_station("missing", f64::NAN, f64::NAN),
+            map_station("b", 49.5, 8.5),
+            map_station("a", 49.5, 8.5),
+            map_station("far", 50.0, 9.0),
+        ];
+        let nearest = nearest_map_station(&list, 49.49, 8.46);
+        assert_eq!(nearest.len(), 1);
+        assert_eq!(nearest[0].id, "a");
+        assert!(nearest[0].distance_km >= 0.0);
+        assert!(nearest_map_station(&[], 49.49, 8.46).is_empty());
+        assert!(nearest_map_station(&list, f64::NAN, 8.46).is_empty());
     }
 }

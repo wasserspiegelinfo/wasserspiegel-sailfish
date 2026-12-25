@@ -6,7 +6,8 @@
 
 use chrono::DateTime;
 
-use crate::models::{ExternalId, Station, StationSummaryResponse};
+use crate::error::{CoreError, CoreResult};
+use crate::models::{ExternalId, MapOverviewResponse, Station, StationSummaryResponse};
 
 /// One point of the level history, timestamp in epoch milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,6 +49,52 @@ pub struct StationSummary {
     pub external_ids: Vec<ExternalId>,
 }
 
+/// Processed map-overview payload for the map landing screen.
+#[derive(Debug, Clone)]
+pub struct MapOverview {
+    pub generated_at_ms: i64,
+    pub fetched_at_ms: i64,
+    pub period: String,
+    pub unit: String,
+    pub stations: Vec<MapStation>,
+}
+
+/// One station's map-overview data. Missing numerics use `NaN` only in memory
+/// and are converted to `Option` by the cache.
+#[derive(Debug, Clone)]
+pub struct MapStation {
+    pub id: String,
+    pub name: String,
+    pub water: String,
+    pub km: f64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub is_active: bool,
+    pub is_collectable: bool,
+    pub is_stale: bool,
+    /// `gauge`, `normalnull`, or empty when unknown/absent.
+    pub datum: String,
+    pub has_latest: bool,
+    pub latest_value: f64,
+    pub measured_at_ms: i64,
+    pub unit: String,
+    pub change_1day: f64,
+    pub change_3day: f64,
+    pub change_7day: f64,
+    pub has_stats: bool,
+    pub stats_min: f64,
+    pub stats_max: f64,
+    pub stats_start_ms: i64,
+    pub stats_end_ms: i64,
+    pub stats_observation_count: i64,
+    pub trend_status: String,
+    pub level_status: String,
+    pub range_status: String,
+    pub marker_state: String,
+}
+
+pub const MAP_OVERVIEW_CACHE_MAX_AGE_MS: i64 = 60 * 60 * 1000;
+
 pub fn parse_timestamp_ms(ts: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(ts)
         .ok()
@@ -56,6 +103,218 @@ pub fn parse_timestamp_ms(ts: &str) -> Option<i64> {
 
 pub fn opt_f64(value: Option<f64>) -> f64 {
     value.unwrap_or(f64::NAN)
+}
+
+fn finite_or_nan(value: Option<f64>) -> f64 {
+    match value {
+        Some(v) if v.is_finite() => v,
+        _ => f64::NAN,
+    }
+}
+
+pub fn normalize_trend_status(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "rising" => "rising",
+        "falling" => "falling",
+        "stable" => "stable",
+        _ => "unknown",
+    }
+    .to_string()
+}
+
+pub fn normalize_level_status(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "near_low" => "near_low",
+        "normal" => "normal",
+        "near_high" => "near_high",
+        _ => "unknown",
+    }
+    .to_string()
+}
+
+pub fn normalize_datum(raw: Option<&str>) -> String {
+    match raw.map(|d| d.trim().to_ascii_lowercase()).as_deref() {
+        Some("gauge") => "gauge",
+        Some("normalnull") => "normalnull",
+        _ => "",
+    }
+    .to_string()
+}
+
+pub fn effective_marker_state(
+    is_active: bool,
+    is_collectable: bool,
+    is_stale: bool,
+    has_latest: bool,
+    trend_status: &str,
+) -> String {
+    if !is_active || !is_collectable || is_stale || !has_latest {
+        return "unknown".to_string();
+    }
+    normalize_trend_status(trend_status)
+}
+
+impl MapStation {
+    fn from_api(s: &crate::models::MapOverviewStation, response_unit: &str) -> Self {
+        let trend_status = normalize_trend_status(&s.trend_status);
+        let level_status = normalize_level_status(&s.level_status);
+        // Range and level statuses share the same enum values.
+        let range_status = normalize_level_status(&s.range_status);
+        let has_latest = s.latest.is_some();
+        let (latest_value, measured_at_ms, latest_unit) = match s.latest.as_ref() {
+            Some(latest) => (
+                if latest.value.is_finite() {
+                    latest.value
+                } else {
+                    f64::NAN
+                },
+                parse_timestamp_ms(&latest.timestamp).unwrap_or(0),
+                latest.unit.clone(),
+            ),
+            None => (f64::NAN, 0, String::new()),
+        };
+        let has_stats = s.stats.is_some();
+        let (stats_min, stats_max, stats_start_ms, stats_end_ms, stats_observation_count) =
+            match s.stats.as_ref() {
+                Some(stats) => (
+                    finite_or_nan(stats.min),
+                    finite_or_nan(stats.max),
+                    parse_timestamp_ms(&stats.start).unwrap_or(0),
+                    parse_timestamp_ms(&stats.end).unwrap_or(0),
+                    stats.observation_count.min(i64::MAX as u64) as i64,
+                ),
+                None => (f64::NAN, f64::NAN, 0, 0, 0),
+            };
+        let unit = if !latest_unit.is_empty() {
+            latest_unit
+        } else if !response_unit.is_empty() {
+            response_unit.to_string()
+        } else {
+            "cm".to_string()
+        };
+        let marker_state = effective_marker_state(
+            s.is_active,
+            s.is_collectable,
+            s.is_stale,
+            has_latest,
+            &trend_status,
+        );
+        MapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            km: finite_or_nan(s.location.km),
+            latitude: finite_or_nan(s.location.latitude),
+            longitude: finite_or_nan(s.location.longitude),
+            is_active: s.is_active,
+            is_collectable: s.is_collectable,
+            is_stale: s.is_stale,
+            datum: normalize_datum(s.datum.as_deref()),
+            has_latest,
+            latest_value,
+            measured_at_ms,
+            unit,
+            change_1day: finite_or_nan(s.trend.p1d),
+            change_3day: finite_or_nan(s.trend.p3d),
+            change_7day: finite_or_nan(s.trend.p7d),
+            has_stats,
+            stats_min,
+            stats_max,
+            stats_start_ms,
+            stats_end_ms,
+            stats_observation_count,
+            trend_status,
+            level_status,
+            range_status,
+            marker_state,
+        }
+    }
+}
+
+impl MapOverview {
+    pub fn from_response(response: &MapOverviewResponse, fetched_at_ms: i64) -> CoreResult<Self> {
+        let generated_at_ms = parse_timestamp_ms(&response.generated_at)
+            .ok_or_else(|| CoreError::Parse("map overview missing/invalid generated_at".into()))?;
+        if response.unit.trim().is_empty() {
+            return Err(CoreError::Parse("map overview missing unit".into()));
+        }
+        let stations = response
+            .stations
+            .iter()
+            .map(|s| MapStation::from_api(s, &response.unit))
+            .collect();
+        Ok(MapOverview {
+            generated_at_ms,
+            fetched_at_ms,
+            period: response.period.clone(),
+            unit: response.unit.clone(),
+            stations,
+        })
+    }
+}
+
+/// Neutral map stations built from the cached station catalog when no map
+/// overview is available.
+pub fn catalog_to_map_stations(stations: &[StationSummary]) -> Vec<MapStation> {
+    stations
+        .iter()
+        .map(|s| MapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            km: s.km,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            is_active: true,
+            is_collectable: false,
+            is_stale: false,
+            datum: String::new(),
+            has_latest: false,
+            latest_value: f64::NAN,
+            measured_at_ms: 0,
+            unit: "cm".to_string(),
+            change_1day: f64::NAN,
+            change_3day: f64::NAN,
+            change_7day: f64::NAN,
+            has_stats: false,
+            stats_min: f64::NAN,
+            stats_max: f64::NAN,
+            stats_start_ms: 0,
+            stats_end_ms: 0,
+            stats_observation_count: 0,
+            trend_status: "unknown".to_string(),
+            level_status: "unknown".to_string(),
+            range_status: "unknown".to_string(),
+            marker_state: "unknown".to_string(),
+        })
+        .collect()
+}
+
+pub fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {
+    if fetched_at_ms <= 0 {
+        return true;
+    }
+    let age = now_ms - fetched_at_ms;
+    !(0..=MAP_OVERVIEW_CACHE_MAX_AGE_MS).contains(&age)
+}
+
+pub fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool) -> String {
+    if refresh_failed {
+        "failed".to_string()
+    } else if map_overview_needs_refresh(fetched_at_ms, now_ms) {
+        "stale".to_string()
+    } else {
+        "fresh".to_string()
+    }
+}
+
+pub fn haversine_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    const R: f64 = 6371.0;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlon = (lon2 - lon1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2)
+        + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * R * a.sqrt().atan2((1.0 - a).sqrt())
 }
 
 impl From<&Station> for StationSummary {
@@ -206,5 +465,135 @@ mod tests {
         assert!(s.km.is_nan());
         assert_eq!(s.latitude, 1.0);
         assert!(s.longitude.is_nan());
+    }
+
+    fn overview_json() -> String {
+        r#"{
+            "generated_at": "2026-12-25T08:30:17Z",
+            "period": "P90D",
+            "unit": "cm",
+            "stations": [
+                {
+                    "id": "full", "name": "FULL", "water": "RHEIN",
+                    "location": {"km": 10.0, "latitude": 49.5, "longitude": 8.5},
+                    "is_active": true, "is_collectable": true, "datum": "gauge", "is_stale": false,
+                    "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 200.0, "unit": "cm"},
+                    "trend": {"p1d": 6.0, "p3d": 2.0, "p7d": -1.0},
+                    "stats": {"start": "2026-09-26T08:00:00Z", "end": "2026-12-25T08:00:00Z", "min": 100.0, "max": 300.0, "observation_count": 10},
+                    "trend_status": "rising", "level_status": "near_low", "range_status": "near_high"
+                },
+                {
+                    "id": "nn", "name": "NN", "water": "DONAU",
+                    "location": {"km": null, "latitude": null, "longitude": null},
+                    "is_active": true, "is_collectable": true, "datum": "normalnull", "is_stale": false,
+                    "latest": {"timestamp": "2026-12-25T08:00:00Z", "value": 500.0, "unit": "cm"},
+                    "trend": {"p1d": -6.0, "p7d": 1.0},
+                    "stats": null,
+                    "trend_status": "falling", "level_status": "normal", "range_status": "unknown"
+                },
+                {
+                    "id": "absent-datum", "name": "ABSENT", "water": "ELBE",
+                    "location": {"km": 1.0, "latitude": 50.0, "longitude": 9.0},
+                    "is_active": true, "is_collectable": false, "is_stale": true,
+                    "latest": null,
+                    "trend": {},
+                    "stats": null,
+                    "trend_status": "bogus", "level_status": "bogus", "range_status": ""
+                }
+            ]
+        }"#
+        .to_string()
+    }
+
+    #[test]
+    fn maps_overview_and_normalizes_optional_fields() {
+        let response: MapOverviewResponse = serde_json::from_str(&overview_json()).unwrap();
+        let overview = MapOverview::from_response(&response, 1_755_000_600_000).unwrap();
+        assert_eq!(
+            overview.generated_at_ms,
+            parse_timestamp_ms("2026-12-25T08:30:17Z").unwrap()
+        );
+        assert_eq!(overview.fetched_at_ms, 1_755_000_600_000);
+        assert_eq!(overview.stations.len(), 3);
+
+        let full = &overview.stations[0];
+        assert_eq!(full.datum, "gauge");
+        assert!(full.has_latest);
+        assert_eq!(full.latest_value, 200.0);
+        assert_eq!(full.change_1day, 6.0);
+        assert_eq!(full.trend_status, "rising");
+        assert_eq!(full.level_status, "near_low");
+        assert_eq!(full.range_status, "near_high");
+        assert_eq!(full.marker_state, "rising");
+        assert!(full.has_stats);
+        assert_eq!(full.stats_observation_count, 10);
+
+        let nn = &overview.stations[1];
+        assert_eq!(nn.datum, "normalnull");
+        assert!(nn.km.is_nan());
+        assert!(nn.change_3day.is_nan());
+        assert_eq!(nn.change_7day, 1.0);
+        assert!(!nn.has_stats);
+        assert!(nn.stats_min.is_nan());
+        assert_eq!(nn.trend_status, "falling");
+        assert_eq!(nn.marker_state, "falling");
+
+        let absent = &overview.stations[2];
+        assert_eq!(absent.datum, "");
+        assert!(!absent.has_latest);
+        assert!(absent.latest_value.is_nan());
+        assert_eq!(absent.trend_status, "unknown");
+        assert_eq!(absent.level_status, "unknown");
+        assert_eq!(absent.range_status, "unknown");
+        assert_eq!(absent.marker_state, "unknown");
+    }
+
+    #[test]
+    fn overview_requires_valid_generated_at_and_unit() {
+        let mut response: MapOverviewResponse = serde_json::from_str(&overview_json()).unwrap();
+        response.generated_at = "not-a-date".into();
+        assert!(matches!(
+            MapOverview::from_response(&response, 0),
+            Err(CoreError::Parse(_))
+        ));
+        let mut response: MapOverviewResponse = serde_json::from_str(&overview_json()).unwrap();
+        response.unit = " ".into();
+        assert!(matches!(
+            MapOverview::from_response(&response, 0),
+            Err(CoreError::Parse(_))
+        ));
+    }
+
+    #[test]
+    fn refresh_and_freshness_rules_handle_clock_skew() {
+        let now = 10_000_000_000;
+        assert!(map_overview_needs_refresh(0, now));
+        assert!(!map_overview_needs_refresh(now - 3_600_000, now));
+        assert!(map_overview_needs_refresh(now - 3_600_001, now));
+        assert!(map_overview_needs_refresh(now + 1, now));
+        assert_eq!(map_freshness_state(now - 1000, now, false), "fresh");
+        assert_eq!(map_freshness_state(now - 3_600_001, now, false), "stale");
+        assert_eq!(map_freshness_state(now - 1000, now, true), "failed");
+    }
+
+    #[test]
+    fn catalog_fallback_stations_are_neutral_and_quantized() {
+        let catalog = vec![StationSummary {
+            id: "x".into(),
+            name: "X".into(),
+            water: "R".into(),
+            km: f64::NAN,
+            latitude: 49.0,
+            longitude: 8.0,
+            external_ids: vec![],
+        }];
+        let mapped = catalog_to_map_stations(&catalog);
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].id, "x");
+        assert_eq!(mapped[0].latitude, 49.0);
+        assert!(!mapped[0].has_latest);
+        assert!(!mapped[0].has_stats);
+        assert_eq!(mapped[0].marker_state, "unknown");
+        assert_eq!(mapped[0].trend_status, "unknown");
     }
 }

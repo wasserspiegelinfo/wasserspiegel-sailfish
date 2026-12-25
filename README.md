@@ -1,9 +1,9 @@
 # Wasserspiegel - Sailfish OS water level dashboard
 
 Shows the current water level, trend deltas (24 h / 3 d / 7 d) and a level
-history graph for a PegelOnline measurement station (e.g. Mannheim / Rhein),
-plus an active cover with the current reading. Works offline from cache;
-the last selected station is remembered.
+history graph for a PegelOnline measurement station (e.g. Mannheim / Rhein)
+on an offline map landing page, plus an active cover with the current
+reading. Works offline from cache; the last selected station is remembered.
 
 Data comes from the public wasserspiegel API at
 `https://api.wasserspiegel.info` (source: `../wasserspiegel-api`). Public
@@ -21,8 +21,11 @@ catalog (slug IDs, nested nullable location, `external_ids`) and
 - `src/` - thin C++ glue: `AppController` (QObject) runs blocking bridge
   calls on `QtConcurrent` workers, exposes QML properties and persists
   settings / last station via QSettings.
-- `qml/` - Silica UI: dashboard with Canvas trend graph, station picker
-  (client-side search), settings page, active cover.
+- `qml/` - Silica UI: map landing page (`MapPage.qml` + `components/MapView.qml`),
+  offline Germany/river geometry (`data/germany-map.json`), dashboard with
+  Canvas trend graph, station picker (client-side search), settings page,
+  active cover. `scripts/build_map_geometry.py` regenerates the bundled
+  Natural Earth + OpenStreetMap geometry manually (not run by qmake).
 
 ## Getting started
 
@@ -179,21 +182,57 @@ version, so re-deploying after a rebuild works.)
 Re-running the same command upgrades the installed package (same version,
 new build). Then launch **Wasserspiegel** from the app grid.
 
-### 8. First run
+### 8. First run and map landing page
 
 1. The app works out of the box against `https://api.wasserspiegel.info`
    with no token configuration. Optionally open Settings to override the
    API URL and tap **Save & test**; leave the field empty to reset to the
    default.
-2. Pick a station (search by name or river, e.g. `mannheim rhein` - note
-   there is both MANNHEIM / NECKAR and MANNHEIM / RHEIN). The full catalog
-   is fetched across `/api/v1/stations` pages and cached; the picker
-   refreshes a cached catalog older than 24 hours in the background.
-3. The dashboard shows the current level, measurement time, deltas and the
-   trend graph (24 h / 3 d / 10 d). Pull down for Refresh / Change station /
-   Settings.
-4. Add the app to the ambience/home screen cover to see the level at a
+2. The app opens on the **map landing page** (Germany overview, no demo
+   data). Bundled station locations from `germany-map.json` render neutral
+   markers immediately on first launch while the API loads, so the map is
+   not empty. It loads `GET /api/v1/map/overview?period=P90D` as one
+   gzip-aware request, shows cached overview data immediately (1-hour
+   freshness window, refresh on page/app activation or **Refresh map**),
+   and falls back to cached station-catalog or bundled station markers
+   with neutral status plus a notice if the overview endpoint is unavailable
+   (for example on an older server before API v0.2.0). Overview requests use
+   the client's bounded timeouts (15 s connect / 30 s global); timeout or
+   network failures clear loading and keep cached/fallback data with retry.
+3. Tap a marker to preview a station card (latest level, 24 h delta,
+   trend/reference/90-day range statuses, measurement time, stale/no-data
+   state) without changing recents. **Open details** commits the station and
+   opens the existing dashboard. Recent stations appear in the quick-access
+   strip (primary tap opens dashboard, locate centers the station when it has
+   coordinates); with no history yet, two suggested stations from the bundled
+   location snapshot fill the strip. **Nearest station** finds the closest
+   geolocated station to the map center using cached coordinates (no
+   GPS/Location permission).
+4. Search reuses the existing picker (search by name or river, e.g.
+   `mannheim rhein` - note there is both MANNHEIM / NECKAR and MANNHEIM /
+   RHEIN); selecting a station there commits it and opens the dashboard.
+   The full catalog is fetched across `/api/v1/stations` pages and cached;
+   the picker refreshes a cached catalog older than 24 hours in the
+   background.
+5. The dashboard shows the current level, measurement time, deltas and the
+   trend graph (24 h / 3 d / 10 d). Back returns to the preserved map
+   viewport/preview. Pull down for Refresh / Change station / Settings.
+6. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
+7. Map geometry and a static PEGELONLINE station-location snapshot are
+   bundled from Natural Earth public-domain data
+   (`naturalearthdata.com`, including populated places for subtle city
+   orientation labels and river names shown when zoomed in),
+   OpenStreetMap river data (`© OpenStreetMap contributors`, ODbL,
+   simplified), and the station catalog - no online tiles and no
+   `QtLocation`/`QtPositioning` dependency. Favorites/star toggles, GPS
+   nearest lookup, shippability claims, colored river segments and map
+   filters/layers are out of scope for this iteration.
+8. The live combined service reports v0.3.0 via `/healthz`; unified
+   `datum`/Normalnull fields were added after the deployed v0.3.0 version
+   bump and may be absent from the live overview until that backend deploy
+   lands. The app tolerates absent/null `datum` (standard `cm` label) and
+   shows a Normalnull qualifier only when `datum: "normalnull"` is present.
 
 ### Upgrading from the old API
 
@@ -316,9 +355,15 @@ rpm --import keyfile.gpg
   limited (`429`) and errors use JSON `{"error": "..."}`. A wrong custom
   API URL can return a `route not found` 404; that is reported as a
   configuration/API-URL error and does not clear the selected station.
-- **Station missing banner** - after an upgrade from UUID station IDs or
-  when a station disappears, the app clears the invalid selection and shows
-  a banner to choose a station again.
+- **Station missing** - after an upgrade from UUID station IDs or when a
+  station disappears, the app clears the invalid selection, closes an open
+  dashboard back to the map landing page, and shows a pick-station prompt
+  without demo data.
+- **Map overview unavailable** - older/custom servers without
+  `/api/v1/map/overview` (needs API >= v0.2.0) show a scoped notice and
+  cached catalog markers with neutral status; this does not toggle the
+  global configuration banner. A wrong API URL is still reported as a
+  configuration error and does not clear the selected station.
 - **App not in the app grid after install** - run
   `ssh ... "devel-su pkcon install-local -y /tmp/wasserspiegel.rpm"`
   again and watch for errors; a stale older version may need
@@ -326,6 +371,13 @@ rpm --import keyfile.gpg
 
 ## API quirks handled by the client
 
+- `GET /api/v1/map/overview?period=P90D` returns one compact overview
+  payload (~788 stations, gzip ~85 KB on the wire / ~398 KB decoded live)
+  with latest, trends, stats, and `trend_status`/`level_status`/`range_status`.
+  The app renders these statuses verbatim (unknown values normalize to
+  `unknown`); it never recomputes trends client-side. The overview cache is
+  scoped to the configured API base and schema version; partial, invalid,
+  or timed-out refreshes never overwrite a complete cache.
 - `GET /api/v1/stations?limit=200&offset=...` is paginated (`total` ~788).
   The client fetches every page, deduplicates by ID, fails closed on
   incomplete/partial pages, and searches name/river/ID locally over the

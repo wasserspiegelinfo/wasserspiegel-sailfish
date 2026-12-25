@@ -5,6 +5,7 @@ Page {
     id: page
 
     property string searchText: ""
+    property bool openDashboardOnSelect: false
 
     Component.onCompleted: appController.onStationPickerOpened()
 
@@ -91,8 +92,13 @@ Page {
 
             onClicked: {
                 appController.selectStation(modelData.id, modelData.name, modelData.water)
-                if (pageStack.depth > 1) pageStack.pop()
-                else pageStack.replace(Qt.resolvedUrl("DashboardPage.qml"))
+                if (page.openDashboardOnSelect) {
+                    pageStack.replace(Qt.resolvedUrl("DashboardPage.qml"))
+                } else if (pageStack.depth > 1) {
+                    pageStack.pop()
+                } else {
+                    pageStack.replace(Qt.resolvedUrl("DashboardPage.qml"))
+                }
             }
         }
 

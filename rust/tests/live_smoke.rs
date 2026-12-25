@@ -52,6 +52,38 @@ fn fetch_real_station_without_token() {
 
 #[test]
 #[ignore]
+fn fetch_real_map_overview_without_token() {
+    let client = Client::new(api_base()).unwrap();
+    let overview = client.fetch_map_overview().unwrap();
+    println!(
+        "overview: {} stations, generated {}, fetched {}, period {}, unit {}",
+        overview.stations.len(),
+        overview.generated_at_ms,
+        overview.fetched_at_ms,
+        overview.period,
+        overview.unit
+    );
+    assert!(overview.stations.len() > 500);
+    assert!(overview.generated_at_ms > 0);
+    assert!(overview.fetched_at_ms > 0);
+    assert_eq!(overview.period, "P90D");
+    assert_eq!(overview.unit, "cm");
+    assert!(overview.stations.iter().any(|s| s.marker_state == "rising"
+        || s.marker_state == "falling"
+        || s.marker_state == "stable"));
+    assert!(overview
+        .stations
+        .iter()
+        .any(|s| !s.has_latest || s.km.is_nan() || !s.has_stats));
+    for s in &overview.stations {
+        assert!(["rising", "falling", "stable", "unknown"].contains(&s.marker_state.as_str()));
+        assert!(["near_low", "normal", "near_high", "unknown"].contains(&s.level_status.as_str()));
+        assert!(["near_low", "normal", "near_high", "unknown"].contains(&s.range_status.as_str()));
+    }
+}
+
+#[test]
+#[ignore]
 fn notfound_station_error_mapping() {
     let client = Client::new(api_base()).unwrap();
     let err = client.fetch_station("does-not-exist").unwrap_err();

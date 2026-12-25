@@ -8,10 +8,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Version</source>
         <translation type="unfinished"></translation>
     </message>
@@ -82,18 +78,42 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>  - About page
+        <source>  - Initial release</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wasserspiegel shows current water levels from the German PEGELONLINE service. Open the map to find rivers and stations, browse measurement stations, follow water level trends (24 h / 3 d / 7 d) and keep your favourite station on the home screen cover.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Map landing page with offline Germany/river map and station trends
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>  - Demo data fallback
+        <source>  - Map overview with reference/90-day range statuses and nearest station
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Quick access to recent stations and cached offline map data
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Graceful timeout, error and catalog fallback handling
 
 </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>  - Initial release</source>
+        <source>  - About page
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Map data: Natural Earth (public domain), © OpenStreetMap contributors (ODbL)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -198,10 +218,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Sample data - pick a station for live readings</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>from source</source>
         <translation type="unfinished"></translation>
     </message>
@@ -218,6 +234,141 @@
     </message>
     <message>
         <source>Copy</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>MapPage</name>
+    <message>
+        <source>No station with coordinates available for nearest lookup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>above NN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rising</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Falling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Near low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Near high</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search stations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nearest station</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh map</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>About</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wasserspiegel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cached - data from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Data from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>API URL is invalid - tap to set up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Map overview unavailable - needs API v0.2.0 or newer. Tap to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>tap to retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No data / unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>±5 cm/24 h = stable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tap a station or search to see details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No map stations available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Trend: %1 · Reference level: %2 · 90-day range: %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Measured %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No measurement</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stale data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No current data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 km from map center</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fallback stations - map overview unavailable</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
