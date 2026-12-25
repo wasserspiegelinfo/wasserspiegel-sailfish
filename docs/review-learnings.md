@@ -256,3 +256,24 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Keep provider/permission logging coordinate-free.** The Qt GeoClue backend logs client paths
   and setup errors, but never pass `QGeoPositionInfo` or coordinates to app logging; verify both
   QSettings and the in-app debug log after a fix.
+
+## From PR review — `add-gps-nearest-stations` PR #9 (Gemini 4 Neon)
+
+- **Owner-scoped pending state must be cleared and guarded on every terminal path.** A shared
+  pending fix/recent-hint coordinate pair can leak across owners or republish after cancel/error
+  when only the metadata flag is cleared. Clear pending coordinates on cancel, clear, error,
+  reset, and resolution; initialize unset coordinates with `NaN` (never `-1.0`, which is a valid
+  geographic coordinate); guard late hint resolution with the active/busy owner state.
+- **Every completion source for pending metadata must wake settlement.** If a fix waits for
+  metadata and the map-overview request or bundled loader settles first, call the pending
+  resolver from that completion path; catalog failure must settle even if an exception message
+  is empty.
+- **Clear GPU/controller state before a new map lookup and keep picker panels subordinate to
+  manual search.** A new map GPS request should close any preview card and reset the
+  last-centered key (so identical recent coordinates still re-center); a client swap should
+  close GPS-sourced fallback previews. In the picker, hide GPS status/accuracy panels when the
+  user is typing a manual query, make Retry clear the query, and keep `ViewPlaceholder` gating
+  aligned with the trimmed query.
+- **Unset off-map/overlay states need explicit touch/visibility handling on device.** Add
+  pointer-absorbing backgrounds to map overlay panels so taps in padding/labels do not fall
+  through to map pan gestures, and highlight the map GPS button while a lookup is busy.

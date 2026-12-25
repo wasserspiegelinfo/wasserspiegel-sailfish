@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -255,6 +256,7 @@ private:
     bool ownerIsBusy(const QString &owner) const;
     void setLocationError(const QString &owner, const QString &kind, const QString &message);
     void clearLocationError(const QString &owner);
+    void clearPendingLocationFix();
     void clearOwnerLocationState(const QString &owner, bool clearResults);
     void emitLocationChanged(const QString &owner);
     std::vector<wasserspiegel::FfiStationSummary> locationCandidateStations() const;
@@ -342,8 +344,8 @@ private:
     qint64 m_locationRequestStartedMs = 0;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;
-    double m_locationPendingLatitude = -1.0;
-    double m_locationPendingLongitude = -1.0;
+    double m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();
+    double m_locationPendingLongitude = std::numeric_limits<double>::quiet_NaN();
     bool m_bundledStationsLoading = false;
     bool m_catalogStationsSettled = false;
 
@@ -354,8 +356,8 @@ private:
     bool m_mapLocationHasFix = false;
     QString m_mapLocationError;
     QString m_mapLocationErrorKind;
-    double m_mapUserLatitude = -1.0;
-    double m_mapUserLongitude = -1.0;
+    double m_mapUserLatitude = std::numeric_limits<double>::quiet_NaN();
+    double m_mapUserLongitude = std::numeric_limits<double>::quiet_NaN();
     double m_mapUserAccuracyM = -1.0;
     QVariantList m_mapNearbyStations;
 

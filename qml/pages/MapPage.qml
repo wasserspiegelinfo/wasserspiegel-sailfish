@@ -107,6 +107,8 @@ Page {
         var lon = appController.mapUserLongitude
         if (!hasFix || !isFinite(lat) || !isFinite(lon)) {
             lastUserCenterKey = ""
+            if (page.previewDistanceSource === "gps")
+                closePreview()
             return
         }
         if (mapView.isInBounds(lat, lon)) {
@@ -121,6 +123,9 @@ Page {
     }
 
     function requestMapLocation() {
+        closePreview()
+        lastUserCenterKey = ""
+        nearbyListDismissed = false
         appController.requestNearestStations("map")
     }
 
@@ -555,6 +560,10 @@ Page {
             width: parent.width
             height: visible ? statusColumn.height + 2 * Theme.paddingMedium : 0
 
+            MouseArea {
+                anchors.fill: parent
+            }
+
             Column {
                 id: statusColumn
                 x: Theme.paddingMedium
@@ -645,6 +654,10 @@ Page {
             width: parent.width
             height: visible ? nearbyColumn.height + 2 * Theme.paddingMedium : 0
 
+            MouseArea {
+                anchors.fill: parent
+            }
+
             Column {
                 id: nearbyColumn
                 x: Theme.paddingMedium
@@ -727,6 +740,10 @@ Page {
             visible: page.previewStation !== null
             width: parent.width
             height: visible ? cardColumn.height + 2 * Theme.paddingMedium : 0
+
+            MouseArea {
+                anchors.fill: parent
+            }
 
             Column {
                 id: cardColumn
@@ -824,6 +841,7 @@ Page {
                 : Theme.paddingLarge
         }
         icon.source: "image://theme/icon-m-gps"
+        highlighted: page.mapLocationBusy
         onClicked: page.requestMapLocation()
     }
 

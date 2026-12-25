@@ -757,6 +757,12 @@ mod tests {
         let d = haversine_km(49.0, 8.0, 50.0, 8.0);
         assert!((d - 111.19).abs() < 0.5);
         assert_eq!(haversine_km(0.0, 0.0, 0.0, 0.0), 0.0);
+        let antipodal = haversine_km(0.0, 0.0, 0.0, 180.0);
+        assert!(antipodal.is_finite());
+        assert!((antipodal - 20015.1).abs() < 1.0);
+        let poles = haversine_km(-90.0, 0.0, 90.0, 0.0);
+        assert!(poles.is_finite());
+        assert!((poles - 20015.1).abs() < 1.0);
     }
 
     #[test]

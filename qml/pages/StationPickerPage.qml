@@ -12,11 +12,13 @@ Page {
         || appController.pickerLocationWaitingForMetadata
     readonly property bool pickerHintEnded: appController.pickerLocationUsingRecentHint
         && !pickerBusy
-    readonly property bool pickerShowStatus: pickerBusy
-        || appController.pickerLocationError !== ""
-        || pickerHintEnded
-        || (appController.pickerLocationHasFix
-            && appController.pickerLocationAccuracyM >= 0)
+    readonly property bool pickerShowStatus: page.trimmedQuery === ""
+        && (pickerBusy
+            || appController.pickerLocationError !== ""
+            || pickerHintEnded
+            || (appController.pickerLocationHasFix
+                && appController.pickerLocationAccuracyM >= 0
+                && appController.pickerNearbyStations.length > 0))
 
     Component.onCompleted: {
         appController.onStationPickerOpened()
@@ -182,7 +184,7 @@ Page {
                                  || page.pickerHintEnded
                         height: Theme.itemSizeSmall
                         text: qsTr("Retry")
-                        onClicked: appController.requestNearestStations("picker")
+                        onClicked: page.startPickerLocation()
                     }
                 }
             }
@@ -222,6 +224,7 @@ Page {
             MenuItem {
                 visible: appController.pickerNearbyStations.length > 0
                          || appController.pickerLocationError !== ""
+                         || appController.pickerLocationHasFix
                 text: qsTr("Clear nearby results")
                 onClicked: appController.clearNearbyStations("picker")
             }
@@ -237,7 +240,9 @@ Page {
 
         ViewPlaceholder {
             enabled: listView.count === 0 && !appController.stationsLoading
-                     && !page.pickerBusy && appController.pickerLocationError === ""
+                     && !(page.trimmedQuery.length < 2
+                          && (page.pickerBusy
+                              || appController.pickerLocationError !== ""))
             text: page.trimmedQuery.length < 2
                   ? qsTr("Search by city name or river")
                   : qsTr("No matching stations")
