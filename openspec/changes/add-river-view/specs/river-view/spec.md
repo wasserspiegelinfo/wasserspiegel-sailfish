@@ -82,11 +82,15 @@ River view SHALL show loading and cached/offline freshness, treat known water wi
 
 ### Requirement: River view refreshes safely and discards stale responses
 
-River view SHALL use cache-first one-hour overview freshness (fetch when missing or older than one hour, plus pull-down Refresh), preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
+River view SHALL use cache-first one-hour overview freshness (fetch when missing or older than one hour), provide both a visible header refresh button and pull-down Refresh to force one refresh (disabled/skipped while loading), preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
 
 #### Scenario: Fresh cache skips automatic fetch
 - **WHEN** River view opens for a water with a matching cache entry fetched less than one hour ago and no forced refresh
-- **THEN** cached rows render immediately without starting a network request; pull-down Refresh still forces one
+- **THEN** cached rows render immediately without starting a network request; the visible refresh button and pull-down Refresh still force one
+
+#### Scenario: Visible force-refresh button refreshes once
+- **WHEN** the user activates the header refresh button (or pull-down Refresh) on River view
+- **THEN** exactly one forced river-overview request starts even if the cached data is fresh, duplicate activations while loading are ignored, and the button is disabled/announced busy while loading
 
 #### Scenario: Stale cache refreshes in the background
 - **WHEN** River view opens for a water whose matching cache entry is missing, older than one hour, or has an invalid/future timestamp
@@ -106,7 +110,7 @@ River view SHALL use cache-first one-hour overview freshness (fetch when missing
 
 ### Requirement: River view follows Sailfish Silica patterns, accessibility, and localization
 
-River view SHALL use native Sailfish Silica page, header, list/row, pull-down menu, theme padding/colors, and touch-target conventions without fake chrome or Material cards; controls SHALL be accessible, portrait-only, and translated to German with zero `unfinished` markers.
+River view SHALL use native Sailfish Silica page, header/list/row, pull-down menu, theme padding/colors, and touch-target conventions without fake chrome or Material cards; controls (including the visible refresh button) SHALL be accessible, portrait-only, and translated to German with zero `unfinished` markers.
 
 #### Scenario: Native Sailfish presentation
 - **WHEN** River view is inspected on the target phone in either theme
