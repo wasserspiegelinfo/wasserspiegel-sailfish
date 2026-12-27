@@ -386,6 +386,23 @@ Page {
                     onClicked: appController.moveToAdjacentStation(
                                    appController.downstreamStationId)
                 }
+
+                Button {
+                    id: riverButton
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 2 * Theme.itemSizeMedium
+                                    - 2 * Theme.horizontalPageMargin,
+                                    Theme.itemSizeLarge * 2.5)
+                    height: Theme.itemSizeSmall
+                    text: qsTr("River view")
+                    visible: appController.water.trim() !== ""
+                             && !appController.legacySelectionPending
+                    enabled: visible && appController.stationId !== ""
+                    onClicked: pageStack.push(Qt.resolvedUrl("RiverPage.qml"), {
+                        requestedWater: appController.water,
+                        returnToDashboard: true
+                    })
+                }
             }
 
             // ---- config banner (tap to open Settings) ----

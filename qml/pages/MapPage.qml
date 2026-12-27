@@ -183,6 +183,15 @@ Page {
         pageStack.push(Qt.resolvedUrl("DashboardPage.qml"))
     }
 
+    function openRiverView() {
+        if (!previewStation || (previewStation.water || "").trim() === "")
+            return
+        pageStack.push(Qt.resolvedUrl("RiverPage.qml"), {
+            requestedWater: previewStation.water,
+            returnToDashboard: false
+        })
+    }
+
     function commitStation(station) {
         if (!station)
             return
@@ -869,12 +878,24 @@ Page {
                     text: page.previewStation ? page.cardDetailText(page.previewStation) : ""
                 }
 
-                Button {
+                Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    height: Theme.itemSizeSmall
-                    text: qsTr("Open details")
-                    enabled: page.previewStation !== null
-                    onClicked: page.openDetails()
+                    spacing: Theme.paddingMedium
+
+                    Button {
+                        height: Theme.itemSizeSmall
+                        text: qsTr("River view")
+                        enabled: page.previewStation !== null
+                                 && (page.previewStation.water || "").trim() !== ""
+                        onClicked: page.openRiverView()
+                    }
+
+                    Button {
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Open details")
+                        enabled: page.previewStation !== null
+                        onClicked: page.openDetails()
+                    }
                 }
             }
         }

@@ -403,6 +403,15 @@ pub struct MapOverviewResponse {
     pub stations: Vec<MapOverviewStation>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WaterOverviewResponse {
+    pub water: String,
+    pub generated_at: String,
+    pub period: String,
+    pub unit: String,
+    pub stations: Vec<MapOverviewStation>,
+}
+
 /// Error envelope: `{"error": "..."}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiError {
