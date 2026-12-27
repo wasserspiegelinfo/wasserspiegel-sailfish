@@ -2,11 +2,15 @@
 
 ### Requirement: Water search lists and filters catalog water names
 
-The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a prompt until at least two trimmed characters are entered, and filter live by trimmed Unicode-casefold substring matching while preserving exact catalog spelling and deterministic alphabetical order. Search filtering itself SHALL make no network requests.
+The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a few favorite/cold-start suggested waters before at least two trimmed characters are entered, and filter live by trimmed Unicode-casefold substring matching while preserving exact catalog spelling and deterministic alphabetical order. Search filtering itself SHALL make no network requests.
 
-#### Scenario: Short query shows prompt instead of all waters
-- **WHEN** the water search page opens with no query and a loaded catalog containing duplicate, blank, and mixed-case water entries
-- **THEN** the page shows a prompt to type a water name with no result list and makes no network request
+#### Scenario: Short query shows favorite and cold-start suggestions instead of all waters
+- **WHEN** the water search page opens with no query (with or without favorites) and a loaded catalog containing duplicate, blank, and mixed-case water entries
+- **THEN** the page shows a small `Suggested waters` list (up to a fixed limit) with distinct waters of favorite stations first and random distinct catalog waters filling remaining slots (also on cold start with no favorites), without listing all catalog waters or making network requests
+
+#### Scenario: Suggested waters dedupe and preserve catalog spelling
+- **WHEN** favorites reference the same water with different casing or duplicate entries, or a favorite water is absent from the catalog
+- **THEN** suggested waters contain each catalog water once with exact catalog spelling, favorite priority is preserved, absent favorite waters are skipped, and random fillers avoid favorites/duplicates
 
 #### Scenario: Live Unicode-aware substring filter
 - **WHEN** the user types at least 2 characters of a partial water name with different casing or folding (for example `strasse` for `Straße`, or `rhein`)
