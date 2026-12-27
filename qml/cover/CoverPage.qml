@@ -13,12 +13,16 @@ CoverBackground {
         && !appController.legacySelectionPending
 
     function refreshOnActivation() {
+        console.log("cover-test status=" + status + " eligible=" + coverRefreshEligible
+                    + " loading=" + appController.loading
+                    + " due=" + appController.coverRefreshDue())
         if (!coverRefreshEligible || appController.loading || !appController.coverRefreshDue())
             return
         appController.refresh()
     }
 
     onStatusChanged: {
+        console.log("cover-test statusChanged=" + status)
         if (status === Cover.Active)
             refreshOnActivation()
         else
@@ -37,10 +41,13 @@ CoverBackground {
 
     BackgroundJob {
         id: coverRefreshJob
-        frequency: BackgroundJob.FifteenMinutes
+        frequency: BackgroundJob.ThirtySeconds
         triggeredOnEnable: false
         enabled: cover.coverRefreshEligible
         onTriggered: {
+            console.log("cover-test triggered eligible=" + cover.coverRefreshEligible
+                        + " loading=" + appController.loading
+                        + " due=" + appController.coverRefreshDue())
             if (!cover.coverRefreshEligible || appController.loading
                     || !appController.coverRefreshDue()) {
                 cover.wakeRefreshToken = 0
@@ -48,6 +55,7 @@ CoverBackground {
                 return
             }
             var token = appController.refresh()
+            console.log("cover-test refresh token=" + token)
             if (!token) {
                 cover.wakeRefreshToken = 0
                 finished()
@@ -60,6 +68,8 @@ CoverBackground {
     Connections {
         target: appController
         onRefreshFinished: {
+            console.log("cover-test finished token=" + token + " ok=" + ok
+                        + " wakeToken=" + cover.wakeRefreshToken)
             if (cover.wakeRefreshToken !== 0 && token === cover.wakeRefreshToken) {
                 cover.wakeRefreshToken = 0
                 if (coverRefreshJob.enabled)

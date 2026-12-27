@@ -37,7 +37,7 @@ namespace {
 
 const char kFallbackApiBase[] = "https://api.wasserspiegel.info";
 const qint64 kStationCacheMaxAgeMs = 24LL * 60 * 60 * 1000;
-const qint64 kCoverRefreshIntervalMs = 15LL * 60 * 1000;
+const qint64 kCoverRefreshIntervalMs = 15LL * 1000;
 const int kLocationTimeoutMs = 15000;
 const int kLocationProviderRetryDelayMs = 500;
 
