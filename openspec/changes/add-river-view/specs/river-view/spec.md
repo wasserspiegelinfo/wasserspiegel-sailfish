@@ -22,11 +22,11 @@ The app SHALL provide a dedicated River view page for one waterway that loads `G
 
 ### Requirement: River view displays compact station status from the API
 
-Each station row SHALL show the station name, finite km, latest level/unit/datum, 24 h trend, and the API's trend/level/range statuses using symbols/text as well as color, with explicit unavailable placeholders for missing values and no local status recomputation.
+Each station row SHALL show the station name, finite km, latest level/unit/datum, API 24 h trend (`p1d`, latest minus prior UTC day mean), and the API's trend/level/range statuses using symbols/text as well as color, with explicit unavailable placeholders for missing values and no local status recomputation.
 
 #### Scenario: Full station row renders
-- **WHEN** a river station has latest value, finite km, 24 h trend, datum, and all three API statuses
-- **THEN** the row shows station name, km, rounded level/unit with datum qualifier (`above NN` only for recognized non-gauge datum), signed 24 h delta, and trend/level/range status text/symbols matching the API
+- **WHEN** a river station has latest value, finite km, API `p1d` trend, datum, and all three API statuses
+- **THEN** the row shows station name, km, rounded level/unit with datum qualifier (`above NN` only for recognized non-gauge datum), signed API 24 h trend delta, and trend/level/range status text/symbols matching the API
 
 #### Scenario: Sparse or missing station values remain neutral
 - **WHEN** a river station has `latest: null`, missing trends, missing km, or unknown statuses
@@ -35,6 +35,10 @@ Each station row SHALL show the station name, finite km, latest level/unit/datum
 #### Scenario: Statuses are not conveyed by color alone
 - **WHEN** a station row renders rising/falling/stable/near-low/near-high/normal/unknown states
 - **THEN** each state includes a distinguishable symbol or text label and readable contrast in the active Sailfish theme
+
+#### Scenario: Rail endpoints do not claim the last gauge is at the mouth
+- **WHEN** the API returns ordered stations ending with a gauge upstream of the river mouth, or active stations with missing/non-finite km sorted last
+- **THEN** the rail draws origin/downstream direction markers without inventing a "Mouth · km <last>" label, places missing-km rows in API order at the end, and never reorders rows or synthesizes km values
 
 ### Requirement: River view navigation preserves origin and dashboard stack
 
@@ -60,9 +64,17 @@ The app SHALL open River view from the map preview card and station dashboard wi
 - **WHEN** opening a selected station from River view results in a genuine station-not-found error
 - **THEN** existing missing-station clearing returns to the map landing page and pops any River/dashboard pages above it as required by the existing dashboard recovery behavior
 
+#### Scenario: Nested River pages restore their own requested river
+- **WHEN** the user opens River A → station dashboard → changes to station B from the picker → opens River B, then navigates Back to River A
+- **THEN** each page restores its own exact requested water on activation: River A reloads/restores A from matching cache/freshness rather than showing B's rows or stale state from another river
+
+#### Scenario: Base swap while River page is covered restores safely
+- **WHEN** the API base changes while a River page is covered by another page, and the user later returns to it
+- **THEN** the page clears/does not show old-base rows, reloads its requested water from the new base cache or reports a miss/error/refreshed result without sending another base's data or cache key
+
 ### Requirement: River view shows loading, cached, empty, unknown, and error states
 
-River view SHALL show loading and cached/offline freshness, treat known water with zero active stations as valid empty, treat 404 `water not found` as river-not-found without clearing selection, and keep wrong-route 404 as configuration error.
+River view SHALL show loading and cached/offline freshness, treat known water with zero active stations as valid empty, treat 404 `water not found` as river-not-found without clearing selection, and show wrong-route 404 as a page-local configuration error without changing global `needsConfig` or selection.
 
 #### Scenario: Cached river renders offline
 - **WHEN** the device is offline and a base-scoped cache exists for the requested river
@@ -76,33 +88,37 @@ River view SHALL show loading and cached/offline freshness, treat known water wi
 - **WHEN** the API returns HTTP 404 with a `water not found` error envelope for a requested river and no river data is displayed
 - **THEN** River view shows a river-not-found/empty error state, the selected station/settings remain intact, and the error is not mislabeled as a configuration failure
 
-#### Scenario: Wrong API route remains a configuration error
-- **WHEN** the river request returns HTTP 404 with a `route not found` error envelope
-- **THEN** River view treats it as a configuration/base-URL error and preserves any displayed data
+#### Scenario: Wrong API route stays a page-local configuration error
+- **WHEN** the river request returns HTTP 404 with a `route not found` error envelope on a server that lacks the endpoint but supports other app flows
+- **THEN** River view treats it as a configuration/base-URL error localized to River view, preserves any displayed river data, and leaves selected station, map/dashboard state, and global `needsConfig` unchanged
+
+#### Scenario: Overlapping 404 text does not misclassify the river error
+- **WHEN** the server returns HTTP 404 with `water not found: route not found` or another message containing route/station keywords as the water name
+- **THEN** River view reports river-not-found (`not_found`), not configuration or station-not-found, and does not clear the selected station
 
 ### Requirement: River view refreshes safely and discards stale responses
 
 River view SHALL use cache-first one-hour overview freshness (fetch when missing or older than one hour), provide both a visible header refresh button and pull-down Refresh to force one refresh (disabled/skipped while loading), preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
 
 #### Scenario: Fresh cache skips automatic fetch
-- **WHEN** River view opens for a water with a matching cache entry fetched less than one hour ago and no forced refresh
+- **WHEN** River view opens or is reactivated for its exact requested water with a matching cache entry fetched less than one hour ago and no forced refresh
 - **THEN** cached rows render immediately without starting a network request; the visible refresh button and pull-down Refresh still force one
 
 #### Scenario: Visible force-refresh button refreshes once
-- **WHEN** the user activates the header refresh button (or pull-down Refresh) on River view
-- **THEN** exactly one forced river-overview request starts even if the cached data is fresh, duplicate activations while loading are ignored, and the button is disabled/announced busy while loading
+- **WHEN** the user activates the header refresh button (or pull-down Refresh) on fresh, loading, empty, error, or cached-offline River view states
+- **THEN** the button is visible and enabled when idle, starts exactly one forced river-overview request even if cached data is fresh, is disabled/announced busy while loading, and duplicate activations while loading are ignored
 
-#### Scenario: Stale cache refreshes in the background
-- **WHEN** River view opens for a water whose matching cache entry is missing, older than one hour, or has an invalid/future timestamp
-- **THEN** cached rows (if present) render first and one background refresh starts without duplicating requests
+#### Scenario: Stale cache or reactivation refreshes in the background
+- **WHEN** River view opens or is reactivated for a water whose matching cache entry is missing, older than one hour, or has an invalid/future timestamp
+- **THEN** cached rows (if present) render first and one background refresh starts without duplicating requests; returning from a covered page restores the page's own requested water before this freshness check
 
 #### Scenario: Refresh failure preserves last river view
-- **WHEN** a river refresh fails with network/timeout/server/rate-limit/parse/invalid-response error while cached or displayed river data exists
-- **THEN** the existing river data/order remains visible with freshness/error context, cache is not overwritten with partial data, and pull-down Refresh can retry
+- **WHEN** a river refresh fails with network/timeout/server/rate-limit/parse/invalid-contract error while cached or displayed river data exists
+- **THEN** the existing river data/order remains visible with freshness/error context, cache is not overwritten with partial/invalid data, and both the header refresh button and pull-down Refresh can retry
 
 #### Scenario: No cache and failed load shows error/retry
 - **WHEN** a river load fails without any matching cached data
-- **THEN** River view shows an error/retry state with no rows from another river or server, and pull-down Refresh can retry
+- **THEN** River view shows an error/retry state with no rows from another river or server, and both the header refresh button and pull-down Refresh can retry
 
 #### Scenario: River change or base swap clears stale state
 - **WHEN** River view is opened for another water or the API base changes while a river request is in flight
@@ -110,11 +126,15 @@ River view SHALL use cache-first one-hour overview freshness (fetch when missing
 
 ### Requirement: River view follows Sailfish Silica patterns, accessibility, and localization
 
-River view SHALL use native Sailfish Silica page, header/list/row, pull-down menu, theme padding/colors, and touch-target conventions without fake chrome or Material cards; controls (including the visible refresh button) SHALL be accessible, portrait-only, and translated to German with zero `unfinished` markers.
+River view SHALL use native Sailfish Silica page, header/list/row, pull-down menu, theme padding/colors, and touch-target conventions without fake chrome or Material cards; controls (including the visible refresh button) SHALL be assistive-operable, portrait-only, and translated to German with zero `unfinished` markers.
 
-#### Scenario: Native Sailfish presentation
-- **WHEN** River view is inspected on the target phone in either theme
+#### Scenario: Native Sailfish presentation in both themes
+- **WHEN** River view is inspected on the target phone in both Sailfish themes
 - **THEN** it uses native Silica page/header/list/pull-down patterns and theme styling with readable contrast and no fake status bar or Material card grid
+
+#### Scenario: Refresh button is assistive-operable
+- **WHEN** the header refresh `IconButton` is activated through assistive controls or accessibility press action
+- **THEN** it carries `Accessible.role: Button`, `Accessible.name`, `Accessible.focusable: true`, and `Accessible.onPressAction` invoking the same guarded refresh action as click/tap, with translated English/German labels
 
 #### Scenario: Accessible and localized
 - **WHEN** River view is used in German locale or with assistive controls
