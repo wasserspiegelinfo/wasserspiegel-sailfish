@@ -6,11 +6,11 @@ The station dashboard SHALL show visible upstream and downstream navigation butt
 
 #### Scenario: Middle station navigates both directions
 - **WHEN** the current station summary provides valid upstream and downstream same-water neighbor IDs
-- **THEN** both navigation buttons are enabled, and tapping upstream selects the upstream station and updates the dashboard to show that station
+- **THEN** both navigation buttons are enabled, and tapping upstream or downstream selects that neighbor and updates the dashboard to show that station
 
-#### Scenario: River endpoints disable missing direction
-- **WHEN** the current station summary has no upstream neighbor or no downstream neighbor
-- **THEN** the missing direction's button is disabled while the available direction remains usable
+#### Scenario: River endpoints or self-links disable missing direction
+- **WHEN** the current station summary has no upstream neighbor, no downstream neighbor, or a self-link (case-insensitive)
+- **THEN** the missing/self-linked direction's button is disabled while a valid other direction remains usable
 
 #### Scenario: Older servers or cached summaries disable navigation
 - **WHEN** the summary comes from an older server or old cached payload without main-flow navigation fields
@@ -26,15 +26,31 @@ The station dashboard SHALL show visible upstream and downstream navigation butt
 
 #### Scenario: Navigation clears previous station state while loading
 - **WHEN** a neighbor station is selected and its summary is loading
-- **THEN** previous station readings, graph, gauge context, and navigation links are cleared to unavailable/empty, and navigation buttons are disabled until the new summary links arrive
+- **THEN** previous station readings, graph, gauge context, and navigation links are cleared to unavailable/empty, navigation buttons are disabled while loading and legacy-pending, and the controller rejects calls for loading/legacy-pending states or targets that are no longer current links
+
+#### Scenario: Cached neighbor links become actionable after refresh settles
+- **WHEN** a cached neighbor summary loads first and its background refresh then succeeds, fails, or times out
+- **THEN** the cached links become actionable when loading clears, and remain usable after an offline failed/timed-out refresh while the cached summary stays displayed; a superseded completion cannot change the selected station or links
 
 #### Scenario: Offline cached neighbor remains navigable
 - **WHEN** the device is offline and the selected neighbor has a cached base-scoped summary
-- **THEN** the cached neighbor dashboard and its navigation links load without network access; a neighbor without cached data shows the existing error/unavailable state without stale previous-station values
+- **THEN** the cached neighbor dashboard, labels, and navigation links load without network access; a neighbor without cached data shows the existing error/unavailable state without stale previous-station values
 
-#### Scenario: Neighbor missing on server follows existing clearing behavior
-- **WHEN** a summary request for the neighbor returns a genuine station-not-found error
-- **THEN** the app clears the invalid selection, removes saved station settings, closes the dashboard back to the map landing page, and shows the pick-station prompt without demo data
+#### Scenario: Cache-only neighbor keeps saved and recent metadata after restart
+- **WHEN** a neighbor with unknown catalog metadata is first opened offline using only its cached summary and the app restarts
+- **THEN** the saved last station and matching recent entry have name/river filled from the base-scoped cache without overwriting known metadata, and a later successful refresh reconciles canonical fetched metadata
+
+#### Scenario: Neighbor ID comparison uses canonical spelling
+- **WHEN** the neighbor ID or loaded metadata differs in letter case from the current station ID or catalog/map ID
+- **THEN** self-link and recent-station checks compare case-insensitively, recents do not duplicate the station, and the next summary request uses the catalog/map canonical ID spelling when available
+
+#### Scenario: Neighbor missing on server returns to map from any origin
+- **WHEN** a summary request for the neighbor returns a genuine station-not-found error while the dashboard is open from the map or Favorites, or becomes active after another page was on top
+- **THEN** the app clears the invalid selection, removes saved station settings, returns to the existing map landing page (popping non-map pages above it), and shows the pick-station prompt without demo data
+
+#### Scenario: Different-base swap resets links; same-base test preserves them
+- **WHEN** a connection test succeeds for a different normalized API base
+- **THEN** displayed navigation links reset until a fresh summary for the new server loads; when the normalized API base is unchanged, the current station and links remain and an in-flight same-base fetch stays valid
 
 #### Scenario: Cross-water branches are not traversed
 - **WHEN** a station summary includes cross-water primary neighbor IDs or extra `connections` entries
