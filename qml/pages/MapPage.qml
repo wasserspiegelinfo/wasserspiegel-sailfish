@@ -882,6 +882,8 @@ Page {
 
                     Button {
                         height: Theme.itemSizeSmall
+                        width: Math.min(implicitWidth,
+                                        (cardColumn.width - parent.spacing) * 0.55)
                         text: page.previewStation ? page.previewStation.water : ""
                         Accessible.name: qsTr("River view") + ": "
                                          + (page.previewStation ? page.previewStation.water : "")

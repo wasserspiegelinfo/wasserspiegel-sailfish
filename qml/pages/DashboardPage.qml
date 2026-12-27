@@ -365,7 +365,7 @@ Page {
                     anchors.centerIn: parent
                     width: Math.min(parent.width - 2 * Theme.itemSizeMedium
                                     - 2 * Theme.horizontalPageMargin,
-                                    Theme.itemSizeLarge * 2.5)
+                                    Theme.itemSizeLarge * 2.2)
                     height: Theme.itemSizeSmall
                     text: appController.water
                     Accessible.name: qsTr("River view") + ": " + appController.water
