@@ -5,8 +5,12 @@
 The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a small favorite/cold-start `Suggested waters` list for queries shorter than two trimmed characters, and filter locally by trimmed Unicode-case-folded substring for queries of at least two characters, preserving exact catalog spelling and deterministic alphabetical order. Typing SHALL be local-only and SHALL NOT initiate catalog fetches or retries.
 
 #### Scenario: Short or blank query shows suggestions instead of all waters
-- **WHEN** the page opens with query `""`, `" R "`, or any query with fewer than two trimmed characters, with or without favorites
-- **THEN** it shows a `Suggested waters` list capped at 5 total (favorite-station waters first, then random distinct catalog waters filling remaining slots, including cold start with no favorites), never the full catalog list, and makes no network request
+- **WHEN** the page has query `""`, `" R "`, or any query with fewer than two trimmed characters, with or without favorites, and a usable catalog is available after the page-open/cache/refresh lifecycle
+- **THEN** it shows a `Suggested waters` list capped at 5 total (favorite-station waters first, then random distinct catalog waters filling remaining slots, including cold start with no favorites), never the full catalog list, and typing itself makes no network request
+
+#### Scenario: Short query without a usable catalog
+- **WHEN** the page opens with a short/blank query while the catalog is still loading or failed/unavailable with no cache
+- **THEN** it shows the page-local loading or catalog error+Reload state instead of fabricated suggestions, and typing does not trigger new fetches or retries
 
 #### Scenario: Suggestions resolve favorites by station ID and keep distinct spellings
 - **WHEN** favorites reference duplicate station IDs, stations on the same water, an absent station, or a case-distinct water spelling (`Rhein` vs `RHEIN`)
@@ -21,8 +25,8 @@ The app SHALL derive distinct non-empty trimmed water names from the cached stat
 - **THEN** matching waters appear alphabetically, non-matches are hidden, exact catalog spelling is retained for selection, and no network request or automatic retry occurs while typing
 
 #### Scenario: No matches
-- **WHEN** a 2+ character query matches no catalog water
-- **THEN** the page shows an explicit no-matching-waters empty state without changing selection or starting requests
+- **WHEN** a 2+ character query is evaluated against an available catalog and matches no water
+- **THEN** the page shows an explicit no-matching-waters empty state without changing selection or starting requests; without an available catalog it shows loading or catalog error+Reload instead
 
 #### Scenario: Dedicated catalog outcome and base-change invalidation
 - **WHEN** the catalog cache is present offline, loading/stale-refreshing, fails with cached data, fails with no cache and then succeeds after explicit Reload, or the API base changes while the page is covered
@@ -38,7 +42,7 @@ Selecting a water search result SHALL push River view for that exact water name 
 
 #### Scenario: Full Back stack
 - **WHEN** the user navigates Map → Search water → River view → station Dashboard and navigates Back
-- **THEN** Back returns Dashboard → River view → Search water (same query/seed) → Map with preserved map viewport/preview, including if the base changed while covered
+- **THEN** ordinary Back returns Dashboard → River view → Search water (same query/seed/results) → Map with preserved map viewport/preview; if the API base changed while covered, search preserves its query/seed, uses only the new base's catalog, and the existing map reset/preview rules apply
 
 #### Scenario: No feature-initiated per-station summary requests
 - **WHEN** water search is opened, filtered, and a river is opened before selecting a station row inside River view
