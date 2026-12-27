@@ -36,7 +36,7 @@ Page {
             appController.openRiverView(requestedWater)
     }
 
-    Component.onCompleted: Qt.callLater(restoreIfActive)
+    Component.onCompleted: restoreIfActive()
 
     onStatusChanged: {
         if (page.status === PageStatus.Active)
@@ -326,7 +326,7 @@ Page {
                     width: Theme.itemSizeSmall * 0.42
                     height: width
                     radius: width / 2
-                    color: Theme.backgroundColor
+                    color: Theme.highlightBackgroundColor
                     border.width: 2
                     border.color: Theme.highlightColor
                 }
@@ -367,16 +367,16 @@ Page {
                         }
 
                         Rectangle {
-                            anchors.horizontalCenter: page.railX
+                            x: page.railX - width / 2
                             y: Theme.paddingSmall + Theme.fontSizeSmall * 0.35
                             width: Theme.itemSizeSmall * 0.42
                             height: width
                             radius: width / 2
-                            color: Theme.backgroundColor
+                            color: Theme.highlightBackgroundColor
                         }
 
                         Label {
-                            anchors.horizontalCenter: page.railX
+                            x: page.railX - implicitWidth / 2
                             y: Theme.paddingSmall + Theme.fontSizeSmall * 0.35
                             font.pixelSize: Theme.fontSizeSmall
                             color: page.trendColor(modelData.trendStatus)
@@ -491,7 +491,7 @@ Page {
                 }
 
                 Label {
-                    anchors.horizontalCenter: page.railX
+                    x: page.railX - implicitWidth / 2
                     y: parent.height * 0.45
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.secondaryColor
