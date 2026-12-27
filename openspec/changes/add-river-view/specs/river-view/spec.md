@@ -22,11 +22,11 @@ The app SHALL provide a dedicated River view page for one waterway that loads `G
 
 ### Requirement: River view displays compact station status from the API
 
-Each station row SHALL show the station name, finite km, a plain magnitude-colored rail circle, latest level/unit/datum, and API 24 h trend (`p1d`, latest minus prior UTC day mean) with the `24 h trend` label under the station name to the left of the signed change value, with explicit unavailable placeholders for missing values, no local status recomputation, and no separate visual status text line.
+Each station row SHALL show the station name, finite km, a plain trend-status-colored rail circle matching the header tally colors, latest level/unit/datum, and API 24 h trend (`p1d`, latest minus prior UTC day mean) with the `24 h trend` label under the station name to the left of the signed change value, with explicit unavailable placeholders for missing values, no local status recomputation, and no separate visual status text line.
 
 #### Scenario: Full station row renders
-- **WHEN** a river station has latest value, finite km, API `p1d` trend, and datum
-- **THEN** the row shows station name and right-aligned level on the first line, `24 h trend` under the station name to the left of the signed API delta on the second line, km and a magnitude-colored circle reflecting absolute 24 h change (neutral when unavailable)
+- **WHEN** a river station has latest value, finite km, API `p1d` trend, `trend_status`, and datum
+- **THEN** the row shows station name and right-aligned level on the first line, `24 h trend` under the station name to the left of the signed API delta on the second line, km and a circle colored by the API `trend_status` matching the header tally (neutral/unknown when unavailable)
 
 #### Scenario: Sparse or missing station values remain neutral
 - **WHEN** a river station has `latest: null`, missing trends, or missing km

@@ -110,15 +110,10 @@ Page {
         return Theme.secondaryColor
     }
 
-    function changeMagnitudeColor(station) {
-        if (!station || !isFinite(station.change1Day))
+    function nodeColor(station) {
+        if (!station)
             return Theme.secondaryColor
-        var magnitude = Math.abs(Number(station.change1Day))
-        if (magnitude < 2)
-            return "#56b4e9"
-        if (magnitude < 5)
-            return "#e69f00"
-        return "#d55e00"
+        return trendColor(station.trendStatus)
     }
 
     function formatKm(station) {
@@ -420,7 +415,7 @@ Page {
                             width: page.nodeRadius * 2
                             height: width
                             radius: width / 2
-                            color: page.changeMagnitudeColor(modelData)
+                            color: page.nodeColor(modelData)
                         }
 
                         Label {

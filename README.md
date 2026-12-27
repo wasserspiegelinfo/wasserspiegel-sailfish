@@ -284,7 +284,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    station.
 7. Open **River view** from the map station preview or the station dashboard
    to see all active stations on that river ordered from origin to mouth,
-   with a vertical river spine and magnitude-colored station circles,
+   with a vertical river spine and trend-status-colored station circles,
    current level/datum, API 24 h trend (`trend.p1d`, latest minus the prior
    UTC day mean) labeled `24 h trend`, a header trend-status tally (with
    trend/level/range statuses also available in row accessibility
