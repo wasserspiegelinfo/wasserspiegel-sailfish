@@ -254,7 +254,7 @@ Page {
 
     onStatusChanged: {
         if (status === PageStatus.Active && appController.stationMissing)
-            page.returnToMapRoot()
+            Qt.callLater(page.returnToMapRoot)
     }
 
     onLegendExpandedChanged: {
@@ -908,7 +908,7 @@ Page {
         target: appController
         onStationMissingChanged: {
             if (appController.stationMissing && page.status === PageStatus.Active)
-                page.returnToMapRoot()
+                Qt.callLater(page.returnToMapRoot)
         }
     }
 
