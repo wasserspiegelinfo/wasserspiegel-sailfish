@@ -942,6 +942,10 @@
         <source>Cached data · older than one hour</source>
         <translation>Zwischengespeicherte Daten · älter als eine Stunde</translation>
     </message>
+    <message>
+        <source>24 h</source>
+        <translation type="unfinished">24 h</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

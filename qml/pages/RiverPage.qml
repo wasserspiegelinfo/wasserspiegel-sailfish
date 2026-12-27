@@ -475,16 +475,6 @@ Page {
                                     text: page.statusText(modelData)
                                 }
                             }
-
-                            Label {
-                                visible: modelData.measuredAtMs > 0
-                                width: parent.width
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.secondaryColor
-                                text: visible ? qsTr("Measured %1")
-                                                    .arg(page.formatTime(modelData.measuredAtMs))
-                                              : ""
-                            }
                         }
 
                         Column {

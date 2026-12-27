@@ -898,6 +898,10 @@
         <source>Cached data · older than one hour</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>24 h</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
