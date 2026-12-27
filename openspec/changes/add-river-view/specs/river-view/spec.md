@@ -72,6 +72,10 @@ The app SHALL open River view from the map preview card and station dashboard wi
 - **WHEN** the API base changes while a River page is covered by another page, and the user later returns to it
 - **THEN** the page clears/does not show old-base rows, reloads its requested water from the new base cache or reports a miss/error/refreshed result without sending another base's data or cache key
 
+#### Scenario: Covered River page ignores app foreground resume
+- **WHEN** River B is the active visible page, hidden River A remains below it in the stack, and the app is backgrounded then resumed
+- **THEN** only active River B runs its restore/freshness check; hidden River A ignores the app-wide resume event and does not replace or invalidate B's rows/request; when River A later becomes active, it restores A's requested water
+
 ### Requirement: River view shows loading, cached, empty, unknown, and error states
 
 River view SHALL show loading and cached/offline freshness, treat known water with zero active stations as valid empty, treat 404 `water not found` as river-not-found without clearing selection, and show wrong-route 404 as a page-local configuration error without changing global `needsConfig` or selection.

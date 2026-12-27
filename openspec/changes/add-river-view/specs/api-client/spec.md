@@ -23,8 +23,9 @@ The client SHALL fetch `GET /api/v1/waters/{water}/overview?period=P10D` as an u
 - **AND** overlapping text such as `water not found: route not found` stays `not_found`, while `route not found: ...` stays configuration, proving classification does not match arbitrary substrings
 
 #### Scenario: Validation rejects payloads outside the requested contract
-- **WHEN** the response has an empty canonical water, missing/invalid `generated_at`, `period` not `P10D`, `unit` not `cm`, missing stations array, an inactive returned station (`is_active != true`), a station `water` not matching the canonical echoed river, or invalid JSON
+- **WHEN** the response has an empty canonical water, an echoed water not Unicode-case-fold-equivalent to the trimmed request (for example `DONAU` for request `Rhein`), missing/invalid `generated_at`, `period` not `P10D`, `unit` not `cm`, missing stations array, an inactive returned station (`is_active != true`), a missing/empty/invalid station ID, a station `water` not matching the canonical echoed river, or invalid JSON
 - **THEN** the client returns a parse/invalid-response error and does not publish or cache the payload
+- **AND** fold-equivalent echo such as `STRASSE` -> canonical `Straße` is accepted while the exact requested cache key remains unchanged
 
 ### Requirement: Water overview cache is base- and exact-request-scoped
 
