@@ -298,6 +298,10 @@
         <source>Station catalog was empty</source>
         <translation>Stationskatalog war leer</translation>
     </message>
+    <message>
+        <source>API configuration is invalid or unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>CoverPage</name>
@@ -556,6 +560,10 @@
         <source>Downstream station</source>
         <translation>Flussabwärts</translation>
     </message>
+    <message>
+        <source>River view</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>FavoriteButton</name>
@@ -790,6 +798,125 @@
     <message>
         <source>Station not available - tap to choose a station</source>
         <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
+    </message>
+    <message>
+        <source>River view</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RiverPage</name>
+    <message>
+        <source>Rising</source>
+        <translation type="unfinished">Steigend</translation>
+    </message>
+    <message>
+        <source>Falling</source>
+        <translation type="unfinished">Fallend</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation type="unfinished">Stabil</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation type="unfinished">Unbekannt</translation>
+    </message>
+    <message>
+        <source>Near low</source>
+        <translation type="unfinished">Nahe Tiefststand</translation>
+    </message>
+    <message>
+        <source>Near high</source>
+        <translation type="unfinished">Nahe Höchststand</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation type="unfinished">Normal</translation>
+    </message>
+    <message>
+        <source>km –</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>km %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>above NN</source>
+        <translation type="unfinished">über NN</translation>
+    </message>
+    <message>
+        <source>Stale</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 active stations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>10 days</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Offline · showing cached river data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh failed · showing last river data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation type="unfinished">Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh river</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Force refresh the river overview</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Origin → Mouth</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Measured %1</source>
+        <translation type="unfinished">Gemessen %1</translation>
+    </message>
+    <message>
+        <source>Downstream</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading river…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No active stations on this river</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>River not found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>River view is unavailable on this API server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not load river</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation type="unfinished">Erneut versuchen</translation>
     </message>
 </context>
 <context>

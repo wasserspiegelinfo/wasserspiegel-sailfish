@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.9.0"
+                value: "0.10.0"
             }
 
             SectionHeader {
@@ -126,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.9.0\n" +
+                text: "0.10.0\n" +
+                      qsTr("  - River view with stations ordered from origin to mouth\n") +
+                      qsTr("  - Open River view from the map station preview and station dashboard\n") +
+                      qsTr("  - River status tally, offline cache, and header refresh button\n\n") +
+                      "0.9.0\n" +
                       qsTr("  - Automatic 15-minute cover refresh while the cover is active\n") +
                       qsTr("  - Stale cover activation refreshes immediately and failures keep the last reading\n") +
                       qsTr("  - Safer validated summary/cache commits and Sailfish KeepAlive packaging\n\n") +

@@ -1,7 +1,7 @@
 Name:       harbour-wasserspiegel
 
 Summary:    Water level dashboard for PegelOnline stations
-Version:    0.9
+Version:    0.10
 Release:    1
 License:    MIT
 URL:        https://github.com/timgluz/wasserspiegel-sailfish
@@ -51,6 +51,10 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.10-1
+- River view showing one river's stations ordered origin to mouth with compact statuses
+- Open River view from map station preview and station dashboard; forced refresh button
+- Per-base/exact-request river cache with offline, unknown-water, and error handling
 * Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.9-1
 - Automatic 15-minute cover refresh while the cover is active
 - Stale cover activation refreshes immediately and failures keep the last reading
