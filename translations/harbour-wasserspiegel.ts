@@ -219,6 +219,22 @@
 </source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - River view with stations ordered from origin to mouth
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Open River view from the map station preview and station dashboard
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - River status tally, offline cache, and header refresh button
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>

@@ -1,5 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!DOCTYPE TS>
+<?xml version='1.0' encoding='utf-8'?>
 <TS version="2.1">
 <context>
     <name>AboutPage</name>
@@ -259,6 +258,26 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - River view with stations ordered from origin to mouth
+</source>
+        <translation>  - Flussansicht mit Stationen vom Ursprung bis zur Mündung
+</translation>
+    </message>
+    <message>
+        <source>  - Open River view from the map station preview and station dashboard
+</source>
+        <translation>  - Flussansicht über Karten-Stationsvorschau und Stationsübersicht öffnen
+</translation>
+    </message>
+    <message>
+        <source>  - River status tally, offline cache, and header refresh button
+
+</source>
+        <translation>  - Fluss-Statusübersicht, Offline-Cache und Aktualisieren-Schaltfläche im Kopfbereich
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -300,7 +319,7 @@
     </message>
     <message>
         <source>API configuration is invalid or unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>API-Konfiguration ist ungültig oder nicht verfügbar</translation>
     </message>
 </context>
 <context>
@@ -517,7 +536,7 @@
         <translation>Legende &amp; Abkürzungen</translation>
     </message>
     <message>
-        <source>Reference values use the station&apos;s summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
+        <source>Reference values use the station's summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
         <translation>Referenzwerte verwenden die Zusammenfassungseinheit der Station (cm) mit API-Daten, Zeiträumen und Vorkommensdaten. Werte mit einer anderen Einheit werden aufgelistet, aber nicht auf den gemeinsamen Skalen dargestellt.</translation>
     </message>
     <message>
@@ -562,7 +581,7 @@
     </message>
     <message>
         <source>River view</source>
-        <translation type="unfinished"></translation>
+        <translation>Flussansicht</translation>
     </message>
 </context>
 <context>
@@ -801,122 +820,122 @@
     </message>
     <message>
         <source>River view</source>
-        <translation type="unfinished"></translation>
+        <translation>Flussansicht</translation>
     </message>
 </context>
 <context>
     <name>RiverPage</name>
     <message>
         <source>Rising</source>
-        <translation type="unfinished">Steigend</translation>
+        <translation>Steigend</translation>
     </message>
     <message>
         <source>Falling</source>
-        <translation type="unfinished">Fallend</translation>
+        <translation>Fallend</translation>
     </message>
     <message>
         <source>Stable</source>
-        <translation type="unfinished">Stabil</translation>
+        <translation>Stabil</translation>
     </message>
     <message>
         <source>Unknown</source>
-        <translation type="unfinished">Unbekannt</translation>
+        <translation>Unbekannt</translation>
     </message>
     <message>
         <source>Near low</source>
-        <translation type="unfinished">Nahe Tiefststand</translation>
+        <translation>Nahe Tiefststand</translation>
     </message>
     <message>
         <source>Near high</source>
-        <translation type="unfinished">Nahe Höchststand</translation>
+        <translation>Nahe Höchststand</translation>
     </message>
     <message>
         <source>Normal</source>
-        <translation type="unfinished">Normal</translation>
+        <translation>Normal</translation>
     </message>
     <message>
         <source>km –</source>
-        <translation type="unfinished"></translation>
+        <translation>km –</translation>
     </message>
     <message>
         <source>km %1</source>
-        <translation type="unfinished"></translation>
+        <translation>km %1</translation>
     </message>
     <message>
         <source>above NN</source>
-        <translation type="unfinished">über NN</translation>
+        <translation>über NN</translation>
     </message>
     <message>
         <source>Stale</source>
-        <translation type="unfinished"></translation>
+        <translation>Veraltet</translation>
     </message>
     <message>
         <source>%1 active stations</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 aktive Stationen</translation>
     </message>
     <message>
         <source>Updated %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktualisiert %1</translation>
     </message>
     <message>
         <source>10 days</source>
-        <translation type="unfinished"></translation>
+        <translation>10 Tage</translation>
     </message>
     <message>
         <source>Offline · showing cached river data</source>
-        <translation type="unfinished"></translation>
+        <translation>Offline · zwischengespeicherte Flussdaten</translation>
     </message>
     <message>
         <source>Refresh failed · showing last river data</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktualisierung fehlgeschlagen · letzte Flussdaten</translation>
     </message>
     <message>
         <source>Refresh</source>
-        <translation type="unfinished">Aktualisieren</translation>
+        <translation>Aktualisieren</translation>
     </message>
     <message>
         <source>Refresh river</source>
-        <translation type="unfinished"></translation>
+        <translation>Fluss aktualisieren</translation>
     </message>
     <message>
         <source>Force refresh the river overview</source>
-        <translation type="unfinished"></translation>
+        <translation>Flussübersicht erzwungen aktualisieren</translation>
     </message>
     <message>
         <source>Origin → Mouth</source>
-        <translation type="unfinished"></translation>
+        <translation>Ursprung → Mündung</translation>
     </message>
     <message>
         <source>Measured %1</source>
-        <translation type="unfinished">Gemessen %1</translation>
+        <translation>Gemessen %1</translation>
     </message>
     <message>
         <source>Downstream</source>
-        <translation type="unfinished"></translation>
+        <translation>Flussabwärts</translation>
     </message>
     <message>
         <source>Loading river…</source>
-        <translation type="unfinished"></translation>
+        <translation>Fluss wird geladen…</translation>
     </message>
     <message>
         <source>No active stations on this river</source>
-        <translation type="unfinished"></translation>
+        <translation>Keine aktiven Stationen an diesem Fluss</translation>
     </message>
     <message>
         <source>River not found</source>
-        <translation type="unfinished"></translation>
+        <translation>Fluss nicht gefunden</translation>
     </message>
     <message>
         <source>River view is unavailable on this API server</source>
-        <translation type="unfinished"></translation>
+        <translation>Flussansicht ist auf diesem API-Server nicht verfügbar</translation>
     </message>
     <message>
         <source>Could not load river</source>
-        <translation type="unfinished"></translation>
+        <translation>Fluss konnte nicht geladen werden</translation>
     </message>
     <message>
         <source>Retry</source>
-        <translation type="unfinished">Erneut versuchen</translation>
+        <translation>Erneut versuchen</translation>
     </message>
 </context>
 <context>
