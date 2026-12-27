@@ -307,7 +307,7 @@ Page {
                     width: parent.width - (dashboardFavorite.visible
                                            ? dashboardFavorite.width : 0)
                     title: appController.stationName !== ""
-                           ? (appController.stationName + " / " + appController.water)
+                           ? appController.stationName
                            : qsTr("Wasserspiegel")
                 }
 
@@ -394,7 +394,8 @@ Page {
                                     - 2 * Theme.horizontalPageMargin,
                                     Theme.itemSizeLarge * 2.5)
                     height: Theme.itemSizeSmall
-                    text: qsTr("River view")
+                    text: appController.water
+                    Accessible.name: qsTr("River view") + ": " + appController.water
                     visible: appController.water.trim() !== ""
                              && !appController.legacySelectionPending
                     enabled: visible && appController.stationId !== ""

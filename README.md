@@ -279,9 +279,10 @@ new build). Then launch **Wasserspiegel** from the app grid.
    normal selection (saved last station, recent stations, cover, favorites
    state, quick access) in place, so Back still returns to the preserved map
    viewport/preview, and cached neighbor summaries work offline. Pull down for
-   Refresh / Change station / Settings. A centered **River view** button in
-   the navigation row opens the selected river without changing the selected
-   station.
+   Refresh / Change station / Settings. A centered button labeled with the
+   selected river name (for example `NECKAR`) in the navigation row opens the
+   selected river without changing the selected station; the dashboard
+   header shows only the station name so long station names keep more room.
 7. Open **River view** from the map station preview or the station dashboard
    to see all active stations on that river ordered from origin to mouth,
    with a vertical river spine and trend-status-colored station circles,
