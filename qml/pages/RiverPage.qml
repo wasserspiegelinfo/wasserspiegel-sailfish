@@ -331,6 +331,34 @@ Page {
                 }
             }
 
+            Row {
+                visible: page.hasRows
+                x: Theme.horizontalPageMargin
+                spacing: Theme.paddingMedium
+
+                Repeater {
+                    model: ["rising", "stable", "falling", "unknown"]
+                    delegate: Row {
+                        spacing: Theme.paddingSmall * 0.5
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.fontSizeExtraSmall * 0.8
+                            height: width
+                            radius: width / 2
+                            color: page.trendColor(modelData)
+                        }
+
+                        Label {
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: page.trendLabel(modelData)
+                        }
+                    }
+                }
+            }
+
             Label {
                 id: noticeLabel
                 visible: page.showNotice && page.noticeText() !== ""
