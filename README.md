@@ -343,9 +343,11 @@ devel-su journalctl -b -f | grep -i wasserspiegel     # live tail
 journalctl --user -b --no-pager | grep -i wasserspiegel
 ```
 
-A QML/console log file is also written to
-`/home/defaultuser/.cache/wasserspiegel/debug.log` (best-effort - sailjail
-may restrict writes). The in-app Logs page is the most reliable source.
+A QML/console log file is also appended to the app's Sailjail-writable cache
+directory at
+`/home/defaultuser/.cache/org.timgluz/harbour-wasserspiegel/debug.log`
+(the path follows the configured organization/app identity; it persists
+across launches). The in-app Logs page remains the quickest in-app source.
 
 ## Taskfile quick reference
 
