@@ -808,9 +808,7 @@ Page {
                         font.bold: true
                         color: Theme.highlightColor
                         truncationMode: TruncationMode.Fade
-                        text: page.previewStation
-                              ? page.previewStation.name + " / " + page.previewStation.water
-                              : ""
+                        text: page.previewStation ? page.previewStation.name : ""
                     }
                     FavoriteButton {
                         id: cardFavoriteButton
@@ -884,7 +882,9 @@ Page {
 
                     Button {
                         height: Theme.itemSizeSmall
-                        text: qsTr("River view")
+                        text: page.previewStation ? page.previewStation.water : ""
+                        Accessible.name: qsTr("River view") + ": "
+                                         + (page.previewStation ? page.previewStation.water : "")
                         enabled: page.previewStation !== null
                                  && (page.previewStation.water || "").trim() !== ""
                         onClicked: page.openRiverView()

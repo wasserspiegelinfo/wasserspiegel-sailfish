@@ -55,7 +55,7 @@ Lifecycle:
 ### Navigation and stack behavior
 
 Entry points (confirmed: map card button + dashboard nav-row button):
-- **Map preview card**: add a secondary River view button for the previewed station's non-empty water. It pushes `RiverPage` for that water without calling `selectStation`, so saved last/recents stay unchanged and Back returns to the preserved map viewport/preview. Disable/hide when water is unknown; keep existing Open details/close/favorite controls and touch targets intact.
+- **Map preview card**: show only the previewed station name in the card title and label the River view button with the previewed station's non-empty river name (accessible name retains River view + river). It pushes `RiverPage` for that water without calling `selectStation`, so saved last/recents stay unchanged and Back returns to the preserved map viewport/preview. Disable/hide when water is unknown; keep existing Open details/close/favorite controls and touch targets intact.
 - **Dashboard**: add a centered `Button` labeled with the current station's river name (e.g. `NECKAR`) in the existing `navigationRow` between the upstream and downstream arrow `IconButton`s; the dashboard header shows only the station name so long station names keep more room, while the river-name button opens `RiverPage`. Disable/hide when water is unknown/legacy-pending and while loading as appropriate; it pushes `RiverPage` without changing selection or dashboard state; Back returns to the same dashboard; existing upstream/downstream, favorite, pull-down menu, and touch layout remain intact.
 
 Row selection:

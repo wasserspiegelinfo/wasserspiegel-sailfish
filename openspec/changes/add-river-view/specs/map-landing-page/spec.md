@@ -2,11 +2,11 @@
 
 ### Requirement: Map station preview offers River view without committing selection
 
-The map station preview card SHALL offer a River view action for a previewed station whose water is non-empty, opening the River view for that water without committing the station as saved last/recent or changing map viewport/preview, so Back returns to the preserved map state. The action SHALL be unavailable/hidden when no river name is known, SHALL meet touch-target/accessibility requirements, and SHALL have German translations.
+The map station preview card SHALL show only the station name in its title and label its River view action with the previewed station's non-empty river name. Activating it SHALL open River view for that water without committing selection or changing map viewport/preview, with the action unavailable/hidden when water is unknown and accessible/localized.
 
 #### Scenario: River view from a map preview
-- **WHEN** the user has a station previewed on the map and activates River view
-- **THEN** River view opens for the previewed station's water, saved/recent stations are unchanged, and Back returns to the map with the same viewport and preview station
+- **WHEN** the user previews a station (for example `BESIGHEIM WEHR UP` on `NECKAR`) and activates the river-name button (`NECKAR`)
+- **THEN** the card title shows only the station name, River view opens for `NECKAR`, saved/recent stations are unchanged, and Back returns to the map with the same viewport and preview station
 
 #### Scenario: Preview without river name omits/disables River view
 - **WHEN** a previewed station has no usable water name
