@@ -1,4 +1,5 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
 <TS version="2.1">
 <context>
     <name>AboutPage</name>
@@ -536,7 +537,7 @@
         <translation>Legende &amp; Abkürzungen</translation>
     </message>
     <message>
-        <source>Reference values use the station's summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
+        <source>Reference values use the station&apos;s summary unit (cm) with API dates, timespans, and occurrence dates. Values in another unit are listed but not plotted on the shared scales.</source>
         <translation>Referenzwerte verwenden die Zusammenfassungseinheit der Station (cm) mit API-Daten, Zeiträumen und Vorkommensdaten. Werte mit einer anderen Einheit werden aufgelistet, aber nicht auf den gemeinsamen Skalen dargestellt.</translation>
     </message>
     <message>
