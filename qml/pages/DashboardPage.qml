@@ -299,6 +299,11 @@ Page {
             spacing: Theme.paddingMedium
 
             Item {
+                width: parent.width
+                height: dashboardHeader.topMargin
+            }
+
+            Item {
                 id: navigationRow
                 width: parent.width
                 height: Theme.itemSizeMedium
