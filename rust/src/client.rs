@@ -282,6 +282,8 @@ mod tests {
                 name: "pegelonline".into(),
                 id: format!("uuid-{id}"),
             }],
+            upstream_same_water_station_id: None,
+            downstream_same_water_station_id: None,
         }
     }
 

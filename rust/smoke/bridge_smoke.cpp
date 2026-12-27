@@ -32,6 +32,26 @@ int main(int argc, char **argv)
 {
     const std::string base = requireEnvOrArg("WASSERSPIEGEL_API", argc, argv, 1);
     try {
+        // Deterministic fixture check: a wrong-case recent/favorite hint must
+        // supply labels without changing the API-provided neighbor ID spelling.
+        rust::Vec<wasserspiegel::FfiRecentStation> noAuthoritative;
+        rust::Vec<wasserspiegel::FfiRecentStation> fixtureHints;
+        wasserspiegel::FfiRecentStation staleHint;
+        staleHint.id = "RHEIN-MANNHEIM";
+        staleHint.name = "OLD HINT";
+        staleHint.water = "RHEIN";
+        fixtureHints.push_back(staleHint);
+        auto fixtureResolved = wasserspiegel::resolve_station_metadata(
+            "rhein-mannheim",
+            rust::Slice<const wasserspiegel::FfiRecentStation>(noAuthoritative),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(fixtureHints));
+        if (fixtureResolved.empty()
+            || std::string(fixtureResolved[0].id) != "rhein-mannheim"
+            || std::string(fixtureResolved[0].name) != "OLD HINT") {
+            std::fprintf(stderr, "stale metadata hint overrode wire neighbor ID\n");
+            return 1;
+        }
+
         auto client = wasserspiegel::new_client(base, "/tmp/ws_smoke_cache");
         const auto count = client->fetch_station_count();
         std::printf("station count: %lld\n", (long long) count);
@@ -95,7 +115,18 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "no MANNHEIM match\n");
             return 1;
         }
-        const std::string id(matches[0].id);
+        const std::string id("rhein-mannheim");
+        bool hasRheinMannheim = false;
+        for (auto &s : stations) {
+            if (std::string(s.id) == id) {
+                hasRheinMannheim = true;
+                break;
+            }
+        }
+        if (!hasRheinMannheim) {
+            std::fprintf(stderr, "rhein-mannheim missing from station catalog\n");
+            return 1;
+        }
         std::printf("first match: %s / %s\n", matches[0].name.c_str(),
                     matches[0].water.c_str());
 
@@ -189,13 +220,23 @@ int main(int argc, char **argv)
 
         auto m = client->fetch_station(id);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts, "
-                    "%zu characteristics, nav %s/%s\n",
+                    "%zu characteristics, nav %s/%s, upstream=%s downstream=%s\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,
                     m.unit.c_str(), (long long) m.measured_at_ms, m.change_1day,
                     m.change_3day, m.change_7day, (size_t) m.history.size(),
                     (size_t) m.characteristics.size(),
                     m.navigation_state.state_mnw_mhw.c_str(),
-                    m.navigation_state.state_nsw_hsw.c_str());
+                    m.navigation_state.state_nsw_hsw.c_str(),
+                    m.upstream_same_water_station_id.c_str(),
+                    m.downstream_same_water_station_id.c_str());
+        if (m.upstream_same_water_station_id.empty()
+            || m.downstream_same_water_station_id.empty()
+            || !wasserspiegel::is_valid_station_id(m.upstream_same_water_station_id)
+            || !wasserspiegel::is_valid_station_id(m.downstream_same_water_station_id)) {
+            std::fprintf(stderr,
+                         "rhein-mannheim main-flow navigation links missing or invalid\n");
+            return 1;
+        }
 
         if (m.characteristics.empty()) {
             std::fprintf(stderr, "no characteristics returned for %s\n", id.c_str());
@@ -253,6 +294,27 @@ int main(int argc, char **argv)
                     cached.navigation_state.state_nsw_hsw.c_str());
         if (cached.characteristics.size() != m.characteristics.size()) {
             std::fprintf(stderr, "cached characteristics did not round-trip\n");
+            return 1;
+        }
+        if (std::string(cached.upstream_same_water_station_id)
+                != std::string(m.upstream_same_water_station_id)
+            || std::string(cached.downstream_same_water_station_id)
+                != std::string(m.downstream_same_water_station_id)) {
+            std::fprintf(stderr, "cached navigation links did not round-trip\n");
+            return 1;
+        }
+
+        auto endpoint = client->fetch_station("rhein-konstanz-rhein");
+        std::printf("endpoint %s: upstream=%s downstream=%s\n",
+                    endpoint.station_name.c_str(),
+                    endpoint.upstream_same_water_station_id.c_str(),
+                    endpoint.downstream_same_water_station_id.c_str());
+        if (!endpoint.upstream_same_water_station_id.empty()
+            || endpoint.downstream_same_water_station_id.empty()
+            || !wasserspiegel::is_valid_station_id(
+                endpoint.downstream_same_water_station_id)) {
+            std::fprintf(stderr,
+                         "rhein-konstanz-rhein endpoint navigation links invalid\n");
             return 1;
         }
         return 0;

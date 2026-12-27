@@ -267,8 +267,15 @@ new build). Then launch **Wasserspiegel** from the app grid.
    explanations for all displayed acronyms, units, dates, fairway-depth
    values (`TuGLW`/`TuRNW`), and navigation-state/cache semantics, including
    when a station has no characteristics. A star button beside the header
-   favorites/unfavorites the selected station. Back returns to the preserved
-   map viewport/preview. Pull down for Refresh / Change station / Settings.
+   favorites/unfavorites the selected station. Icon-only left/right arrow
+   buttons below the header move to the upstream/downstream station along the
+   same river using the API's main-flow same-water links only (never
+   cross-water branches); endpoints, older servers, old cached summaries, and
+   loading/legacy-pending states disable the affected arrow. Moving reuses
+   normal selection (saved last station, recent stations, cover, favorites
+   state, quick access) in place, so Back still returns to the preserved map
+   viewport/preview, and cached neighbor summaries work offline. Pull down for
+   Refresh / Change station / Settings.
 7. Add the app to the ambience/home screen cover to see the level at a
    glance; the cover sync button refreshes without opening the app.
 8. Map geometry and a static PEGELONLINE station-location snapshot are
@@ -282,11 +289,14 @@ new build). Then launch **Wasserspiegel** from the app grid.
    `pkgconfig(Qt5Positioning)`), with only the `Location` Sailjail
    permission. Shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
-9. The live combined service reports v0.3.0 via `/healthz`; unified
-   `datum`/Normalnull fields were added after the deployed v0.3.0 version
-   bump and may be absent from the live overview until that backend deploy
-   lands. The app tolerates absent/null `datum` (standard `cm` label) and
-   shows a Normalnull qualifier only when `datum: "normalnull"` is present.
+9. The live combined service still reports v0.3.0 via `/healthz`, but newer
+   additive fields are deployed (unified `datum`/Normalnull and main-flow
+   navigation links; for example `rhein-mannheim` reports upstream
+   `rhein-speyer` and downstream `rhein-worms`). Check the response fields,
+   not the `/healthz` version string. The app tolerates absent/null `datum`
+   (standard `cm` label) and shows a Normalnull qualifier only when
+   `datum: "normalnull"` is present; older servers without navigation fields
+   simply keep the arrow buttons disabled.
 
 ### Upgrading from the old API
 
@@ -454,11 +464,14 @@ rpm --import keyfile.gpg
 - Station summaries also include top-level `characteristic_values`
   (shortname, longname, unit, finite value, optional `timespan_start`/
   `timespan_end`, `valid_from`, `occurrences`) and server-computed
-  `navigation_state` (`state_mnw_mhw`/`state_nsw_hsw`). The client drops
-  entries with empty shortname or missing/null/non-finite values instead of
-  defaulting to zero, preserves valid entries' order/metadata, normalizes
-  missing/unrecognized states to `unknown`, and never recomputes navigation
-  states locally. Station summaries are cached in a schema-versioned envelope
+  `navigation_state` (`state_mnw_mhw`/`state_nsw_hsw`). Summary `station`
+  objects also include nullable main-flow `upstream_same_water_station_id` /
+  `downstream_same_water_station_id` (plus primary and extra `connections`
+  branch links that the app does not follow for dashboard navigation). The
+  client drops entries with empty shortname or missing/null/non-finite values
+  instead of defaulting to zero, preserves valid entries' order/metadata,
+  normalizes missing/unrecognized states to `unknown`, and never recomputes
+  navigation states locally. Station summaries are cached in a schema-versioned envelope
   scoped to the normalized API base; null/legacy payloads missing gauge
   fields load as empty/unknown, while unscoped legacy station cache files are
   ignored as cache misses to prevent cross-server data leakage. Gauge-height

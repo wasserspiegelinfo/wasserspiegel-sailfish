@@ -41,6 +41,8 @@ class AppController : public QObject
     Q_PROPERTY(bool fromCache READ fromCache NOTIFY stationChanged)
     Q_PROPERTY(qint64 lastUpdatedMs READ lastUpdatedMs NOTIFY stationChanged)
     Q_PROPERTY(qint64 measuredAtMs READ measuredAtMs NOTIFY stationChanged)
+    Q_PROPERTY(QString upstreamStationId READ upstreamStationId NOTIFY stationChanged)
+    Q_PROPERTY(QString downstreamStationId READ downstreamStationId NOTIFY stationChanged)
 
     // network state
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
@@ -121,6 +123,7 @@ public:
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void selectStation(const QString &id, const QString &name, const QString &water);
+    Q_INVOKABLE void moveToAdjacentStation(const QString &id);
     Q_INVOKABLE void searchStations(const QString &query);
     Q_INVOKABLE void applySettings(const QString &apiBase);
     Q_INVOKABLE void testConnection();
@@ -157,6 +160,8 @@ public:
     bool fromCache() const { return m_fromCache; }
     qint64 lastUpdatedMs() const { return m_lastUpdatedMs; }
     qint64 measuredAtMs() const { return m_measuredAtMs; }
+    QString upstreamStationId() const { return m_upstreamStationId; }
+    QString downstreamStationId() const { return m_downstreamStationId; }
     bool loading() const { return m_loading; }
     QString error() const { return m_error; }
     bool stationMissing() const { return m_stationMissing; }
@@ -255,6 +260,10 @@ private:
     void setError(const QString &message, const QString &kind = QString());
     void setNeedsConfig(bool value);
     void setStationMissing(bool value);
+    bool findStationMetadata(const QString &id, QString &canonicalId,
+                             QString &name, QString &water) const;
+    void reconcileStationMetadata(const QString &id, const QString &name,
+                                  const QString &water, bool canonical);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
     void rebuildQuickAccessStations();
     bool migrateFavorites(bool catalogLoaded);
@@ -335,6 +344,8 @@ private:
     bool m_fromCache = false;
     qint64 m_lastUpdatedMs = 0;
     qint64 m_measuredAtMs = 0;
+    QString m_upstreamStationId;
+    QString m_downstreamStationId;
 
     bool m_loading = false;
     QString m_error;

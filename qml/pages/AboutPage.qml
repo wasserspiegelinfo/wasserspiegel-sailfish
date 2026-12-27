@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.7.0"
+                value: "0.8.0"
             }
 
             SectionHeader {
@@ -126,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.7.0\n" +
+                text: "0.8.0\n" +
+                      qsTr("  - Move upstream/downstream along the same river from the station dashboard\n") +
+                      qsTr("  - Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling\n") +
+                      qsTr("  - Normal selection updates saved station, recents, favorites, quick access, and cover\n\n") +
+                      "0.7.0\n" +
                       qsTr("  - Station gauge context: split hero, contextual threshold chart, vertical gauge staff\n") +
                       qsTr("  - Grouped reference values with timespans, valid-from dates, and occurrences\n") +
                       qsTr("  - Server navigation states with cached/historical labeling\n") +

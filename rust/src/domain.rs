@@ -42,8 +42,29 @@ pub struct StationMetrics {
     pub characteristics: Vec<StationCharacteristic>,
     /// Server-provided navigation states (never recomputed locally).
     pub navigation_state: NavigationState,
+    /// Main-flow same-water neighbor links; None means unavailable.
+    pub upstream_same_water_station_id: Option<String>,
+    pub downstream_same_water_station_id: Option<String>,
     /// Time this payload was fetched (epoch ms), used for offline/cache display.
     pub fetched_at_ms: i64,
+}
+
+/// Validate and normalize an API/cache main-flow neighbor ID using the same
+/// rules on both paths. Missing, malformed, legacy UUID, or self-linking IDs
+/// become unavailable.
+pub(crate) fn normalize_navigation_neighbor_id(
+    raw: Option<&str>,
+    station_id: &str,
+) -> Option<String> {
+    let id = raw?.trim();
+    if id.is_empty()
+        || !crate::client::is_valid_station_id(id)
+        || crate::migration::is_legacy_uuid(id)
+        || id.eq_ignore_ascii_case(station_id.trim())
+    {
+        return None;
+    }
+    Some(id.to_string())
 }
 
 /// Compact station descriptor for pickers, lists, and legacy migration.
@@ -488,6 +509,14 @@ impl StationMetrics {
             history,
             characteristics: summary.domain_characteristics(),
             navigation_state: summary.domain_navigation_state(),
+            upstream_same_water_station_id: normalize_navigation_neighbor_id(
+                station.upstream_same_water_station_id.as_deref(),
+                &station.id,
+            ),
+            downstream_same_water_station_id: normalize_navigation_neighbor_id(
+                station.downstream_same_water_station_id.as_deref(),
+                &station.id,
+            ),
             fetched_at_ms,
         }
     }
@@ -562,6 +591,116 @@ mod tests {
         assert!(m.longitude.is_nan());
         assert!(m.history.is_empty());
         assert_eq!(m.fetched_at_ms, 42);
+    }
+
+    #[test]
+    fn summary_maps_and_validates_main_flow_navigation_links() {
+        let summary = |station_id: &str, extra: serde_json::Value| {
+            let mut station = serde_json::json!({
+                "id": station_id, "name": "X", "water": "R",
+                "location": {}, "external_ids": []
+            });
+            if let Some(obj) = station.as_object_mut() {
+                if let Some(extra_obj) = extra.as_object() {
+                    for (k, v) in extra_obj {
+                        obj.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+            let json = serde_json::json!({
+                "station": station,
+                "water_level": {
+                    "station_id": station_id, "unit": "cm",
+                    "latest": null, "trend": {}, "observations": []
+                }
+            });
+            let parsed: StationSummaryResponse = serde_json::from_value(json).unwrap();
+            let m = StationMetrics::from_summary(&parsed, 0);
+            (
+                m.upstream_same_water_station_id,
+                m.downstream_same_water_station_id,
+            )
+        };
+
+        let (up, down) = summary(
+            "rhein-mannheim",
+            serde_json::json!({
+                "upstream_same_water_station_id": "rhein-speyer",
+                "downstream_same_water_station_id": "rhein-worms"
+            }),
+        );
+        assert_eq!(up.as_deref(), Some("rhein-speyer"));
+        assert_eq!(down.as_deref(), Some("rhein-worms"));
+
+        let (up, down) = summary(
+            "rhein-mannheim",
+            serde_json::json!({
+                "upstream_same_water_station_id": "  RHEIN-SPEYER  ",
+                "downstream_same_water_station_id": "Rhein-Worms"
+            }),
+        );
+        assert_eq!(up.as_deref(), Some("RHEIN-SPEYER"));
+        assert_eq!(down.as_deref(), Some("Rhein-Worms"));
+
+        // Missing fields (older server) become unavailable.
+        let (up, down) = summary("rhein-mannheim", serde_json::json!({}));
+        assert!(up.is_none() && down.is_none());
+
+        let cases = [
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": null,
+                    "downstream_same_water_station_id": "rhein-worms"
+                }),
+                None,
+                Some("rhein-worms"),
+            ),
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": " ",
+                    "downstream_same_water_station_id": ""
+                }),
+                None,
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": "bad/id",
+                    "downstream_same_water_station_id": "../admin"
+                }),
+                None,
+                None,
+            ),
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": "RHEIN-MANNHEIM",
+                    "downstream_same_water_station_id": "rhein-worms"
+                }),
+                None,
+                Some("rhein-worms"),
+            ),
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": "57090802-C51A-4D09-8340-B4453CD0E1F5",
+                    "downstream_same_water_station_id": "rhein-worms"
+                }),
+                None,
+                Some("rhein-worms"),
+            ),
+            (
+                serde_json::json!({
+                    "upstream_same_water_station_id": 123,
+                    "downstream_same_water_station_id": ["rhein-worms"]
+                }),
+                None,
+                None,
+            ),
+        ];
+        for (extra, expected_up, expected_down) in cases {
+            let (up, down) = summary("rhein-mannheim", extra.clone());
+            assert_eq!(up.as_deref(), expected_up, "upstream case {extra}");
+            assert_eq!(down.as_deref(), expected_down, "downstream case {extra}");
+        }
     }
 
     #[test]

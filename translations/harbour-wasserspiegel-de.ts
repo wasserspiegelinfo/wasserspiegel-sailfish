@@ -219,6 +219,26 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - Move upstream/downstream along the same river from the station dashboard
+</source>
+        <translation>  - Flussaufwärts/flussabwärts entlang desselben Flusses vom Stations-Dashboard wechseln
+</translation>
+    </message>
+    <message>
+        <source>  - Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling
+</source>
+        <translation>  - Nur-Pfeil-Schaltflächen mit offline zwischengespeicherter Navigation und Behandlung von Flussenden/alten Servern
+</translation>
+    </message>
+    <message>
+        <source>  - Normal selection updates saved station, recents, favorites, quick access, and cover
+
+</source>
+        <translation>  - Normale Auswahl aktualisiert gespeicherte Station, letzte Stationen, Favoriten, Schnellzugriff und Cover
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -508,6 +528,14 @@
         <source>Toggles the Legend &amp; abbreviations section</source>
         <translation>Blendet den Abschnitt Legende &amp; Abkürzungen ein oder aus</translation>
     </message>
+    <message>
+        <source>Upstream station</source>
+        <translation>Flussaufwärts</translation>
+    </message>
+    <message>
+        <source>Downstream station</source>
+        <translation>Flussabwärts</translation>
+    </message>
 </context>
 <context>
     <name>FavoriteButton</name>
@@ -738,6 +766,10 @@
     <message>
         <source>Unavailable</source>
         <translation>Nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
+        <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
     </message>
 </context>
 <context>

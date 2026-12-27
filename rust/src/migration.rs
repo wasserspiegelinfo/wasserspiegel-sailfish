@@ -132,6 +132,64 @@ fn dedupe_recent_case_insensitive(items: Vec<RecentStation>) -> Vec<RecentStatio
     out
 }
 
+/// Resolve navigation metadata for a wire neighbor ID. Only authoritative
+/// catalog/map metadata may change the request ID spelling; recent/favorite
+/// hints may only fill missing display labels.
+pub fn resolve_station_metadata(
+    id: &str,
+    authoritative: &[RecentStation],
+    hints: &[RecentStation],
+) -> Option<RecentStation> {
+    let trimmed = id.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let mut found = false;
+    let mut canonical_id = trimmed.to_string();
+    let mut name = String::new();
+    let mut water = String::new();
+
+    let exact_auth = authoritative
+        .iter()
+        .find(|station| station.id.trim() == trimmed);
+    let case_auth = authoritative.iter().find(|station| {
+        !station.id.trim().is_empty() && station.id.trim().eq_ignore_ascii_case(trimmed)
+    });
+    if let Some(station) = exact_auth.or(case_auth) {
+        found = true;
+        canonical_id = station.id.trim().to_string();
+        if !station.name.trim().is_empty() {
+            name = station.name.clone();
+        }
+        if !station.water.trim().is_empty() {
+            water = station.water.clone();
+        }
+    }
+
+    for hint in hints {
+        if !hint.id.trim().eq_ignore_ascii_case(trimmed) {
+            continue;
+        }
+        found = true;
+        if name.trim().is_empty() && !hint.name.trim().is_empty() {
+            name = hint.name.clone();
+        }
+        if water.trim().is_empty() && !hint.water.trim().is_empty() {
+            water = hint.water.clone();
+        }
+    }
+
+    if found {
+        Some(RecentStation {
+            id: canonical_id,
+            name,
+            water,
+        })
+    } else {
+        None
+    }
+}
+
 /// Migrate favorite records. While no complete non-empty catalog is available,
 /// legacy UUID entries are hidden without being dropped; once one is available
 /// they resolve to slug IDs or are dropped, while non-legacy slug favorites are
@@ -260,6 +318,52 @@ pub fn migrate_selection(
         resolved,
         recents,
         catalog_applied: true,
+    }
+}
+
+#[cfg(test)]
+mod metadata_tests {
+    use super::*;
+
+    fn record(id: &str, name: &str, water: &str) -> RecentStation {
+        RecentStation {
+            id: id.into(),
+            name: name.into(),
+            water: water.into(),
+        }
+    }
+
+    #[test]
+    fn metadata_hint_never_changes_wire_id_spelling() {
+        let hints = vec![record("RHEIN-MANNHEIM", "Old name", "Old water")];
+        let resolved = resolve_station_metadata("rhein-mannheim", &[], &hints).unwrap();
+        assert_eq!(resolved.id, "rhein-mannheim");
+        assert_eq!(resolved.name, "Old name");
+        assert_eq!(resolved.water, "Old water");
+    }
+
+    #[test]
+    fn authoritative_metadata_canonicalizes_id_and_prefers_labels() {
+        let authoritative = vec![record("rhein-speyer", "SPEYER", "RHEIN")];
+        let hints = vec![record("RHEIN-SPEYER", "Hint name", "Hint water")];
+        let resolved = resolve_station_metadata("Rhein-Speyer", &authoritative, &hints).unwrap();
+        assert_eq!(resolved.id, "rhein-speyer");
+        assert_eq!(resolved.name, "SPEYER");
+        assert_eq!(resolved.water, "RHEIN");
+
+        let exact = vec![
+            record("RHEIN-MANNHEIM", "Upper", "RHEIN"),
+            record("rhein-mannheim", "Lower", "RHEIN"),
+        ];
+        let resolved = resolve_station_metadata("rhein-mannheim", &exact, &[]).unwrap();
+        assert_eq!(resolved.name, "Lower");
+    }
+
+    #[test]
+    fn metadata_resolution_returns_none_when_nothing_matches() {
+        let hints = vec![record("rhein-worms", "WORMS", "RHEIN")];
+        assert!(resolve_station_metadata("rhein-speyer", &[], &hints).is_none());
+        assert!(resolve_station_metadata("  ", &[], &hints).is_none());
     }
 }
 

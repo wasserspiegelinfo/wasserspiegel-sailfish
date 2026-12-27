@@ -5,6 +5,7 @@ import "../components"
 Page {
     id: page
 
+    property bool mapLandingPage: true
     property string previewStationId: ""
     property double previewDistanceKm: -1
     property string previewDistanceSource: ""
@@ -422,6 +423,25 @@ Page {
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.highlightColor
                     text: qsTr("API URL is invalid - tap to set up")
+                }
+            }
+
+            BackgroundItem {
+                visible: appController.stationMissing
+                width: parent.width
+                height: visible ? Theme.itemSizeSmall : 0
+                onClicked: pageStack.push(Qt.resolvedUrl("StationPickerPage.qml"))
+                Label {
+                    anchors {
+                        fill: parent
+                        leftMargin: Theme.horizontalPageMargin
+                        rightMargin: Theme.horizontalPageMargin
+                    }
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    text: qsTr("Station not available - tap to choose a station")
                 }
             }
 

@@ -244,6 +244,19 @@ Page {
         scrollAnim.restart()
     }
 
+    function returnToMapRoot() {
+        var mapPage = pageStack.find(function(p) {
+            return p && p.mapLandingPage === true
+        })
+        if (mapPage && pageStack.currentPage !== mapPage)
+            pageStack.pop(mapPage, PageStackAction.Immediate)
+    }
+
+    onStatusChanged: {
+        if (status === PageStatus.Active && appController.stationMissing)
+            Qt.callLater(page.returnToMapRoot)
+    }
+
     onLegendExpandedChanged: {
         if (expandingSection.expanded !== legendExpanded)
             expandingSection.expanded = legendExpanded
@@ -314,6 +327,64 @@ Page {
                                    appController.stationId,
                                    appController.stationName,
                                    appController.water)
+                }
+            }
+
+            Item {
+                id: navigationRow
+                width: parent.width
+                height: Theme.itemSizeMedium
+
+                IconButton {
+                    id: upstreamButton
+                    anchors {
+                        left: parent.left
+                        leftMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    icon.source: "image://theme/icon-m-left"
+                    enabled: appController.stationId !== ""
+                             && appController.upstreamStationId !== ""
+                             && !appController.loading
+                             && !appController.legacySelectionPending
+                    Accessible.name: qsTr("Upstream station")
+                    Accessible.role: Accessible.Button
+                    Accessible.focusable: true
+                    Accessible.onPressAction: {
+                        if (enabled)
+                            appController.moveToAdjacentStation(
+                                appController.upstreamStationId)
+                    }
+                    onClicked: appController.moveToAdjacentStation(
+                                   appController.upstreamStationId)
+                }
+
+                IconButton {
+                    id: downstreamButton
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    icon.source: "image://theme/icon-m-right"
+                    enabled: appController.stationId !== ""
+                             && appController.downstreamStationId !== ""
+                             && !appController.loading
+                             && !appController.legacySelectionPending
+                    Accessible.name: qsTr("Downstream station")
+                    Accessible.role: Accessible.Button
+                    Accessible.focusable: true
+                    Accessible.onPressAction: {
+                        if (enabled)
+                            appController.moveToAdjacentStation(
+                                appController.downstreamStationId)
+                    }
+                    onClicked: appController.moveToAdjacentStation(
+                                   appController.downstreamStationId)
                 }
             }
 
@@ -835,10 +906,8 @@ Page {
     Connections {
         target: appController
         onStationMissingChanged: {
-            if (appController.stationMissing && page.status === PageStatus.Active
-                    && pageStack.depth > 1) {
-                pageStack.pop()
-            }
+            if (appController.stationMissing && page.status === PageStatus.Active)
+                Qt.callLater(page.returnToMapRoot)
         }
     }
 
