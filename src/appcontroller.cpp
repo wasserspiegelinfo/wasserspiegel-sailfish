@@ -467,6 +467,8 @@ void AppController::resetDisplayValues()
     m_fromCache = false;
     m_lastUpdatedMs = 0;
     m_measuredAtMs = 0;
+    m_upstreamStationId.clear();
+    m_downstreamStationId.clear();
     m_history.clear();
     m_seriesPoints.clear();
     m_seriesMin = 0.0;
@@ -531,6 +533,148 @@ void AppController::selectStation(const QString &id, const QString &name, const 
     refresh();
 }
 
+bool AppController::findStationMetadata(const QString &id, QString &canonicalId,
+                                        QString &name, QString &water) const
+{
+    bool found = false;
+    auto match = [&](const QString &candidateId, const QString &candidateName,
+                     const QString &candidateWater) {
+        if (candidateId.isEmpty()
+            || candidateId.compare(id, Qt::CaseInsensitive) != 0)
+            return;
+        if (!found) {
+            canonicalId = candidateId;
+            found = true;
+        }
+        if (name.trimmed().isEmpty() && !candidateName.trimmed().isEmpty())
+            name = candidateName;
+        if (water.trimmed().isEmpty() && !candidateWater.trimmed().isEmpty())
+            water = candidateWater;
+    };
+
+    for (const auto &s : m_stationList)
+        match(rustString(s.id), rustString(s.name), rustString(s.water));
+    for (const auto &s : m_mapStationData)
+        match(rustString(s.id), rustString(s.name), rustString(s.water));
+    for (const auto &s : m_bundledMapStationData)
+        match(rustString(s.id), rustString(s.name), rustString(s.water));
+
+    auto scanList = [&](const QVariantList &list) {
+        for (const QVariant &v : list) {
+            const QVariantMap m = v.toMap();
+            match(m.value(QStringLiteral("id")).toString(),
+                  m.value(QStringLiteral("name")).toString(),
+                  m.value(QStringLiteral("water")).toString());
+        }
+    };
+    scanList(m_recentStations);
+    scanList(m_favoriteStations);
+    scanList(m_visibleFavoriteRecords);
+    return found;
+}
+
+void AppController::reconcileStationMetadata(const QString &id, const QString &name,
+                                             const QString &water, bool canonical)
+{
+    if (id.isEmpty() || (name.trimmed().isEmpty() && water.trimmed().isEmpty()))
+        return;
+
+    bool settingsChanged = false;
+    const QString storedId = m_settings.value(QStringLiteral("station/id")).toString();
+    if (!storedId.isEmpty() && storedId.compare(id, Qt::CaseInsensitive) == 0) {
+        QString storedName = m_settings.value(QStringLiteral("station/name")).toString();
+        QString storedWater = m_settings.value(QStringLiteral("station/water")).toString();
+        if (storedId != id) {
+            m_settings.setValue(QStringLiteral("station/id"), id);
+            settingsChanged = true;
+        }
+        if (!name.trimmed().isEmpty()
+            && (canonical || storedName.trimmed().isEmpty())
+            && storedName != name) {
+            m_settings.setValue(QStringLiteral("station/name"), name);
+            settingsChanged = true;
+        }
+        if (!water.trimmed().isEmpty()
+            && (canonical || storedWater.trimmed().isEmpty())
+            && storedWater != water) {
+            m_settings.setValue(QStringLiteral("station/water"), water);
+            settingsChanged = true;
+        }
+    }
+
+    bool recentsChanged = false;
+    QVariantList updated;
+    updated.reserve(m_recentStations.size());
+    for (const QVariant &v : m_recentStations) {
+        QVariantMap entry = v.toMap();
+        const QString entryId = entry.value(QStringLiteral("id")).toString();
+        if (entryId.compare(id, Qt::CaseInsensitive) == 0) {
+            const QString entryName = entry.value(QStringLiteral("name")).toString();
+            const QString entryWater = entry.value(QStringLiteral("water")).toString();
+            if (entryId != id) {
+                entry.insert(QStringLiteral("id"), id);
+                recentsChanged = true;
+            }
+            if (!name.trimmed().isEmpty()
+                && (canonical || entryName.trimmed().isEmpty())
+                && entryName != name) {
+                entry.insert(QStringLiteral("name"), name);
+                recentsChanged = true;
+            }
+            if (!water.trimmed().isEmpty()
+                && (canonical || entryWater.trimmed().isEmpty())
+                && entryWater != water) {
+                entry.insert(QStringLiteral("water"), water);
+                recentsChanged = true;
+            }
+        }
+        updated.append(entry);
+    }
+
+    if (settingsChanged)
+        m_settings.sync();
+    if (recentsChanged) {
+        m_recentStations = updated;
+        QVariantList visible;
+        for (const QVariant &v : updated) {
+            const QString entryId =
+                v.toMap().value(QStringLiteral("id")).toString();
+            if (!wasserspiegel::is_legacy_station_id(entryId.toStdString()))
+                visible.append(v);
+        }
+        m_visibleRecentStations = visible;
+        m_settings.setValue(QStringLiteral("stations/recent"), m_recentStations);
+        m_settings.sync();
+        emit recentStationsChanged();
+        rebuildQuickAccessStations();
+    }
+}
+
+void AppController::moveToAdjacentStation(const QString &id)
+{
+    if (id.isEmpty() || m_loading || m_legacySelectionPending)
+        return;
+    const QString target = id.trimmed();
+    if (target.isEmpty()
+        || target.compare(m_stationId, Qt::CaseInsensitive) == 0
+        || wasserspiegel::is_legacy_station_id(target.toStdString())
+        || !wasserspiegel::is_valid_station_id(target.toStdString()))
+        return;
+
+    const bool matchesUpstream = !m_upstreamStationId.isEmpty()
+        && target.compare(m_upstreamStationId, Qt::CaseInsensitive) == 0;
+    const bool matchesDownstream = !m_downstreamStationId.isEmpty()
+        && target.compare(m_downstreamStationId, Qt::CaseInsensitive) == 0;
+    if (!matchesUpstream && !matchesDownstream)
+        return;
+
+    QString canonicalId = target;
+    QString name;
+    QString water;
+    findStationMetadata(target, canonicalId, name, water);
+    selectStation(canonicalId, name, water);
+}
+
 void AppController::clearSelectionForMissing()
 {
     ++m_requestGeneration;
@@ -593,16 +737,13 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
                              normalizedNavigationState(m.navigation_state.state_mnw_mhw));
     m_navigationState.insert(QStringLiteral("stateNswHsw"),
                              normalizedNavigationState(m.navigation_state.state_nsw_hsw));
+    m_upstreamStationId = rustString(m.upstream_same_water_station_id).trimmed();
+    m_downstreamStationId = rustString(m.downstream_same_water_station_id).trimmed();
     m_hasData = true;
 
-    // Only a fresh network payload rewrites the persisted station:
-    // cached data may be stale and must not clobber explicit choices.
-    if (persist) {
-        m_settings.setValue(QStringLiteral("station/id"), m_stationId);
-        m_settings.setValue(QStringLiteral("station/name"), m_stationName);
-        m_settings.setValue(QStringLiteral("station/water"), m_water);
-        m_settings.sync();
-    }
+    // Fresh network data is canonical and may rewrite saved/recents metadata;
+    // cached data only fills missing labels without overwriting known values.
+    reconcileStationMetadata(m_stationId, m_stationName, m_water, persist);
 
     recomputeSeries();
     emit characteristicValuesChanged();
@@ -1550,16 +1691,24 @@ QString AppController::logText() const
 void AppController::rememberRecentStation(const QString &id, const QString &name, const QString &water)
 {
     QVariantList list;
-    // drop any existing entry with this id, keep it most-recent
+    QString recentName = name;
+    QString recentWater = water;
+    // drop any existing entry with this id (case-insensitive), keep it most-recent
     for (const QVariant &v : m_recentStations) {
         const QVariantMap m = v.toMap();
-        if (m.value(QStringLiteral("id")).toString() != id)
+        if (m.value(QStringLiteral("id")).toString().compare(id, Qt::CaseInsensitive) != 0) {
             list.append(m);
+            continue;
+        }
+        if (recentName.trimmed().isEmpty())
+            recentName = m.value(QStringLiteral("name")).toString();
+        if (recentWater.trimmed().isEmpty())
+            recentWater = m.value(QStringLiteral("water")).toString();
     }
     QVariantMap entry;
     entry.insert(QStringLiteral("id"), id);
-    entry.insert(QStringLiteral("name"), name);
-    entry.insert(QStringLiteral("water"), water);
+    entry.insert(QStringLiteral("name"), recentName);
+    entry.insert(QStringLiteral("water"), recentWater);
     list.prepend(entry);
     while (list.size() > 3)
         list.removeLast();

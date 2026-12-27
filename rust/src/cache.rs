@@ -12,11 +12,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
-use crate::domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
+use crate::domain::{
+    normalize_navigation_neighbor_id, MapOverview, MapStation, MeasurementPoint, StationMetrics,
+    StationSummary,
+};
 use crate::error::{CoreError, CoreResult};
 use crate::models::{
-    normalize_navigation_state, null_as_default, ExternalId, NavigationState,
-    StationCharacteristicRaw,
+    deserialize_lenient_optional_string, normalize_navigation_state, null_as_default, ExternalId,
+    NavigationState, StationCharacteristicRaw,
 };
 
 const CACHE_VERSION_DIR: &str = "v2";
@@ -98,6 +101,10 @@ struct SerializableMetrics {
     characteristic_values: Vec<StationCharacteristicRaw>,
     #[serde(default, deserialize_with = "null_as_default")]
     navigation_state: SerializableNavigationState,
+    #[serde(default, deserialize_with = "deserialize_lenient_optional_string")]
+    upstream_same_water_station_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_optional_string")]
+    downstream_same_water_station_id: Option<String>,
     fetched_at_ms: i64,
 }
 
@@ -130,6 +137,8 @@ impl From<&StationMetrics> for SerializableMetrics {
                 .map(StationCharacteristicRaw::from)
                 .collect(),
             navigation_state: SerializableNavigationState::from(&m.navigation_state),
+            upstream_same_water_station_id: m.upstream_same_water_station_id.clone(),
+            downstream_same_water_station_id: m.downstream_same_water_station_id.clone(),
             fetched_at_ms: m.fetched_at_ms,
         }
     }
@@ -137,6 +146,14 @@ impl From<&StationMetrics> for SerializableMetrics {
 
 impl From<SerializableMetrics> for StationMetrics {
     fn from(s: SerializableMetrics) -> Self {
+        let upstream_same_water_station_id = normalize_navigation_neighbor_id(
+            s.upstream_same_water_station_id.as_deref(),
+            &s.station_id,
+        );
+        let downstream_same_water_station_id = normalize_navigation_neighbor_id(
+            s.downstream_same_water_station_id.as_deref(),
+            &s.station_id,
+        );
         StationMetrics {
             station_id: s.station_id,
             station_name: s.station_name,
@@ -164,6 +181,8 @@ impl From<SerializableMetrics> for StationMetrics {
                 .filter_map(StationCharacteristicRaw::into_domain)
                 .collect(),
             navigation_state: s.navigation_state.into(),
+            upstream_same_water_station_id,
+            downstream_same_water_station_id,
             fetched_at_ms: s.fetched_at_ms,
         }
     }
@@ -606,6 +625,8 @@ mod tests {
                 state_mnw_mhw: "normal".into(),
                 state_nsw_hsw: "high".into(),
             },
+            upstream_same_water_station_id: Some("rhein-speyer".into()),
+            downstream_same_water_station_id: Some("rhein-worms".into()),
             fetched_at_ms: 1_755_000_600_000,
         }
     }
@@ -642,6 +663,14 @@ mod tests {
         assert_eq!(loaded.characteristics[1].occurrences, vec!["1882-12-29"]);
         assert_eq!(loaded.navigation_state.state_mnw_mhw, "normal");
         assert_eq!(loaded.navigation_state.state_nsw_hsw, "high");
+        assert_eq!(
+            loaded.upstream_same_water_station_id.as_deref(),
+            Some("rhein-speyer")
+        );
+        assert_eq!(
+            loaded.downstream_same_water_station_id.as_deref(),
+            Some("rhein-worms")
+        );
 
         let stations = vec![StationSummary {
             id: "rhein-bonn".into(),
@@ -682,6 +711,8 @@ mod tests {
             history: vec![],
             characteristics: vec![],
             navigation_state: NavigationState::default(),
+            upstream_same_water_station_id: None,
+            downstream_same_water_station_id: None,
             fetched_at_ms: 1,
         };
         cache.store_station_metrics(&m, BASE).unwrap();
@@ -733,6 +764,58 @@ mod tests {
         assert_eq!(loaded.current_level, 12.0);
         assert!(loaded.characteristics.is_empty());
         assert_eq!(loaded.navigation_state, NavigationState::default());
+        assert!(loaded.upstream_same_water_station_id.is_none());
+        assert!(loaded.downstream_same_water_station_id.is_none());
+    }
+
+    #[test]
+    fn cached_navigation_links_share_validation_and_survive_sibling_bad_value() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let mixed = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "rhein-mannheim", "station_name": "MANNHEIM", "water": "RHEIN",
+                "km": 1.0, "latitude": 1.0, "longitude": 1.0,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "upstream_same_water_station_id": ["bad-shape"],
+                "downstream_same_water_station_id": "rhein-worms",
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_rhein-mannheim.json"), mixed.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("rhein-mannheim", BASE).unwrap();
+        assert!(loaded.upstream_same_water_station_id.is_none());
+        assert_eq!(
+            loaded.downstream_same_water_station_id.as_deref(),
+            Some("rhein-worms")
+        );
+
+        let invalid = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "rhein-mannheim", "station_name": "MANNHEIM", "water": "RHEIN",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": null, "measured_at_ms": 0,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "history": [],
+                "upstream_same_water_station_id": "RHEIN-MANNHEIM",
+                "downstream_same_water_station_id": "57090802-C51A-4D09-8340-B4453CD0E1F5",
+                "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_rhein-mannheim.json"), invalid.to_string()).unwrap();
+        let (loaded, _) = cache.load_station_metrics("rhein-mannheim", BASE).unwrap();
+        assert!(loaded.upstream_same_water_station_id.is_none());
+        assert!(loaded.downstream_same_water_station_id.is_none());
     }
 
     #[test]

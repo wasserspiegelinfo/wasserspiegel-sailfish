@@ -1,7 +1,7 @@
 Name:       harbour-wasserspiegel
 
 Summary:    Water level dashboard for PegelOnline stations
-Version:    0.7
+Version:    0.8
 Release:    1
 License:    MIT
 URL:        https://github.com/timgluz/wasserspiegel-sailfish
@@ -50,6 +50,10 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.8-1
+- Move upstream/downstream along the same river from the station dashboard
+- Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling
+- Normal selection updates saved station, recents, favorites, quick access, and cover
 * Fri Dec 25 2026 Timo Sulg <timgluz@gmail.com> - 0.7-1
 - Station gauge context with split hero, contextual threshold graph, and vertical gauge staff
 - Grouped reference values with metadata, server navigation states, and inline legend

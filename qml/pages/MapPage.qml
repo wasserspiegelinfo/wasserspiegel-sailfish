@@ -5,6 +5,7 @@ import "../components"
 Page {
     id: page
 
+    property bool mapLandingPage: true
     property string previewStationId: ""
     property double previewDistanceKm: -1
     property string previewDistanceSource: ""

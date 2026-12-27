@@ -95,7 +95,18 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "no MANNHEIM match\n");
             return 1;
         }
-        const std::string id(matches[0].id);
+        const std::string id("rhein-mannheim");
+        bool hasRheinMannheim = false;
+        for (auto &s : stations) {
+            if (std::string(s.id) == id) {
+                hasRheinMannheim = true;
+                break;
+            }
+        }
+        if (!hasRheinMannheim) {
+            std::fprintf(stderr, "rhein-mannheim missing from station catalog\n");
+            return 1;
+        }
         std::printf("first match: %s / %s\n", matches[0].name.c_str(),
                     matches[0].water.c_str());
 
@@ -189,13 +200,23 @@ int main(int argc, char **argv)
 
         auto m = client->fetch_station(id);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts, "
-                    "%zu characteristics, nav %s/%s\n",
+                    "%zu characteristics, nav %s/%s, upstream=%s downstream=%s\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,
                     m.unit.c_str(), (long long) m.measured_at_ms, m.change_1day,
                     m.change_3day, m.change_7day, (size_t) m.history.size(),
                     (size_t) m.characteristics.size(),
                     m.navigation_state.state_mnw_mhw.c_str(),
-                    m.navigation_state.state_nsw_hsw.c_str());
+                    m.navigation_state.state_nsw_hsw.c_str(),
+                    m.upstream_same_water_station_id.c_str(),
+                    m.downstream_same_water_station_id.c_str());
+        if (m.upstream_same_water_station_id.empty()
+            || m.downstream_same_water_station_id.empty()
+            || !wasserspiegel::is_valid_station_id(m.upstream_same_water_station_id)
+            || !wasserspiegel::is_valid_station_id(m.downstream_same_water_station_id)) {
+            std::fprintf(stderr,
+                         "rhein-mannheim main-flow navigation links missing or invalid\n");
+            return 1;
+        }
 
         if (m.characteristics.empty()) {
             std::fprintf(stderr, "no characteristics returned for %s\n", id.c_str());
@@ -253,6 +274,13 @@ int main(int argc, char **argv)
                     cached.navigation_state.state_nsw_hsw.c_str());
         if (cached.characteristics.size() != m.characteristics.size()) {
             std::fprintf(stderr, "cached characteristics did not round-trip\n");
+            return 1;
+        }
+        if (std::string(cached.upstream_same_water_station_id)
+                != std::string(m.upstream_same_water_station_id)
+            || std::string(cached.downstream_same_water_station_id)
+                != std::string(m.downstream_same_water_station_id)) {
+            std::fprintf(stderr, "cached navigation links did not round-trip\n");
             return 1;
         }
         return 0;

@@ -187,6 +187,22 @@
 </source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - Move upstream/downstream along the same river from the station dashboard
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Normal selection updates saved station, recents, favorites, quick access, and cover
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -474,6 +490,14 @@
     </message>
     <message>
         <source>Toggles the Legend &amp; abbreviations section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Upstream station</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Downstream station</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -102,6 +102,8 @@ mod ffi {
         pub history: Vec<FfiMeasurementPoint>,
         pub characteristics: Vec<FfiCharacteristic>,
         pub navigation_state: FfiNavigationState,
+        pub upstream_same_water_station_id: String,
+        pub downstream_same_water_station_id: String,
         pub fetched_at_ms: i64,
         /// true when this payload came from the local cache
         pub from_cache: bool,
@@ -533,6 +535,10 @@ impl StationMetrics {
             history: self.history.into_iter().map(Into::into).collect(),
             characteristics: self.characteristics.iter().map(Into::into).collect(),
             navigation_state: ffi::FfiNavigationState::from(&self.navigation_state),
+            upstream_same_water_station_id: self.upstream_same_water_station_id.unwrap_or_default(),
+            downstream_same_water_station_id: self
+                .downstream_same_water_station_id
+                .unwrap_or_default(),
             fetched_at_ms: self.fetched_at_ms,
             from_cache,
         }
@@ -1031,6 +1037,42 @@ mod tests {
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].id, "rhein-mannheim");
         assert_eq!(merged[1].id, "bonn");
+    }
+
+    #[test]
+    fn station_metrics_ffi_exposes_navigation_links_or_empty_sentinels() {
+        let with_links = serde_json::json!({
+            "station": {
+                "id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN",
+                "upstream_same_water_station_id": "rhein-speyer",
+                "downstream_same_water_station_id": "rhein-worms"
+            },
+            "water_level": {"station_id": "rhein-mannheim", "unit": "cm",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let parsed: crate::models::StationSummaryResponse =
+            serde_json::from_value(with_links).unwrap();
+        let metrics = StationMetrics::from_summary(&parsed, 1);
+        assert_eq!(
+            metrics.upstream_same_water_station_id.as_deref(),
+            Some("rhein-speyer")
+        );
+        let ffi = metrics.into_ffi(false);
+        assert_eq!(ffi.upstream_same_water_station_id, "rhein-speyer");
+        assert_eq!(ffi.downstream_same_water_station_id, "rhein-worms");
+        assert!(!ffi.from_cache);
+
+        let without_links = serde_json::json!({
+            "station": {"id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN"},
+            "water_level": {"station_id": "rhein-mannheim", "unit": "cm",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let parsed: crate::models::StationSummaryResponse =
+            serde_json::from_value(without_links).unwrap();
+        let ffi = StationMetrics::from_summary(&parsed, 1).into_ffi(true);
+        assert!(ffi.upstream_same_water_station_id.is_empty());
+        assert!(ffi.downstream_same_water_station_id.is_empty());
+        assert!(ffi.from_cache);
     }
 
     #[test]

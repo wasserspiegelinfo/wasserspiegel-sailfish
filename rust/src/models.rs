@@ -11,7 +11,9 @@ where
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
-fn deserialize_optional_state<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+pub(crate) fn deserialize_lenient_optional_string<'de, D>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error>
 where
     D: Deserializer<'de>,
 {
@@ -20,6 +22,13 @@ where
         Some(serde_json::Value::String(s)) => Some(s),
         _ => None,
     })
+}
+
+fn deserialize_optional_state<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    deserialize_lenient_optional_string(deserializer)
 }
 
 fn deserialize_lenient_navigation_state<'de, D>(
@@ -80,6 +89,12 @@ pub struct Station {
     pub location: Location,
     #[serde(default)]
     pub external_ids: Vec<ExternalId>,
+    /// Main-flow navigation links present on summary/detail station objects.
+    /// Kept lenient so older servers and malformed values degrade to absent.
+    #[serde(default, deserialize_with = "deserialize_lenient_optional_string")]
+    pub upstream_same_water_station_id: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_lenient_optional_string")]
+    pub downstream_same_water_station_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
