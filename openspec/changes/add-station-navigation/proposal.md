@@ -2,7 +2,7 @@
 
 ## Why
 
-Users comparing stations along a river currently have to go back to the map or station picker for every station. Issue #28 asks the station view to move to the previous/next station along the river so high-flow progression can be checked quickly. The sibling API has merged main-flow upstream/downstream station links on station detail and summary responses (wasserspiegel-api PR #31), but the app ignores them. The public API deployment and post-deploy catalog graph sync must land before live navigation checks can pass; a server without these fields continues to show disabled navigation and must not be treated as a passing live test.
+Users comparing stations along a river currently have to go back to the map or station picker for every station. Issue #28 asks the station view to move to the previous/next station along the river so high-flow progression can be checked quickly. The sibling API has merged main-flow upstream/downstream station links on station detail and summary responses (wasserspiegel-api PR #31), but the app ignores them. The public API at `https://api.wasserspiegel.info` now serves these fields with the graph populated (verified 2026-12-27: `rhein-mannheim` reports upstream `rhein-speyer` and downstream `rhein-worms` on summary/detail; `/healthz` still reports `0.3.0`, so do not infer deployment from the version string). A server without these fields still shows disabled navigation and must not be treated as a passing live test.
 
 ## What Changes
 
