@@ -627,7 +627,7 @@ Page {
 
             Rectangle {
                 anchors.fill: parent
-                color: Theme.rgba(Theme.highlightBackgroundColor, 0.92)
+                color: Theme.rgba("#0b1c30", 0.94)
             }
 
             MouseArea {
@@ -792,7 +792,7 @@ Page {
 
             Rectangle {
                 anchors.fill: parent
-                color: Theme.rgba(Theme.highlightBackgroundColor, 0.92)
+                color: Theme.rgba("#0b1c30", 0.94)
             }
 
             MouseArea {
