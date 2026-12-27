@@ -2,52 +2,56 @@
 
 ### Requirement: Water search lists and filters catalog water names
 
-The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a few favorite/cold-start suggested waters before at least two trimmed characters are entered, and filter live by trimmed Unicode-casefold substring matching while preserving exact catalog spelling and deterministic alphabetical order. Search filtering itself SHALL make no network requests.
+The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a small favorite/cold-start `Suggested waters` list for queries shorter than two trimmed characters, and filter locally by trimmed Unicode-case-folded substring for queries of at least two characters, preserving exact catalog spelling and deterministic alphabetical order. Typing SHALL be local-only and SHALL NOT initiate catalog fetches or retries.
 
-#### Scenario: Short query shows favorite and cold-start suggestions instead of all waters
-- **WHEN** the water search page opens with no query (with or without favorites) and a loaded catalog containing duplicate, blank, and mixed-case water entries
-- **THEN** the page shows a `Suggested waters` list capped at 5 total with distinct favorite-station waters first and random distinct catalog waters filling remaining slots (also on cold start with no favorites), without listing all catalog waters or making network requests
+#### Scenario: Short or blank query shows suggestions instead of all waters
+- **WHEN** the page opens with query `""`, `" R "`, or any query with fewer than two trimmed characters, with or without favorites
+- **THEN** it shows a `Suggested waters` list capped at 5 total (favorite-station waters first, then random distinct catalog waters filling remaining slots, including cold start with no favorites), never the full catalog list, and makes no network request
 
-#### Scenario: Suggested waters dedupe and preserve catalog spelling
-- **WHEN** favorites reference the same water with different casing or duplicate entries, or a favorite water is absent from the catalog
-- **THEN** suggested waters contain each catalog water once with exact catalog spelling, favorite priority is preserved, absent favorite waters are skipped, and random fillers avoid favorites/duplicates
+#### Scenario: Suggestions resolve favorites by station ID and keep distinct spellings
+- **WHEN** favorites reference duplicate station IDs, stations on the same water, an absent station, or a case-distinct water spelling (`Rhein` vs `RHEIN`)
+- **THEN** suggestions resolve favorite station IDs against the current catalog rows and use those rows' exact water names, preserve favorite order up to the 5-item cap, skip absent favorites, dedupe repeated exact water names without merging genuinely distinct catalog spellings, and random fillers exclude listed waters
 
-#### Scenario: Live Unicode-aware substring filter
-- **WHEN** the user types at least 2 characters of a partial water name with different casing or folding (for example `strasse` for `Straße`, or `rhein`)
-- **THEN** matching waters appear alphabetically, non-matches are hidden, and the original exact catalog spelling is retained for selection; no network request is made while typing
+#### Scenario: Suggestions keep their seed per page instance
+- **WHEN** the user clears the query or returns from River view with an unchanged catalog
+- **THEN** the random fillers for that page instance keep the same per-page seed and do not reroll; a new page open may reroll
+
+#### Scenario: Live Unicode-aware substring filter is local-only
+- **WHEN** the user types at least 2 trimmed characters (for example `strasse` for `Straße`, `rhein`, or after a failed catalog load)
+- **THEN** matching waters appear alphabetically, non-matches are hidden, exact catalog spelling is retained for selection, and no network request or automatic retry occurs while typing
 
 #### Scenario: No matches
-- **WHEN** the query matches no catalog water
+- **WHEN** a 2+ character query matches no catalog water
 - **THEN** the page shows an explicit no-matching-waters empty state without changing selection or starting requests
 
-#### Scenario: Catalog loading, offline cache, and refresh
-- **WHEN** the catalog cache is present offline or the catalog is still loading/refreshing
-- **THEN** cached waters are searchable offline, a loading indicator is shown while no cached results exist, and a catalog error/retry or Reload water list action is available without fabricating water names
+#### Scenario: Dedicated catalog outcome and base-change invalidation
+- **WHEN** the catalog cache is present offline, loading/stale-refreshing, fails with cached data, fails with no cache and then succeeds after explicit Reload, or the API base changes while the page is covered
+- **THEN** cached waters remain searchable offline; a settled catalog outcome is observable independently of shared station-summary error/loading state; stale-cache failure keeps cached results with page-local error/retry; Reload success clears failure and publishes results; base-change invalidation clears old-base results and the page reflects/reloads the current base's catalog when active/Back without publishing stale generations
 
 ### Requirement: Water search opens River view without selecting a station
 
-Selecting a water search result SHALL push River view for that exact water name without changing the selected station, recents, favorites, quick access, or cover, preserving the search page query/results and map state on Back.
+Selecting a water search result SHALL push River view for that exact water name without changing the selected station, recents, favorites, quick access, or cover, preserving the search page query/seed/results and map state on Back. Water search and River view SHALL NOT initiate per-station summary requests for their rows before a River view station row is selected; existing catalog-completion legacy migration refresh behavior remains unchanged.
 
 #### Scenario: Select a small river without a map station
 - **WHEN** the user searches for a small river and taps its result
-- **THEN** River view opens for that water (fetching/caching only the water overview), the saved station/recents/favorites/cover stay unchanged, and Back returns to water search with the same query/results
+- **THEN** River view opens for that water (fetching/caching only the water overview), the saved station/recents/favorites/cover stay unchanged, and Back returns to water search with the same query/suggestions/results
 
 #### Scenario: Full Back stack
 - **WHEN** the user navigates Map → Search water → River view → station Dashboard and navigates Back
-- **THEN** Back returns Dashboard → River view → Search water (same query) → Map with preserved map viewport/preview
+- **THEN** Back returns Dashboard → River view → Search water (same query/seed) → Map with preserved map viewport/preview, including if the base changed while covered
 
-#### Scenario: No per-station fetching before a row is opened
-- **WHEN** water search is opened, filtered, and a river is opened
-- **THEN** no station summary requests start until the user selects a station row inside River view
+#### Scenario: No feature-initiated per-station summary requests
+- **WHEN** water search is opened, filtered, and a river is opened before selecting a station row inside River view
+- **THEN** water search and River view initiate no per-station summary requests for their rows; existing background legacy-selection migration refresh behavior is unchanged
 
 ### Requirement: Water search follows Sailfish Silica accessibility and localization
 
-Water search SHALL use native Sailfish Silica page/header/search/list controls with accessible result rows and real German translations for all new strings; catalogs SHALL remain clean after `lupdate`.
+Water search SHALL use native Sailfish Silica page/header/search/list controls with accessible result rows operable by touch and `Accessible.onPressAction`, preserve SearchField focus while results update, and provide real German translations for all UI labels including `Suggested waters`; catalog water names render verbatim and catalogs remain clean after `lupdate`.
 
 #### Scenario: Accessible localized controls
 - **WHEN** water search is used in German locale or with assistive controls
-- **THEN** the menu item/page title/placeholder/empty/loading/reload/result labels have real German translations, result rows are accessible/focusable with the full water name, and long names truncate visually without losing accessibility text
+- **THEN** menu item/page title/placeholder/Suggested waters/empty/loading/reload/result labels have real German translations, catalog water names remain verbatim, result rows are accessible/focusable with the full water name, assistive activation opens the exact water through the same guarded action as touch, SearchField keeps focus while results change, and long names truncate visually without losing accessibility text
 
 #### Scenario: Documentation and release metadata
 - **WHEN** the change is released
-- **THEN** README documents map Search water, catalog-derived alphabetical live filtering, offline catalog support, and navigation/Back behavior; About/RPM metadata bump to `0.11.0`/`0.11`; and the clean build leaves both translation catalogs unchanged
+- **THEN** README documents map Search water, catalog-derived alphabetical live filtering, favorite/random suggestions, offline catalog support, navigation/Back behavior and no selection change; About/RPM metadata bump to `0.11.0`/`0.11`; and the clean build leaves both translation catalogs unchanged
