@@ -283,8 +283,7 @@ Page {
 
             Row {
                 visible: page.hasRows
-                anchors.right: parent.right
-                rightMargin: Theme.horizontalPageMargin
+                x: parent.width - width - Theme.horizontalPageMargin
                 spacing: Theme.paddingSmall
 
                 Repeater {
