@@ -731,6 +731,10 @@
         <source>Unavailable</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

@@ -767,6 +767,10 @@
         <source>Unavailable</source>
         <translation>Nicht verfügbar</translation>
     </message>
+    <message>
+        <source>Station not available - tap to choose a station</source>
+        <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
