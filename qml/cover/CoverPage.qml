@@ -21,17 +21,12 @@ CoverBackground {
     }
 
     function refreshOnActivation() {
-        console.log("cover-test status=" + status + " eligible=" + coverRefreshEligible
-                    + " direct=" + isRefreshEligible()
-                    + " loading=" + appController.loading
-                    + " due=" + appController.coverRefreshDue())
         if (!isRefreshEligible() || appController.loading || !appController.coverRefreshDue())
             return
         appController.refresh()
     }
 
     onStatusChanged: {
-        console.log("cover-test statusChanged=" + status)
         if (status === Cover.Active)
             refreshOnActivation()
         else
@@ -50,14 +45,10 @@ CoverBackground {
 
     BackgroundJob {
         id: coverRefreshJob
-        frequency: BackgroundJob.ThirtySeconds
+        frequency: BackgroundJob.FifteenMinutes
         triggeredOnEnable: false
         enabled: cover.coverRefreshEligible
         onTriggered: {
-            console.log("cover-test triggered eligible=" + cover.coverRefreshEligible
-                        + " direct=" + cover.isRefreshEligible()
-                        + " loading=" + appController.loading
-                        + " due=" + appController.coverRefreshDue())
             if (!cover.isRefreshEligible() || appController.loading
                     || !appController.coverRefreshDue()) {
                 cover.wakeRefreshToken = 0
@@ -65,7 +56,6 @@ CoverBackground {
                 return
             }
             var token = appController.refresh()
-            console.log("cover-test refresh token=" + token)
             if (!token) {
                 cover.wakeRefreshToken = 0
                 finished()
@@ -78,8 +68,6 @@ CoverBackground {
     Connections {
         target: appController
         onRefreshFinished: {
-            console.log("cover-test finished token=" + token + " ok=" + ok
-                        + " wakeToken=" + cover.wakeRefreshToken)
             if (cover.wakeRefreshToken !== 0 && token === cover.wakeRefreshToken) {
                 cover.wakeRefreshToken = 0
                 if (coverRefreshJob.enabled)
