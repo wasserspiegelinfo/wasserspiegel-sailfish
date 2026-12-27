@@ -5,6 +5,7 @@
 // the live public API using WASSERSPIEGEL_API from .envrc (no token).
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -52,8 +53,8 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        const i64 refreshIntervalMs = 15LL * 60LL * 1000LL;
-        const i64 refreshNowMs = 10'000'000'000LL;
+        const int64_t refreshIntervalMs = 15LL * 60LL * 1000LL;
+        const int64_t refreshNowMs = 10'000'000'000LL;
         if (!wasserspiegel::cover_refresh_due(0, refreshNowMs, refreshIntervalMs)
             || wasserspiegel::cover_refresh_due(
                 refreshNowMs - refreshIntervalMs + 1, refreshNowMs, refreshIntervalMs)
