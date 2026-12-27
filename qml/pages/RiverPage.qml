@@ -455,26 +455,6 @@ Page {
                                 text: modelData.name
                             }
 
-                            Row {
-                                width: parent.width
-                                spacing: Theme.paddingSmall * 0.5
-
-                                Label {
-                                    id: rowStatusSymbol
-                                    font.pixelSize: Theme.fontSizeExtraSmall
-                                    color: page.trendColor(modelData.trendStatus)
-                                    text: page.trendSymbol(modelData.trendStatus)
-                                }
-
-                                Label {
-                                    width: parent.width - rowStatusSymbol.implicitWidth
-                                           - parent.spacing
-                                    wrapMode: Text.Wrap
-                                    font.pixelSize: Theme.fontSizeExtraSmall
-                                    color: Theme.secondaryColor
-                                    text: page.statusText(modelData)
-                                }
-                            }
                         }
 
                         Column {
@@ -510,7 +490,7 @@ Page {
                                 horizontalAlignment: Text.AlignRight
                                 font.pixelSize: Theme.fontSizeExtraSmall
                                 color: Theme.secondaryColor
-                                text: qsTr("24 h")
+                                text: qsTr("24 h trend")
                             }
                         }
 
