@@ -299,38 +299,6 @@ Page {
             spacing: Theme.paddingMedium
 
             Item {
-                width: parent.width
-                height: Math.max(dashboardHeader.height, dashboardFavorite.height)
-
-                PageHeader {
-                    id: dashboardHeader
-                    width: parent.width - (dashboardFavorite.visible
-                                           ? dashboardFavorite.width : 0)
-                    title: appController.stationName !== ""
-                           ? appController.stationName
-                           : qsTr("Wasserspiegel")
-                }
-
-                FavoriteButton {
-                    id: dashboardFavorite
-                    anchors {
-                        right: parent.right
-                        rightMargin: Theme.horizontalPageMargin
-                        verticalCenter: parent.verticalCenter
-                    }
-                    width: Theme.itemSizeMedium
-                    height: Theme.itemSizeMedium
-                    visible: appController.hasStation && !appController.legacySelectionPending
-                    favorite: appController.favoriteIds.indexOf(
-                                  (appController.stationId || "").toLowerCase()) !== -1
-                    onClicked: appController.toggleFavorite(
-                                   appController.stationId,
-                                   appController.stationName,
-                                   appController.water)
-                }
-            }
-
-            Item {
                 id: navigationRow
                 width: parent.width
                 height: Theme.itemSizeMedium
@@ -403,6 +371,38 @@ Page {
                         requestedWater: appController.water,
                         returnToDashboard: true
                     })
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: Math.max(dashboardHeader.height, dashboardFavorite.height)
+
+                PageHeader {
+                    id: dashboardHeader
+                    width: parent.width - (dashboardFavorite.visible
+                                           ? dashboardFavorite.width : 0)
+                    title: appController.stationName !== ""
+                           ? appController.stationName
+                           : qsTr("Wasserspiegel")
+                }
+
+                FavoriteButton {
+                    id: dashboardFavorite
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    visible: appController.hasStation && !appController.legacySelectionPending
+                    favorite: appController.favoriteIds.indexOf(
+                                  (appController.stationId || "").toLowerCase()) !== -1
+                    onClicked: appController.toggleFavorite(
+                                   appController.stationId,
+                                   appController.stationName,
+                                   appController.water)
                 }
             }
 
