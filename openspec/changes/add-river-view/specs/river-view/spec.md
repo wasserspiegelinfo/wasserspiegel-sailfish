@@ -1,0 +1,113 @@
+## ADDED Requirements
+
+### Requirement: River view shows one river ordered origin to mouth
+
+The app SHALL provide a dedicated River view page for one waterway that loads `GET /api/v1/waters/{water}/overview?period=P10D` and renders the returned canonical water name and active stations in exact API order (origin to mouth) without reordering or displaying the full map.
+
+#### Scenario: River opens with canonical name and ordered station list
+- **WHEN** the River view opens for a river such as `rhein` and the API echoes canonical `RHEIN` with stations ordered from origin to mouth
+- **THEN** the page title shows `RHEIN`, the station count matches the returned active stations, and rows appear in the API order without client-side sorting
+
+#### Scenario: River direction and context are clear
+- **WHEN** a River view has stations and data
+- **THEN** the page shows an origin-to-mouth/upstream-to-downstream direction cue and header tally counts derived directly from API trend statuses, the API period/freshness context, and the generated timestamp separately from any individual station's measurement timestamp
+
+#### Scenario: Header tally reflects API trend statuses
+- **WHEN** the river stations include rising, stable, falling, unknown, and missing `trend_status` values
+- **THEN** the header tally counts match the API trend-status counts (missing/unrecognized as unknown), the tally total equals the station count, and no status is reclassified from latest values or colors
+
+#### Scenario: No map or per-station requests are made to render the list
+- **WHEN** the River view loads a river overview
+- **THEN** it renders the compact overview list without embedding the full map and makes no per-station summary requests until the user opens a station
+
+### Requirement: River view displays compact station status from the API
+
+Each station row SHALL show the station name, finite km, latest level/unit/datum, 24 h trend, and the API's trend/level/range statuses using symbols/text as well as color, with explicit unavailable placeholders for missing values and no local status recomputation.
+
+#### Scenario: Full station row renders
+- **WHEN** a river station has latest value, finite km, 24 h trend, datum, and all three API statuses
+- **THEN** the row shows station name, km, rounded level/unit with datum qualifier (`above NN` only for recognized non-gauge datum), signed 24 h delta, and trend/level/range status text/symbols matching the API
+
+#### Scenario: Sparse or missing station values remain neutral
+- **WHEN** a river station has `latest: null`, missing trends, missing km, or unknown statuses
+- **THEN** the affected row fields show unavailable/neutral placeholders and the station remains listed at its API position
+
+#### Scenario: Statuses are not conveyed by color alone
+- **WHEN** a station row renders rising/falling/stable/near-low/near-high/normal/unknown states
+- **THEN** each state includes a distinguishable symbol or text label and readable contrast in the active Sailfish theme
+
+### Requirement: River view navigation preserves origin and dashboard stack
+
+The app SHALL open River view from the map preview card and station dashboard without changing selection, and SHALL open a River view row through the existing selection flow while preserving origin Back behavior and avoiding stale duplicate dashboard entries.
+
+#### Scenario: Opening from map preserves map state without committing selection
+- **WHEN** the user activates River view from a map station preview
+- **THEN** River view opens for the previewed station's non-empty water, the saved last station/recents are unchanged, and Back returns to the map with viewport and preview preserved
+
+#### Scenario: Opening from dashboard preserves selected station
+- **WHEN** the user activates River view from the station dashboard
+- **THEN** River view opens for the current station's water, the selected station and its dashboard state stay intact behind it, and Back returns to that dashboard
+
+#### Scenario: Selecting a row from a map-originated River view
+- **WHEN** the user taps a station row in a River view opened from the map
+- **THEN** that station is committed through the selection flow (saved last station, recents dedupe/cap, favorites/quick access/cover, cache-first dashboard refresh), its dashboard opens, and Back returns to the River view for the same river
+
+#### Scenario: Selecting a row from a dashboard-originated River view
+- **WHEN** the user taps a station row in a River view opened from a station dashboard
+- **THEN** that station is committed and the existing dashboard below River view updates in place when River view pops, without leaving the old station's dashboard beneath a duplicate dashboard
+
+#### Scenario: Missing station from a River view selection uses existing recovery
+- **WHEN** opening a selected station from River view results in a genuine station-not-found error
+- **THEN** existing missing-station clearing returns to the map landing page and pops any River/dashboard pages above it as required by the existing dashboard recovery behavior
+
+### Requirement: River view shows loading, cached, empty, unknown, and error states
+
+River view SHALL show loading and cached/offline freshness, treat known water with zero active stations as valid empty, treat 404 `water not found` as river-not-found without clearing selection, and keep wrong-route 404 as configuration error.
+
+#### Scenario: Cached river renders offline
+- **WHEN** the device is offline and a base-scoped cache exists for the requested river
+- **THEN** River view shows the cached order/statuses with a cached/offline freshness notice and a refresh failure does not blank the screen
+
+#### Scenario: Known river without active stations
+- **WHEN** the API returns the canonical water with `stations: []`
+- **THEN** River view shows the river header and an explicit no-active-stations state rather than a parse/network error
+
+#### Scenario: Unknown river is reported without clearing selection
+- **WHEN** the API returns HTTP 404 with a `water not found` error envelope for a requested river and no river data is displayed
+- **THEN** River view shows a river-not-found/empty error state, the selected station/settings remain intact, and the error is not mislabeled as a configuration failure
+
+#### Scenario: Wrong API route remains a configuration error
+- **WHEN** the river request returns HTTP 404 with a `route not found` error envelope
+- **THEN** River view treats it as a configuration/base-URL error and preserves any displayed data
+
+### Requirement: River view refreshes safely and discards stale responses
+
+River view SHALL refresh per overview freshness and pull-down Refresh, preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
+
+#### Scenario: Refresh failure preserves last river view
+- **WHEN** a river refresh fails with network/timeout/server/rate-limit/parse/invalid-response error while cached or displayed river data exists
+- **THEN** the existing river data/order remains visible with freshness/error context, cache is not overwritten with partial data, and pull-down Refresh can retry
+
+#### Scenario: No cache and failed load shows error/retry
+- **WHEN** a river load fails without any matching cached data
+- **THEN** River view shows an error/retry state with no rows from another river or server, and pull-down Refresh can retry
+
+#### Scenario: River change or base swap clears stale state
+- **WHEN** River view is opened for another water or the API base changes while a river request is in flight
+- **THEN** the previous river's rows are cleared/replaced, the stale completion is discarded, and a late response from another river/server cannot update the page or cache
+
+### Requirement: River view follows Sailfish Silica patterns, accessibility, and localization
+
+River view SHALL use native Sailfish Silica page, header, list/row, pull-down menu, theme padding/colors, and touch-target conventions without fake chrome or Material cards; controls SHALL be accessible, portrait-only, and translated to German with zero `unfinished` markers.
+
+#### Scenario: Native Sailfish presentation
+- **WHEN** River view is inspected on the target phone in either theme
+- **THEN** it uses native Silica page/header/list/pull-down patterns and theme styling with readable contrast and no fake status bar or Material card grid
+
+#### Scenario: Accessible and localized
+- **WHEN** River view is used in German locale or with assistive controls
+- **THEN** labels, statuses, refresh/back/action controls, and accessibility names are translated/meaningful, touch targets meet platform sizing, and no untranslated placeholders remain
+
+#### Scenario: Documentation and release metadata
+- **WHEN** the change is released
+- **THEN** README documents the river endpoint, ordering, offline cache/error behavior and navigation entry points; About changelog/version and RPM version/changelog match the release convention (`0.10.0`/`0.10` if following `0.9`); and the build leaves both translation catalogs clean
