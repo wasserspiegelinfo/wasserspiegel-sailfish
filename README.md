@@ -284,10 +284,12 @@ new build). Then launch **Wasserspiegel** from the app grid.
    station.
 7. Open **River view** from the map station preview or the station dashboard
    to see all active stations on that river ordered from origin to mouth,
-   with a vertical river spine, current level/datum, API 24 h trend
-   (`trend.p1d`, latest minus the prior UTC day mean), all trend/level/range
-   status labels, a header trend-status tally, and generated/measurement
-   times kept distinct. The view is cache-first per API base and exact
+   with a vertical river spine and magnitude-colored station circles,
+   current level/datum, API 24 h trend (`trend.p1d`, latest minus the prior
+   UTC day mean) labeled `24 h trend`, a header trend-status tally (with
+   trend/level/range statuses also available in row accessibility
+   descriptions), and generated time/freshness kept distinct from station
+   measurement timestamps. The view is cache-first per API base and exact
    requested water, refreshes only when missing/stale after one hour, and
    has both a visible header refresh button and pull-down Refresh to force a
    fetch. It shows page-local loading/empty/no-active-stations/not-found/
