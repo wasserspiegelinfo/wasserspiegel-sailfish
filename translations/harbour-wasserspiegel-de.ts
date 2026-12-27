@@ -239,6 +239,26 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - Automatic 15-minute cover refresh while the cover is active
+</source>
+        <translation>  - Automatische 15-Minuten-Aktualisierung der Cover-Ansicht, solange sie aktiv ist
+</translation>
+    </message>
+    <message>
+        <source>  - Stale cover activation refreshes immediately and failures keep the last reading
+</source>
+        <translation>  - Veraltete Cover-Daten werden beim Aktivieren sofort aktualisiert; bei Fehlern bleibt der letzte Wert erhalten
+</translation>
+    </message>
+    <message>
+        <source>  - Safer validated summary/cache commits and Sailfish KeepAlive packaging
+
+</source>
+        <translation>  - Sicherere validierte Zusammenfassungs-/Cache-Übernahmen und Sailfish-KeepAlive-Paketierung
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>

@@ -121,7 +121,8 @@ public:
 
     void initialize();
 
-    Q_INVOKABLE void refresh();
+    Q_INVOKABLE quint64 refresh();
+    Q_INVOKABLE bool coverRefreshDue() const;
     Q_INVOKABLE void selectStation(const QString &id, const QString &name, const QString &water);
     Q_INVOKABLE void moveToAdjacentStation(const QString &id);
     Q_INVOKABLE void searchStations(const QString &query);
@@ -224,6 +225,7 @@ public:
 signals:
     void stationChanged();
     void loadingChanged();
+    void refreshFinished(quint64 token, bool ok);
     void errorChanged();
     void stationMissingChanged();
     void graphSeriesChanged();
@@ -249,6 +251,7 @@ signals:
 
 private:
     void populateFromMetrics(const wasserspiegel::FfiStationMetrics &metrics, bool persist);
+    void cancelActiveRefresh();
     void loadCachedIntoView(const QString &stationId);
     void recomputeSeries();
     void ensureStationListLoaded(bool force = false);
@@ -348,6 +351,7 @@ private:
     QString m_downstreamStationId;
 
     bool m_loading = false;
+    quint64 m_activeRefreshToken = 0;
     QString m_error;
 
     int m_graphPeriodHours = 72;

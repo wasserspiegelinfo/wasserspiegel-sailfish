@@ -1,8 +1,72 @@
 import QtQuick 2.0
 import Sailfish.Silica 1.0
+import Nemo.KeepAlive 1.2
 
 CoverBackground {
     id: cover
+
+    property var wakeRefreshToken: 0
+    readonly property bool coverRefreshEligible: status === Cover.Active
+        && appController.hasStation
+        && appController.configured
+        && !appController.needsConfig
+        && !appController.legacySelectionPending
+
+    function refreshOnActivation() {
+        if (!coverRefreshEligible || appController.loading || !appController.coverRefreshDue())
+            return
+        appController.refresh()
+    }
+
+    onStatusChanged: {
+        if (status === Cover.Active)
+            refreshOnActivation()
+        else
+            wakeRefreshToken = 0
+    }
+
+    onCoverRefreshEligibleChanged: {
+        if (!coverRefreshEligible)
+            wakeRefreshToken = 0
+    }
+
+    Component.onCompleted: {
+        if (status === Cover.Active)
+            refreshOnActivation()
+    }
+
+    BackgroundJob {
+        id: coverRefreshJob
+        frequency: BackgroundJob.FifteenMinutes
+        triggeredOnEnable: false
+        enabled: cover.coverRefreshEligible
+        onTriggered: {
+            if (!cover.coverRefreshEligible || appController.loading
+                    || !appController.coverRefreshDue()) {
+                cover.wakeRefreshToken = 0
+                finished()
+                return
+            }
+            var token = appController.refresh()
+            if (!token) {
+                cover.wakeRefreshToken = 0
+                finished()
+                return
+            }
+            cover.wakeRefreshToken = token
+        }
+    }
+
+    Connections {
+        target: appController
+        onRefreshFinished: {
+            if (cover.wakeRefreshToken !== 0 && token === cover.wakeRefreshToken) {
+                cover.wakeRefreshToken = 0
+                if (coverRefreshJob.enabled)
+                    coverRefreshJob.finished()
+            }
+        }
+    }
 
     Column {
         anchors.centerIn: parent

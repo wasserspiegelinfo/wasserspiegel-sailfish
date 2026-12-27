@@ -52,6 +52,16 @@ int main(int argc, char **argv)
             return 1;
         }
 
+        const i64 refreshIntervalMs = 15LL * 60LL * 1000LL;
+        const i64 refreshNowMs = 10'000'000'000LL;
+        if (!wasserspiegel::cover_refresh_due(0, refreshNowMs, refreshIntervalMs)
+            || wasserspiegel::cover_refresh_due(
+                refreshNowMs - refreshIntervalMs + 1, refreshNowMs, refreshIntervalMs)
+            || wasserspiegel::cover_refresh_due(1, refreshNowMs, 0)) {
+            std::fprintf(stderr, "deterministic cover_refresh_due fixture failed\n");
+            return 1;
+        }
+
         auto client = wasserspiegel::new_client(base, "/tmp/ws_smoke_cache");
         const auto count = client->fetch_station_count();
         std::printf("station count: %lld\n", (long long) count);
@@ -219,6 +229,7 @@ int main(int argc, char **argv)
         }
 
         auto m = client->fetch_station(id);
+        client->store_cached_station(m, 1);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts, "
                     "%zu characteristics, nav %s/%s, upstream=%s downstream=%s\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,

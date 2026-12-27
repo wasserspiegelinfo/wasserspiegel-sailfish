@@ -1,12 +1,13 @@
 Name:       harbour-wasserspiegel
 
 Summary:    Water level dashboard for PegelOnline stations
-Version:    0.8
+Version:    0.9
 Release:    1
 License:    MIT
 URL:        https://github.com/timgluz/wasserspiegel-sailfish
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
+Requires:   libkeepalive
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
@@ -50,6 +51,10 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 %{_datadir}/icons/hicolor/*/apps/%{name}.png
 
 %changelog
+* Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.9-1
+- Automatic 15-minute cover refresh while the cover is active
+- Stale cover activation refreshes immediately and failures keep the last reading
+- Safer validated summary/cache commits and Sailfish KeepAlive packaging
 * Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.8-1
 - Move upstream/downstream along the same river from the station dashboard
 - Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling

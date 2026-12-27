@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.8.0"
+                value: "0.9.0"
             }
 
             SectionHeader {
@@ -126,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.8.0\n" +
+                text: "0.9.0\n" +
+                      qsTr("  - Automatic 15-minute cover refresh while the cover is active\n") +
+                      qsTr("  - Stale cover activation refreshes immediately and failures keep the last reading\n") +
+                      qsTr("  - Safer validated summary/cache commits and Sailfish KeepAlive packaging\n\n") +
+                      "0.8.0\n" +
                       qsTr("  - Move upstream/downstream along the same river from the station dashboard\n") +
                       qsTr("  - Icon-only arrow buttons with offline cached navigation and endpoint/old-server handling\n") +
                       qsTr("  - Normal selection updates saved station, recents, favorites, quick access, and cover\n\n") +

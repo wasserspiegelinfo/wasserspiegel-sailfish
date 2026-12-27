@@ -279,10 +279,39 @@ pub struct StationSummaryResponse {
     #[serde(default, deserialize_with = "deserialize_lenient_navigation_state")]
     pub navigation_state: Option<NavigationStateRaw>,
     #[serde(default)]
-    pub water_level: WaterLevelSummary,
+    pub water_level: Option<WaterLevelSummary>,
 }
 
 impl StationSummaryResponse {
+    /// Validate the minimum summary shape before publishing/caching.
+    /// Sparse optional fields (latest null, empty trends/observations,
+    /// optional characteristics/navigation/location) remain valid.
+    pub fn validate_for(&self, requested_id: &str) -> crate::error::CoreResult<()> {
+        let requested = requested_id.trim();
+        let station_id = self.station.id.trim();
+        if station_id.is_empty() || !station_id.eq_ignore_ascii_case(requested) {
+            return Err(crate::error::CoreError::Parse(
+                "summary station id is missing or mismatched".into(),
+            ));
+        }
+        let water_level = self
+            .water_level
+            .as_ref()
+            .ok_or_else(|| crate::error::CoreError::Parse("summary missing water_level".into()))?;
+        let water_level_id = water_level.station_id.trim();
+        if water_level_id.is_empty() || !water_level_id.eq_ignore_ascii_case(requested) {
+            return Err(crate::error::CoreError::Parse(
+                "summary water_level station id is missing or mismatched".into(),
+            ));
+        }
+        if water_level.unit.trim().is_empty() {
+            return Err(crate::error::CoreError::Parse(
+                "summary water_level unit is missing".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn domain_characteristics(&self) -> Vec<StationCharacteristic> {
         self.characteristic_values
             .as_deref()
@@ -425,9 +454,51 @@ mod tests {
             }
         }"#;
         let summary: StationSummaryResponse = serde_json::from_str(json).unwrap();
-        assert!(summary.water_level.latest.is_none());
-        assert!(summary.water_level.trend.p1d.is_none());
-        assert!(summary.water_level.observations.is_empty());
+        let water_level = summary.water_level.as_ref().unwrap();
+        assert!(water_level.latest.is_none());
+        assert!(water_level.trend.p1d.is_none());
+        assert!(water_level.observations.is_empty());
+    }
+
+    #[test]
+    fn summary_validation_rejects_partial_or_mismatched_payloads() {
+        let valid = serde_json::json!({
+            "station": {"id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN"},
+            "water_level": {"station_id": "RHEIN-MANNHEIM", "unit": "cm",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let summary: StationSummaryResponse = serde_json::from_value(valid).unwrap();
+        assert!(summary.validate_for("rhein-mannheim").is_ok());
+
+        let missing_water = serde_json::json!({
+            "station": {"id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN"}
+        });
+        let summary: StationSummaryResponse = serde_json::from_value(missing_water).unwrap();
+        assert!(summary.validate_for("rhein-mannheim").is_err());
+
+        let mismatched_station = serde_json::json!({
+            "station": {"id": "rhein-worms", "name": "WORMS", "water": "RHEIN"},
+            "water_level": {"station_id": "rhein-mannheim", "unit": "cm",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let summary: StationSummaryResponse = serde_json::from_value(mismatched_station).unwrap();
+        assert!(summary.validate_for("rhein-mannheim").is_err());
+
+        let mismatched_water = serde_json::json!({
+            "station": {"id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN"},
+            "water_level": {"station_id": "rhein-worms", "unit": "cm",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let summary: StationSummaryResponse = serde_json::from_value(mismatched_water).unwrap();
+        assert!(summary.validate_for("rhein-mannheim").is_err());
+
+        let empty_unit = serde_json::json!({
+            "station": {"id": "rhein-mannheim", "name": "MANNHEIM", "water": "RHEIN"},
+            "water_level": {"station_id": "rhein-mannheim", "unit": " ",
+                "latest": null, "trend": {}, "observations": []}
+        });
+        let summary: StationSummaryResponse = serde_json::from_value(empty_unit).unwrap();
+        assert!(summary.validate_for("rhein-mannheim").is_err());
     }
 
     #[test]
