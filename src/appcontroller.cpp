@@ -37,6 +37,7 @@ namespace {
 
 const char kFallbackApiBase[] = "https://api.wasserspiegel.info";
 const qint64 kStationCacheMaxAgeMs = 24LL * 60 * 60 * 1000;
+const qint64 kCoverRefreshIntervalMs = 15LL * 60 * 1000;
 const int kLocationTimeoutMs = 15000;
 const int kLocationProviderRetryDelayMs = 500;
 
@@ -400,22 +401,21 @@ bool AppController::createClient()
 
 // ---- refresh / selection ----
 
-void AppController::refresh()
+quint64 AppController::refresh()
 {
-    if (m_stationId.isEmpty() || !m_clientReady || m_legacySelectionPending)
-        return;
-    if (m_loading)
-        return;
+    if (m_stationId.isEmpty() || !m_clientReady || m_legacySelectionPending || m_loading)
+        return 0;
 
+    const quint64 token = ++m_requestGeneration;
+    m_activeRefreshToken = token;
     m_loading = true;
     emit loadingChanged();
 
-    const quint64 generation = ++m_requestGeneration;
     const QString id = m_stationId;
     const auto clientHolder = m_client;
 
     const QPointer<AppController> guard(this);
-    QtConcurrent::run([clientHolder, id, guard, generation]() {
+    QtConcurrent::run([clientHolder, id, guard, token]() {
         auto *client = &*clientHolder->box;
         std::shared_ptr<wasserspiegel::FfiStationMetrics> metrics;
         QString error;
@@ -433,26 +433,55 @@ void AppController::refresh()
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, metrics, error, kind, generation]() {
-            if (generation != guard->m_requestGeneration)
+        QTimer::singleShot(0, guard, [guard, metrics, error, kind, token, clientHolder, id]() {
+            if (token != guard->m_requestGeneration
+                || token != guard->m_activeRefreshToken
+                || guard->m_stationId != id
+                || guard->m_client != clientHolder)
                 return;
-            guard->m_loading = false;
-            emit guard->loadingChanged();
+            guard->m_activeRefreshToken = 0;
+            bool ok = false;
             if (metrics) {
                 guard->setError(QString());
                 guard->setNeedsConfig(false);
                 guard->setStationMissing(false);
                 guard->populateFromMetrics(*metrics, true);
+                clientHolder->box->store_cached_station(*metrics, token);
+                ok = true;
             } else if (kind == QStringLiteral("station_not_found")) {
-                guard->clearSelectionForMissing();
+                guard->clearSelectionForMissingState();
             } else {
                 guard->setError(error, kind);
                 // fall back to cache if we have nothing on screen
                 if (!guard->m_hasData && !guard->m_legacySelectionPending)
-                    guard->loadCachedIntoView(guard->m_stationId);
+                    guard->loadCachedIntoView(id);
             }
+            if (guard->m_loading) {
+                guard->m_loading = false;
+                emit guard->loadingChanged();
+            }
+            emit guard->refreshFinished(token, ok);
         });
     });
+    return token;
+}
+
+bool AppController::coverRefreshDue() const
+{
+    return wasserspiegel::cover_refresh_due(
+        m_lastUpdatedMs, QDateTime::currentMSecsSinceEpoch(), kCoverRefreshIntervalMs);
+}
+
+void AppController::cancelActiveRefresh()
+{
+    const quint64 token = m_activeRefreshToken;
+    m_activeRefreshToken = 0;
+    if (m_loading) {
+        m_loading = false;
+        emit loadingChanged();
+    }
+    if (token != 0)
+        emit refreshFinished(token, false);
 }
 
 void AppController::resetDisplayValues()
@@ -490,10 +519,7 @@ void AppController::selectStation(const QString &id, const QString &name, const 
         return;
 
     ++m_requestGeneration;
-    if (m_loading) {
-        m_loading = false;
-        emit loadingChanged();
-    }
+    cancelActiveRefresh();
     setStationMissing(false);
 
     m_stationId = id;
@@ -698,10 +724,12 @@ void AppController::moveToAdjacentStation(const QString &id)
 void AppController::clearSelectionForMissing()
 {
     ++m_requestGeneration;
-    if (m_loading) {
-        m_loading = false;
-        emit loadingChanged();
-    }
+    cancelActiveRefresh();
+    clearSelectionForMissingState();
+}
+
+void AppController::clearSelectionForMissingState()
+{
     m_settings.remove(QStringLiteral("station/id"));
     m_settings.remove(QStringLiteral("station/name"));
     m_settings.remove(QStringLiteral("station/water"));
@@ -1281,7 +1309,6 @@ void AppController::testConnection()
                 const bool baseChanged = previousBase.isEmpty()
                     || previousBase != normalizedBase;
 
-                guard->m_client = probe;
                 guard->m_clientReady = true;
                 guard->m_apiBase = effective;
                 guard->m_hasPendingSettings = false;
@@ -1295,13 +1322,12 @@ void AppController::testConnection()
                 guard->m_settings.sync();
 
                 if (baseChanged) {
-                    // Invalidate any in-flight station response from the old
-                    // server and clear server-scoped dashboard/map state.
+                    // Replace the client and invalidate any in-flight station
+                    // response from the old server; same-base tests keep the
+                    // existing holder so an in-flight request can complete.
+                    guard->m_client = probe;
                     ++guard->m_requestGeneration;
-                    if (guard->m_loading) {
-                        guard->m_loading = false;
-                        emit guard->loadingChanged();
-                    }
+                    guard->cancelActiveRefresh();
                     guard->resetMapStateForClientChange();
                     guard->resetDisplayValues();
                     emit guard->stationChanged();
@@ -1315,7 +1341,7 @@ void AppController::testConnection()
                 emit guard->settingsChanged();
                 guard->onMapOpened();
                 if (!guard->m_stationId.isEmpty() && !guard->m_legacySelectionPending)
-                    guard->refresh();
+                    (void)guard->refresh();
             } else if (!guard->m_clientReady) {
                 guard->setError(message, kind);
             }

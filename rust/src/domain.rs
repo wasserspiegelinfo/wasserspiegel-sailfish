@@ -338,6 +338,19 @@ pub fn map_freshness_state(fetched_at_ms: i64, now_ms: i64, refresh_failed: bool
     }
 }
 
+/// True when a background cover refresh should run for the current payload.
+/// Missing/invalid timestamps and future timestamps (negative age) are due;
+/// non-positive intervals never trigger and arithmetic is overflow-safe.
+pub fn cover_refresh_due(last_refresh_ms: i64, now_ms: i64, interval_ms: i64) -> bool {
+    if interval_ms <= 0 {
+        return false;
+    }
+    if last_refresh_ms <= 0 || now_ms < last_refresh_ms {
+        return true;
+    }
+    now_ms.saturating_sub(last_refresh_ms) >= interval_ms
+}
+
 pub fn valid_coordinate(lat: f64, lon: f64) -> bool {
     lat.is_finite()
         && lon.is_finite()
@@ -465,9 +478,10 @@ fn trend_value(trend: Option<&crate::models::Trend>) -> f64 {
 }
 
 impl StationMetrics {
-    pub fn from_summary(summary: &StationSummaryResponse, fetched_at_ms: i64) -> Self {
+    pub fn from_summary(summary: &StationSummaryResponse, fetched_at_ms: i64) -> CoreResult<Self> {
+        summary.validate_for(&summary.station.id)?;
         let station = &summary.station;
-        let wl = &summary.water_level;
+        let wl = summary.water_level.as_ref().expect("validated summary");
 
         let mut history: Vec<MeasurementPoint> = wl
             .observations
@@ -489,7 +503,7 @@ impl StationMetrics {
             None => (f64::NAN, 0),
         };
 
-        StationMetrics {
+        Ok(StationMetrics {
             station_id: station.id.clone(),
             station_name: station.name.clone(),
             water: station.water.clone(),
@@ -501,11 +515,7 @@ impl StationMetrics {
             change_1day: trend_value(wl.trend.p1d.as_ref()),
             change_3day: trend_value(wl.trend.p3d.as_ref()),
             change_7day: trend_value(wl.trend.p7d.as_ref()),
-            unit: if wl.unit.is_empty() {
-                String::from("cm")
-            } else {
-                wl.unit.clone()
-            },
+            unit: wl.unit.clone(),
             history,
             characteristics: summary.domain_characteristics(),
             navigation_state: summary.domain_navigation_state(),
@@ -518,7 +528,7 @@ impl StationMetrics {
                 &station.id,
             ),
             fetched_at_ms,
-        }
+        })
     }
 }
 
@@ -555,7 +565,7 @@ mod tests {
             r#"{"km":424.733,"latitude":49.48,"longitude":8.45}"#,
         );
         let parsed: StationSummaryResponse = serde_json::from_str(&json).unwrap();
-        let m = StationMetrics::from_summary(&parsed, 1_755_000_600_000);
+        let m = StationMetrics::from_summary(&parsed, 1_755_000_600_000).unwrap();
         assert_eq!(m.station_id, "rhein-mannheim");
         assert_eq!(m.current_level, 220.0);
         assert_eq!(
@@ -580,7 +590,7 @@ mod tests {
             r#"{"km":null,"latitude":null,"longitude":null}"#,
         );
         let parsed: StationSummaryResponse = serde_json::from_str(&json).unwrap();
-        let m = StationMetrics::from_summary(&parsed, 42);
+        let m = StationMetrics::from_summary(&parsed, 42).unwrap();
         assert!(m.current_level.is_nan());
         assert_eq!(m.measured_at_ms, 0);
         assert!(m.change_1day.is_nan());
@@ -615,7 +625,7 @@ mod tests {
                 }
             });
             let parsed: StationSummaryResponse = serde_json::from_value(json).unwrap();
-            let m = StationMetrics::from_summary(&parsed, 0);
+            let m = StationMetrics::from_summary(&parsed, 0).unwrap();
             (
                 m.upstream_same_water_station_id,
                 m.downstream_same_water_station_id,
@@ -701,6 +711,24 @@ mod tests {
             assert_eq!(up.as_deref(), expected_up, "upstream case {extra}");
             assert_eq!(down.as_deref(), expected_down, "downstream case {extra}");
         }
+    }
+
+    #[test]
+    fn cover_refresh_due_handles_boundaries_and_clock_edges() {
+        let interval = 15 * 60 * 1000;
+        let now = 10_000_000_000i64;
+        assert!(cover_refresh_due(0, now, interval));
+        assert!(cover_refresh_due(-5, now, interval));
+        assert!(cover_refresh_due(now + 1, now, interval));
+        assert!(!cover_refresh_due(now, now, interval));
+        assert!(cover_refresh_due(now - interval, now, interval));
+        assert!(cover_refresh_due(now - interval - 1, now, interval));
+        assert!(!cover_refresh_due(now - interval + 1, now, interval));
+        assert!(!cover_refresh_due(now - 1, now, interval));
+        assert!(!cover_refresh_due(now - 1, now, 0));
+        assert!(!cover_refresh_due(0, now, -1));
+        assert!(cover_refresh_due(i64::MIN, now, i64::MAX));
+        assert!(!cover_refresh_due(1, i64::MAX, i64::MAX));
     }
 
     #[test]

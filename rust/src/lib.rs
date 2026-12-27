@@ -18,7 +18,8 @@ use domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationS
 use error::{CoreError, CoreResult};
 use migration::{MigrationState, RecentStation};
 use models::{ExternalId, NavigationState, StationCharacteristic};
-use std::sync::{Arc, RwLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, RwLock};
 
 /// Bridge types and entry points exposed to C++ under namespace
 /// `wasserspiegel`. All functions are blocking; call off the UI thread.
@@ -195,8 +196,15 @@ mod ffi {
         /// Normalized API base currently used by this client.
         fn api_base(self: &CoreClient) -> String;
 
-        /// GET /api/v1/stations/{id}/summary?period=P10D; refreshes cache.
+        /// GET /api/v1/stations/{id}/summary?period=P10D; does not write cache.
         fn fetch_station(self: &CoreClient, station_id: &str) -> Result<FfiStationMetrics>;
+
+        /// Persist a previously fetched validated summary in the base-scoped
+        /// cache; stale token commits for the same station/base are ignored.
+        fn store_cached_station(self: &CoreClient, metrics: &FfiStationMetrics, token: u64);
+
+        /// True when a cover payload should be refreshed at now_ms.
+        fn cover_refresh_due(last_refresh_ms: i64, now_ms: i64, interval_ms: i64) -> bool;
 
         /// Last cached dashboard payload for a station (offline path).
         fn load_cached_station(self: &CoreClient, station_id: &str) -> Result<FfiStationMetrics>;
@@ -350,6 +358,7 @@ pub struct CoreClient {
     /// (nor block `set_config`) for the duration of blocking I/O.
     client: RwLock<Arc<Client>>,
     cache: Cache,
+    commit_tokens: Mutex<HashMap<(String, String), u64>>,
 }
 
 /// Recover from lock poisoning instead of panicking on every later call -
@@ -411,6 +420,44 @@ impl From<&ffi::FfiNavigationState> for NavigationState {
         NavigationState {
             state_mnw_mhw: n.state_mnw_mhw.clone(),
             state_nsw_hsw: n.state_nsw_hsw.clone(),
+        }
+    }
+}
+
+impl From<&ffi::FfiStationMetrics> for StationMetrics {
+    fn from(m: &ffi::FfiStationMetrics) -> Self {
+        StationMetrics {
+            station_id: m.station_id.clone(),
+            station_name: m.station_name.clone(),
+            water: m.water.clone(),
+            km: m.km,
+            latitude: m.latitude,
+            longitude: m.longitude,
+            current_level: m.current_level,
+            measured_at_ms: m.measured_at_ms,
+            change_1day: m.change_1day,
+            change_3day: m.change_3day,
+            change_7day: m.change_7day,
+            unit: m.unit.clone(),
+            history: m
+                .history
+                .iter()
+                .map(|p| MeasurementPoint {
+                    timestamp_ms: p.timestamp_ms,
+                    value: p.value,
+                })
+                .collect(),
+            characteristics: m
+                .characteristics
+                .iter()
+                .map(StationCharacteristic::from)
+                .collect(),
+            navigation_state: NavigationState::from(&m.navigation_state),
+            upstream_same_water_station_id: (!m.upstream_same_water_station_id.is_empty())
+                .then(|| m.upstream_same_water_station_id.clone()),
+            downstream_same_water_station_id: (!m.downstream_same_water_station_id.is_empty())
+                .then(|| m.downstream_same_water_station_id.clone()),
+            fetched_at_ms: m.fetched_at_ms,
         }
     }
 }
@@ -561,6 +608,7 @@ fn new_client(api_base: String, cache_dir: String) -> CoreResult<Box<CoreClient>
     Ok(Box::new(CoreClient {
         client: RwLock::new(Arc::new(client)),
         cache,
+        commit_tokens: Mutex::new(HashMap::new()),
     }))
 }
 
@@ -579,13 +627,23 @@ impl CoreClient {
     fn fetch_station(&self, station_id: &str) -> CoreResult<ffi::FfiStationMetrics> {
         let client = read_client(&self.client);
         let metrics = client.fetch_station(station_id)?;
-        if let Err(e) = self
-            .cache
-            .store_station_metrics(&metrics, client.api_base())
+        Ok(metrics.into_ffi(false))
+    }
+
+    fn store_cached_station(&self, metrics: &ffi::FfiStationMetrics, token: u64) {
+        let api_base = read_client(&self.client).api_base().to_string();
         {
+            let mut tokens = self.commit_tokens.lock().unwrap_or_else(|e| e.into_inner());
+            let key = (api_base.clone(), metrics.station_id.clone());
+            if tokens.get(&key).is_some_and(|last| *last > token) {
+                return;
+            }
+            tokens.insert(key, token);
+        }
+        let metrics = StationMetrics::from(metrics);
+        if let Err(e) = self.cache.store_station_metrics(&metrics, &api_base) {
             log_cache_failure("station metrics", &e);
         }
-        Ok(metrics.into_ffi(false))
     }
 
     fn load_cached_station(&self, station_id: &str) -> CoreResult<ffi::FfiStationMetrics> {
@@ -937,6 +995,10 @@ fn merge_quick_access(
     .collect()
 }
 
+fn cover_refresh_due(last_refresh_ms: i64, now_ms: i64, interval_ms: i64) -> bool {
+    domain::cover_refresh_due(last_refresh_ms, now_ms, interval_ms)
+}
+
 fn log_cache_failure(what: &str, e: &CoreError) {
     eprintln!("wasserspiegel-core: failed to store {what} cache: {e}");
 }
@@ -1074,7 +1136,7 @@ mod tests {
         });
         let parsed: crate::models::StationSummaryResponse =
             serde_json::from_value(with_links).unwrap();
-        let metrics = StationMetrics::from_summary(&parsed, 1);
+        let metrics = StationMetrics::from_summary(&parsed, 1).unwrap();
         assert_eq!(
             metrics.upstream_same_water_station_id.as_deref(),
             Some("rhein-speyer")
@@ -1091,7 +1153,9 @@ mod tests {
         });
         let parsed: crate::models::StationSummaryResponse =
             serde_json::from_value(without_links).unwrap();
-        let ffi = StationMetrics::from_summary(&parsed, 1).into_ffi(true);
+        let ffi = StationMetrics::from_summary(&parsed, 1)
+            .unwrap()
+            .into_ffi(true);
         assert!(ffi.upstream_same_water_station_id.is_empty());
         assert!(ffi.downstream_same_water_station_id.is_empty());
         assert!(ffi.from_cache);
@@ -1120,6 +1184,71 @@ mod tests {
         assert_eq!(resolved[0].id, "rhein-speyer");
         assert_eq!(resolved[0].name, "SPEYER");
         assert!(resolve_station_metadata("rhein-other", &authoritative, &hints).is_empty());
+    }
+
+    // Guards late Rust commit calls; the C++ controller also discards stale
+    // worker results before calling store_cached_station.
+    #[test]
+    fn cached_station_commit_rejects_stale_token_and_commits_newer_same_base() {
+        let tmp = tempfile::tempdir().unwrap();
+        let client = new_client(
+            "https://api.example".into(),
+            tmp.path().to_string_lossy().into(),
+        )
+        .unwrap();
+        let metrics = |name: &str, fetched: i64| ffi::FfiStationMetrics {
+            station_id: "rhein-mannheim".into(),
+            station_name: name.into(),
+            water: "RHEIN".into(),
+            km: 1.0,
+            latitude: 1.0,
+            longitude: 1.0,
+            current_level: 100.0,
+            measured_at_ms: 1,
+            change_1day: 1.0,
+            change_3day: 1.0,
+            change_7day: 1.0,
+            unit: "cm".into(),
+            history: vec![],
+            characteristics: vec![],
+            navigation_state: ffi::FfiNavigationState {
+                state_mnw_mhw: "normal".into(),
+                state_nsw_hsw: "normal".into(),
+            },
+            upstream_same_water_station_id: String::new(),
+            downstream_same_water_station_id: String::new(),
+            fetched_at_ms: fetched,
+            from_cache: false,
+        };
+
+        let newer = metrics("NEWER", 200);
+        let stale = metrics("STALE", 100);
+        client.store_cached_station(&newer, 2);
+        client.store_cached_station(&stale, 1);
+        let loaded = client.load_cached_station("rhein-mannheim").unwrap();
+        assert_eq!(loaded.station_name, "NEWER");
+
+        let newer_again = metrics("NEWER AGAIN", 300);
+        client.store_cached_station(&newer_again, 3);
+        let loaded = client.load_cached_station("rhein-mannheim").unwrap();
+        assert_eq!(loaded.station_name, "NEWER AGAIN");
+    }
+
+    #[test]
+    fn cover_refresh_due_ffi_matches_domain_boundaries() {
+        let interval = 15 * 60 * 1000;
+        assert!(cover_refresh_due(0, 10_000_000, interval));
+        assert!(!cover_refresh_due(
+            10_000_000 - interval + 1,
+            10_000_000,
+            interval
+        ));
+        assert!(cover_refresh_due(
+            10_000_000 - interval,
+            10_000_000,
+            interval
+        ));
+        assert!(!cover_refresh_due(1, 10_000_000, 0));
     }
 
     #[test]

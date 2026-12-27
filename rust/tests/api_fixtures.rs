@@ -94,7 +94,7 @@ fn parses_full_mannheim_characteristics_and_navigation_state() {
     assert_eq!(nav.state_nsw_hsw, "normal");
 
     // Existing summary mapping still works alongside the new fields.
-    let metrics = StationMetrics::from_summary(&summary, 1_755_000_600_000);
+    let metrics = StationMetrics::from_summary(&summary, 1_755_000_600_000).unwrap();
     assert_eq!(metrics.current_level, 198.0);
     assert_eq!(metrics.unit, "cm");
     assert_eq!(metrics.history.len(), 3);
@@ -108,7 +108,7 @@ fn parses_full_mannheim_characteristics_and_navigation_state() {
 fn parses_station_summary_into_metrics() {
     let summary: StationSummaryResponse =
         serde_json::from_str(&fixture("station_summary_v1.json")).unwrap();
-    let metrics = StationMetrics::from_summary(&summary, 1_755_000_600_000);
+    let metrics = StationMetrics::from_summary(&summary, 1_755_000_600_000).unwrap();
 
     assert_eq!(metrics.station_id, "rhein-mannheim");
     assert_eq!(metrics.station_name, "MANNHEIM");
@@ -149,7 +149,7 @@ fn tolerates_missing_latest_trends_and_observations() {
         }
     }"#;
     let summary: StationSummaryResponse = serde_json::from_str(json).unwrap();
-    let metrics = StationMetrics::from_summary(&summary, 0);
+    let metrics = StationMetrics::from_summary(&summary, 0).unwrap();
     assert!(metrics.current_level.is_nan());
     assert_eq!(metrics.measured_at_ms, 0);
     assert!(metrics.change_1day.is_nan());
@@ -167,7 +167,10 @@ fn tolerates_missing_latest_trends_and_observations() {
         "water_level": {"station_id": "x", "unit": "cm", "latest": null, "trend": {}}
     }"#;
     let summary: StationSummaryResponse = serde_json::from_str(without_observations).unwrap();
-    assert!(StationMetrics::from_summary(&summary, 0).history.is_empty());
+    assert!(StationMetrics::from_summary(&summary, 0)
+        .unwrap()
+        .history
+        .is_empty());
 }
 
 #[test]
@@ -181,7 +184,7 @@ fn trend_bounds_are_lenient() {
         }
     }"#;
     let summary: StationSummaryResponse = serde_json::from_str(json).unwrap();
-    let metrics = StationMetrics::from_summary(&summary, 0);
+    let metrics = StationMetrics::from_summary(&summary, 0).unwrap();
     assert_eq!(metrics.change_1day, -1.5);
     assert!(metrics.change_3day.is_nan());
 }

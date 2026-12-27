@@ -277,7 +277,20 @@ new build). Then launch **Wasserspiegel** from the app grid.
    viewport/preview, and cached neighbor summaries work offline. Pull down for
    Refresh / Change station / Settings.
 7. Add the app to the ambience/home screen cover to see the level at a
-   glance; the cover sync button refreshes without opening the app.
+   glance. While the cover is active, a Sailfish `Nemo.KeepAlive`
+   `BackgroundJob` schedules the selected station's summary refresh in
+   15-minute system-aligned slots (nominal ~96 slots/day; slots skip when
+   fresh data is already present, and stale cover-activation refreshes plus
+   the manual sync action can add requests). The job is disabled while the
+   app is foreground, the cover is inactive, no station is selected,
+   configuration needs attention, or legacy migration is pending. Returning
+   to a stale cover activates an immediate refresh when data is missing or at
+   least 15 minutes old; a failed/timed-out refresh keeps the last reading and
+   cache, retries on the next due slot while configuration remains usable (or
+   a later stale cover activation), and retains the existing `offline` label
+   rule. The cover sync button still
+   refreshes manually without opening the app, and no additional Sailjail
+   permissions are required.
 8. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city
@@ -492,7 +505,11 @@ rpm --import keyfile.gpg
   the C++ controller.
 - Legacy UUID station selections migrate via `external_ids`; the summary
   endpoint is never called with an unmigrated UUID.
-
-## Roadmap
-
-- Background cover refresh
+- Background cover refresh uses the Harbour-allowed `Nemo.KeepAlive 1.2`
+  `BackgroundJob` at 15-minute system-aligned slots only while the cover is
+  active and a configured station is selected. It makes one small summary
+  request per due slot, skips duplicate requests while loading, validates
+  summary completeness before publishing/caching, and commits cache entries
+  only for the current request token after selection/base revalidation. Keep
+  the last reading on failures; the existing `offline` label is shown only
+  when displayed data came from cache.

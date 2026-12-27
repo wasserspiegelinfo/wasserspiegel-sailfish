@@ -5,6 +5,7 @@
 // the live public API using WASSERSPIEGEL_API from .envrc (no token).
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
@@ -49,6 +50,16 @@ int main(int argc, char **argv)
             || std::string(fixtureResolved[0].id) != "rhein-mannheim"
             || std::string(fixtureResolved[0].name) != "OLD HINT") {
             std::fprintf(stderr, "stale metadata hint overrode wire neighbor ID\n");
+            return 1;
+        }
+
+        const int64_t refreshIntervalMs = 15LL * 60LL * 1000LL;
+        const int64_t refreshNowMs = 10'000'000'000LL;
+        if (!wasserspiegel::cover_refresh_due(0, refreshNowMs, refreshIntervalMs)
+            || wasserspiegel::cover_refresh_due(
+                refreshNowMs - refreshIntervalMs + 1, refreshNowMs, refreshIntervalMs)
+            || wasserspiegel::cover_refresh_due(1, refreshNowMs, 0)) {
+            std::fprintf(stderr, "deterministic cover_refresh_due fixture failed\n");
             return 1;
         }
 
@@ -219,6 +230,7 @@ int main(int argc, char **argv)
         }
 
         auto m = client->fetch_station(id);
+        client->store_cached_station(m, 1);
         std::printf("%s (%s): %.0f %s, measured %lld, 1d %+.1f, 3d %+.1f, 7d %+.1f, %zu pts, "
                     "%zu characteristics, nav %s/%s, upstream=%s downstream=%s\n",
                     m.station_name.c_str(), m.water.c_str(), m.current_level,

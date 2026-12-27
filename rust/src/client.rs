@@ -74,8 +74,9 @@ impl Client {
         let station_id = validate_station_id(station_id)?;
         let url = station_summary_url(&self.api_base, station_id);
         let summary: StationSummaryResponse = self.get_json(&url)?;
+        summary.validate_for(station_id)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
-        Ok(StationMetrics::from_summary(&summary, now_ms))
+        StationMetrics::from_summary(&summary, now_ms)
     }
 
     /// GET /api/v1/map/overview?period=P90D

@@ -203,6 +203,22 @@
 </source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - Automatic 15-minute cover refresh while the cover is active
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Stale cover activation refreshes immediately and failures keep the last reading
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Safer validated summary/cache commits and Sailfish KeepAlive packaging
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
