@@ -907,10 +907,6 @@
         <translation>Ursprung → Mündung</translation>
     </message>
     <message>
-        <source>Downstream</source>
-        <translation>Flussabwärts</translation>
-    </message>
-    <message>
         <source>Loading river…</source>
         <translation>Fluss wird geladen…</translation>
     </message>

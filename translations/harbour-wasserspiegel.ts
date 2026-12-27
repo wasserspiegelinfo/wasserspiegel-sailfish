@@ -863,10 +863,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Downstream</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Loading river…</source>
         <translation type="unfinished"></translation>
     </message>
