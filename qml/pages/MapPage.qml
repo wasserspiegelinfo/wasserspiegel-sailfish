@@ -625,6 +625,11 @@ Page {
             width: parent.width
             height: visible ? mapGpsColumn.height + 2 * Theme.paddingMedium : 0
 
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.rgba(Theme.highlightBackgroundColor, 0.92)
+            }
+
             MouseArea {
                 anchors.fill: parent
             }
@@ -784,6 +789,11 @@ Page {
             visible: page.previewStation !== null
             width: parent.width
             height: visible ? cardColumn.height + 2 * Theme.paddingMedium : 0
+
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.rgba(Theme.highlightBackgroundColor, 0.92)
+            }
 
             MouseArea {
                 anchors.fill: parent
