@@ -344,8 +344,7 @@ Page {
                     }
                     width: Theme.itemSizeMedium
                     height: Theme.itemSizeMedium
-                    icon.source: "image://theme/icon-m-right"
-                    icon.rotation: 180
+                    icon.source: "image://theme/icon-m-left"
                     enabled: appController.stationId !== ""
                              && appController.upstreamStationId !== ""
                              && !appController.loading

@@ -329,7 +329,7 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 
 ## From implementation and device verification — `add-station-navigation`
 
-- **Check Sailfish theme icon names before using an unobvious one.** The Sailfish 5.1 Silica SDK provides `icon-m-right` but not `icon-m-left`; use the shipped icon rotated 180 for a left arrow (or an explicit glyph fallback) and verify rendering on the device instead of assuming symmetric icon names exist.
+- **Verify Sailfish theme icons on the device, not only in SDK QML references.** The Sailfish 5.1 device theme ships both `icon-m-left` and `icon-m-right` even though Silica QML only references the right arrow; prefer the actual symmetric icon (for example `icon-m-left`) instead of rotating an icon, and check the target theme assets or render on device before adding rotation/fallback workarounds.
 - **After installing an RPM over a running app, stop and relaunch the process before testing.** `invoker --single-instance` can activate the old process/QML still in memory, so screenshots/logs show stale UI even though the package upgraded; kill the existing app process, relaunch, and verify the new installed binary/QML timestamp or version.
 - **Block the API host for offline device tests instead of turning off Wi-Fi.** Add a temporary root `/etc/hosts` entry mapping the API host to `127.0.0.1` (restore afterward) so requests fail quickly while SSH stays available; this lets cached-summary/offline flows be driven and screenshotted on the device.
 
