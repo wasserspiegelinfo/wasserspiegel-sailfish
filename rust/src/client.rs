@@ -214,8 +214,8 @@ fn map_overview_url(api_base: &str) -> String {
 
 fn validate_water(water: &str) -> CoreResult<&str> {
     let trimmed = water.trim();
-    if trimmed.is_empty() {
-        return Err(CoreError::InvalidRequest("water name is empty".into()));
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err(CoreError::InvalidRequest("water name is invalid".into()));
     }
     Ok(trimmed)
 }
@@ -418,6 +418,9 @@ mod tests {
             water_overview_url(base, "  Rhein  "),
             "https://api.wasserspiegel.info/api/v1/waters/Rhein/overview?period=P10D"
         );
+        assert!(validate_water(".").is_err());
+        assert!(validate_water("..").is_err());
+        assert!(validate_water(" . ").is_err());
     }
 
     #[test]

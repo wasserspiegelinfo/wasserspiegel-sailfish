@@ -85,6 +85,7 @@ class AppController : public QObject
     Q_PROPERTY(QString mapErrorKind READ mapErrorKind NOTIFY mapErrorChanged)
 
     // river view overview
+    Q_PROPERTY(QString riverRequestedWater READ riverRequestedWater NOTIFY riverChanged)
     Q_PROPERTY(QString riverWater READ riverWater NOTIFY riverChanged)
     Q_PROPERTY(QVariantList riverStations READ riverStations NOTIFY riverChanged)
     Q_PROPERTY(bool riverLoading READ riverLoading NOTIFY riverLoadingChanged)
@@ -207,6 +208,7 @@ public:
     qint64 mapFetchedAtMs() const { return m_mapFetchedAtMs; }
     QString mapError() const { return m_mapError; }
     QString mapErrorKind() const { return m_mapErrorKind; }
+    QString riverRequestedWater() const { return m_riverRequestedWater; }
     QString riverWater() const { return m_riverWater; }
     QVariantList riverStations() const { return m_riverStations; }
     bool riverLoading() const { return m_riverLoading; }

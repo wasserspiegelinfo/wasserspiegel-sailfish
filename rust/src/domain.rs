@@ -300,14 +300,59 @@ impl MapOverview {
 }
 
 impl WaterOverview {
+    pub fn validate_contract(&self, requested_water: &str) -> CoreResult<()> {
+        let requested = requested_water.trim();
+        if requested.is_empty() || requested == "." || requested == ".." {
+            return Err(CoreError::InvalidRequest("water name is invalid".into()));
+        }
+        let canonical = self.water.trim();
+        if canonical.is_empty() {
+            return Err(CoreError::Parse("water overview missing water".into()));
+        }
+        if fold_case(canonical) != fold_case(requested) {
+            return Err(CoreError::Parse(
+                "water overview echoed water does not match request".into(),
+            ));
+        }
+        if self.period != "P10D" {
+            return Err(CoreError::Parse("water overview unexpected period".into()));
+        }
+        if self.unit != "cm" {
+            return Err(CoreError::Parse("water overview unexpected unit".into()));
+        }
+        for station in &self.stations {
+            if !station.is_active {
+                return Err(CoreError::Parse(
+                    "water overview contains inactive station".into(),
+                ));
+            }
+            if !crate::client::is_valid_station_id(&station.id) {
+                return Err(CoreError::Parse(
+                    "water overview contains invalid station id".into(),
+                ));
+            }
+            if station.water.trim() != canonical {
+                return Err(CoreError::Parse(
+                    "water overview station water does not match canonical water".into(),
+                ));
+            }
+            if station.unit != "cm" {
+                return Err(CoreError::Parse(
+                    "water overview station unit does not match overview unit".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn from_response(
         response: &WaterOverviewResponse,
         requested_water: &str,
         fetched_at_ms: i64,
     ) -> CoreResult<Self> {
         let requested = requested_water.trim();
-        if requested.is_empty() {
-            return Err(CoreError::InvalidRequest("water name is empty".into()));
+        if requested.is_empty() || requested == "." || requested == ".." {
+            return Err(CoreError::InvalidRequest("water name is invalid".into()));
         }
         let canonical = response.water.trim();
         if canonical.is_empty() {
@@ -346,14 +391,18 @@ impl WaterOverview {
             }
             stations.push(MapStation::from_api(station, &response.unit));
         }
-        Ok(WaterOverview {
+        let overview = WaterOverview {
             water: canonical.to_string(),
             generated_at_ms,
             fetched_at_ms,
             period: response.period.clone(),
             unit: response.unit.clone(),
             stations,
-        })
+        };
+        // Shared contract check also rejects conflicting per-station units
+        // inherited from latest.unit by the map-station mapper.
+        overview.validate_contract(requested)?;
+        Ok(overview)
     }
 }
 
@@ -1002,6 +1051,18 @@ mod tests {
             assert!(WaterOverview::from_response(&response, "Rhein", 1).is_err());
         }
         assert!(WaterOverview::from_response(&response, " ", 1).is_err());
+        assert!(WaterOverview::from_response(&response, ".", 1).is_err());
+        assert!(WaterOverview::from_response(&response, "..", 1).is_err());
+
+        let wrong_row_unit = water_overview_json(
+            "RHEIN",
+            &format!("[{}]", river_station_json("u", "RHEIN", true).replace(
+                "\"latest\": null",
+                "\"latest\": {\"timestamp\":\"2026-12-25T08:00:00Z\",\"value\":17.0,\"unit\":\"m\"}"
+            )),
+        );
+        let response: WaterOverviewResponse = serde_json::from_str(&wrong_row_unit).unwrap();
+        assert!(WaterOverview::from_response(&response, "Rhein", 1).is_err());
     }
 
     #[test]

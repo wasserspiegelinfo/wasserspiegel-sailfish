@@ -8,19 +8,27 @@ Page {
     // requested water so nested River pages restore their own river on Back.
     property string requestedWater: ""
     property bool returnToDashboard: false
-    property var stationList: appController.riverStations
+    readonly property string requestedKey: requestedWater.trim()
+    readonly property bool dataMatchesRequest: requestedKey !== ""
+        && (appController.riverRequestedWater || "").trim() === requestedKey
+    property var stationList: dataMatchesRequest ? appController.riverStations : []
 
     readonly property real railX: Theme.horizontalPageMargin + Theme.itemSizeSmall * 1.8
+    readonly property real nodeRadius: Theme.itemSizeSmall * 0.23
     readonly property bool hasRows: stationList.length > 0
     readonly property var tally: computeTally(stationList)
-    readonly property bool showInitialLoading: appController.riverLoading
-        && !appController.riverHasData
-    readonly property bool showEmpty: !appController.riverLoading
+    readonly property bool showInitialLoading: requestedKey !== ""
+        && (!dataMatchesRequest
+            || (appController.riverLoading && !appController.riverHasData))
+    readonly property bool showEmpty: dataMatchesRequest
+        && !appController.riverLoading
         && appController.riverHasData && stationList.length === 0
-    readonly property bool showError: !appController.riverLoading
+    readonly property bool showError: dataMatchesRequest
+        && !appController.riverLoading
         && !appController.riverHasData
         && (appController.riverError !== "" || appController.riverErrorKind !== "")
-    readonly property bool showNotice: appController.riverHasData
+    readonly property bool showNotice: dataMatchesRequest
+        && appController.riverHasData
         && (appController.riverFreshnessState === "failed"
             || appController.riverFreshnessState === "stale"
             || appController.riverError !== "")
@@ -102,6 +110,17 @@ Page {
         return Theme.secondaryColor
     }
 
+    function changeMagnitudeColor(station) {
+        if (!station || !isFinite(station.change1Day))
+            return Theme.secondaryColor
+        var magnitude = Math.abs(Number(station.change1Day))
+        if (magnitude < 2)
+            return "#56b4e9"
+        if (magnitude < 5)
+            return "#e69f00"
+        return "#d55e00"
+    }
+
     function formatKm(station) {
         if (!station || !isFinite(station.km))
             return qsTr("km –")
@@ -131,15 +150,21 @@ Page {
         return text + " " + (station.unit || "cm")
     }
 
-    function statusLine(station) {
+    function statusText(station) {
         if (!station)
             return ""
-        var text = trendSymbol(station.trendStatus) + " " + trendLabel(station.trendStatus)
+        var text = trendLabel(station.trendStatus)
                 + " · " + statusLabel(station.levelStatus)
                 + " · " + statusLabel(station.rangeStatus)
         if (station.isStale)
             text += " · " + qsTr("Stale")
         return text
+    }
+
+    function statusLine(station) {
+        if (!station)
+            return ""
+        return trendSymbol(station.trendStatus) + " " + statusText(station)
     }
 
     function formatTime(ms) {
@@ -149,6 +174,8 @@ Page {
     }
 
     function contextText() {
+        if (!page.dataMatchesRequest)
+            return ""
         var parts = []
         if (appController.riverHasData)
             parts.push(qsTr("%1 active stations").arg(page.stationList.length))
@@ -160,11 +187,17 @@ Page {
     }
 
     function noticeText() {
+        if (!page.dataMatchesRequest)
+            return ""
+        var kind = appController.riverErrorKind
+        if (kind === "config")
+            return qsTr("River view is unavailable on this API server")
         if (appController.riverFreshnessState === "failed"
                 || appController.riverError !== "") {
-            return appController.riverFromCache
-                    ? qsTr("Offline · showing cached river data")
-                    : qsTr("Refresh failed · showing last river data")
+            if (appController.riverFromCache
+                    && (kind === "network" || kind === "unknown"))
+                return qsTr("Offline · showing cached river data")
+            return qsTr("Refresh failed · showing last river data")
         }
         if (appController.riverFreshnessState === "stale")
             return qsTr("Cached data · older than one hour")
@@ -172,7 +205,7 @@ Page {
     }
 
     function openStation(station) {
-        if (!station || !station.id)
+        if (!station || !station.id || !isCurrent() || !dataMatchesRequest)
             return
         appController.selectStation(station.id, station.name, station.water)
         if (returnToDashboard) {
@@ -183,7 +216,7 @@ Page {
     }
 
     function retry() {
-        if (appController.riverLoading)
+        if (!isCurrent() || !dataMatchesRequest || appController.riverLoading)
             return
         appController.refreshRiverView()
     }
@@ -214,7 +247,7 @@ Page {
                     id: header
                     width: parent.width - (refreshButton.visible
                                            ? refreshButton.width : 0)
-                    title: appController.riverWater !== ""
+                    title: page.dataMatchesRequest && appController.riverWater !== ""
                            ? appController.riverWater : page.requestedWater
                 }
 
@@ -229,7 +262,8 @@ Page {
                     height: Theme.itemSizeSmall
                     icon.source: "image://theme/icon-m-refresh"
                     highlighted: appController.riverLoading
-                    enabled: !appController.riverLoading && page.requestedWater !== ""
+                    enabled: page.isCurrent() && page.dataMatchesRequest
+                             && !appController.riverLoading && page.requestedKey !== ""
                     Accessible.role: Accessible.Button
                     Accessible.name: qsTr("Refresh river")
                     Accessible.description: qsTr("Force refresh the river overview")
@@ -283,10 +317,20 @@ Page {
                             { key: "falling", symbol: "▼" },
                             { key: "unknown", symbol: "◇" }
                         ]
-                        delegate: Label {
-                            font.pixelSize: Theme.fontSizeExtraSmall
-                            color: page.trendColor(modelData.key)
-                            text: modelData.symbol + " " + page.tally[modelData.key]
+                        delegate: Row {
+                            spacing: Theme.paddingSmall * 0.5
+
+                            Label {
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: page.trendColor(modelData.key)
+                                text: modelData.symbol
+                            }
+
+                            Label {
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.primaryColor
+                                text: page.tally[modelData.key]
+                            }
                         }
                     }
                 }
@@ -371,26 +415,18 @@ Page {
                         }
 
                         Rectangle {
-                            x: page.railX - width / 2
+                            x: page.railX - page.nodeRadius
                             y: Theme.paddingSmall + Theme.fontSizeSmall * 0.35
-                            width: Theme.itemSizeSmall * 0.42
+                            width: page.nodeRadius * 2
                             height: width
                             radius: width / 2
-                            color: Theme.highlightBackgroundColor
-                        }
-
-                        Label {
-                            x: page.railX - implicitWidth / 2
-                            y: Theme.paddingSmall + Theme.fontSizeSmall * 0.35
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: page.trendColor(modelData.trendStatus)
-                            text: page.trendSymbol(modelData.trendStatus)
+                            color: page.changeMagnitudeColor(modelData)
                         }
 
                         Label {
                             x: Theme.horizontalPageMargin
-                            width: page.railX - x - Theme.itemSizeSmall * 0.21
-                                   - Theme.paddingSmall
+                            width: page.railX - x - page.nodeRadius
+                                   - Theme.paddingMedium
                             y: Theme.paddingSmall
                             horizontalAlignment: Text.AlignRight
                             font.pixelSize: Theme.fontSizeExtraSmall
@@ -402,7 +438,8 @@ Page {
                             id: rowBody
                             anchors {
                                 left: parent.left
-                                leftMargin: page.railX + Theme.paddingMedium
+                                leftMargin: page.railX + page.nodeRadius
+                                            + Theme.paddingMedium
                                 right: readingColumn.left
                                 rightMargin: Theme.paddingSmall
                             }
@@ -418,12 +455,25 @@ Page {
                                 text: modelData.name
                             }
 
-                            Label {
+                            Row {
                                 width: parent.width
-                                wrapMode: Text.Wrap
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.secondaryColor
-                                text: page.statusLine(modelData)
+                                spacing: Theme.paddingSmall * 0.5
+
+                                Label {
+                                    id: rowStatusSymbol
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: page.trendColor(modelData.trendStatus)
+                                    text: page.trendSymbol(modelData.trendStatus)
+                                }
+
+                                Label {
+                                    width: parent.width - rowStatusSymbol.implicitWidth
+                                           - parent.spacing
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: Theme.secondaryColor
+                                    text: page.statusText(modelData)
+                                }
                             }
 
                             Label {
@@ -444,7 +494,7 @@ Page {
                                 rightMargin: Theme.paddingSmall
                                 top: parent.top
                             }
-                            width: Theme.itemSizeLarge * 1.65
+                            width: Theme.itemSizeLarge * 1.55
                             y: Theme.paddingSmall
                             spacing: Theme.paddingSmall * 0.25
 
@@ -461,8 +511,16 @@ Page {
                                 width: parent.width
                                 horizontalAlignment: Text.AlignRight
                                 font.pixelSize: Theme.fontSizeExtraSmall
-                                color: page.trendColor(modelData.trendStatus)
+                                color: Theme.primaryColor
                                 text: page.formatTrend(modelData)
+                            }
+
+                            Label {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignRight
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                color: Theme.secondaryColor
+                                text: qsTr("24 h")
                             }
                         }
 

@@ -538,9 +538,7 @@ impl Cache {
         api_base: &str,
     ) -> CoreResult<()> {
         let key = requested_water.trim();
-        if key.is_empty() {
-            return Err(CoreError::InvalidRequest("water name is empty".into()));
-        }
+        overview.validate_contract(key)?;
         let env = WaterOverviewEnvelope {
             schema_version: WATER_OVERVIEW_SCHEMA_VERSION,
             api_base: api_base.to_string(),
@@ -568,8 +566,8 @@ impl Cache {
         api_base: &str,
     ) -> CoreResult<WaterOverview> {
         let key = requested_water.trim();
-        if key.is_empty() {
-            return Err(CoreError::InvalidRequest("water name is empty".into()));
+        if key.is_empty() || key == "." || key == ".." {
+            return Err(CoreError::InvalidRequest("water name is invalid".into()));
         }
         let fname = water_overview_filename(api_base, key);
         let env: WaterOverviewEnvelope = self.read_json(&fname)?;
@@ -584,12 +582,7 @@ impl Cache {
                 "no cached water overview for configured API base/request".into(),
             ));
         }
-        if env.payload.water.trim().is_empty() {
-            return Err(CoreError::Cache(
-                "corrupt water overview cache: missing water".into(),
-            ));
-        }
-        Ok(WaterOverview {
+        let overview = WaterOverview {
             water: env.payload.water,
             generated_at_ms: env.payload.generated_at_ms,
             fetched_at_ms: env.fetched_at_ms,
@@ -601,7 +594,11 @@ impl Cache {
                 .into_iter()
                 .map(MapStation::from)
                 .collect(),
-        })
+        };
+        overview.validate_contract(key).map_err(|e| {
+            CoreError::Cache(format!("corrupt water overview cache: {}", e.message()))
+        })?;
+        Ok(overview)
     }
 
     // ---- helpers ----
@@ -1246,13 +1243,18 @@ mod tests {
     }
 
     fn sample_water_overview(water: &str) -> WaterOverview {
+        let mut stations = sample_overview().stations;
+        for station in &mut stations {
+            station.water = water.into();
+            station.unit = "cm".into();
+        }
         WaterOverview {
             water: water.into(),
             generated_at_ms: 1_755_000_000_000,
             fetched_at_ms: 1_755_000_600_000,
             period: "P10D".into(),
             unit: "cm".into(),
-            stations: sample_overview().stations,
+            stations,
         }
     }
 
@@ -1262,7 +1264,8 @@ mod tests {
         let cache = temp_cache(tmp.path());
         let rhein = sample_water_overview("Rhein");
         let upper = sample_water_overview("RHEIN");
-        let base_b = sample_water_overview("Donau");
+        let mut base_b = sample_water_overview("Rhein");
+        base_b.fetched_at_ms = 1_755_000_700_000;
         cache
             .store_water_overview("Rhein", &rhein, "https://api.example")
             .unwrap();
@@ -1294,15 +1297,15 @@ mod tests {
             cache
                 .load_water_overview("Rhein", "https://other.example")
                 .unwrap()
-                .water,
-            "Donau"
+                .fetched_at_ms,
+            1_755_000_700_000
         );
         assert_eq!(
             cache
                 .load_water_overview("Rhein", "https://api.example")
                 .unwrap()
-                .water,
-            "Rhein"
+                .fetched_at_ms,
+            1_755_000_600_000
         );
         assert!(matches!(
             cache.load_water_overview("rhein", "https://api.example"),
@@ -1353,6 +1356,29 @@ mod tests {
             cache.load_water_overview("Rhein", "https://api.example"),
             Err(CoreError::Cache(_))
         ));
+
+        // A well-formed but invalid payload must also be rejected on read.
+        value["schema_version"] = serde_json::json!(WATER_OVERVIEW_SCHEMA_VERSION);
+        value["payload"]["water"] = serde_json::json!("DONAU");
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(matches!(
+            cache.load_water_overview("Rhein", "https://api.example"),
+            Err(CoreError::Cache(_))
+        ));
+        value["payload"]["water"] = serde_json::json!("Rhein");
+        value["payload"]["stations"][0]["unit"] = serde_json::json!("m");
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(matches!(
+            cache.load_water_overview("Rhein", "https://api.example"),
+            Err(CoreError::Cache(_))
+        ));
+        assert!(cache
+            .store_water_overview(
+                "Rhein",
+                &sample_water_overview("DONAU"),
+                "https://api.example"
+            )
+            .is_err());
     }
 
     #[test]
