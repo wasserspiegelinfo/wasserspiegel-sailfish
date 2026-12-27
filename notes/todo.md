@@ -29,8 +29,9 @@
    Device verification covered permission revoke/guidance and cached-hint
    vs fresh Retry behavior; remaining device checks are tracked in the
    OpenSpec tasks.
-2. **On-disk `debug.log`** — still not written under sailjail; in-app Logs
-   page is the working alternative.
+2. **On-disk `debug.log`** — resolved: written under Sailjail at
+   `~/.cache/org.timgluz/harbour-wasserspiegel/debug.log` and persists across
+   launches; README updated with the real path.
 3. **"file is not stripped" warning** — cosmetic; strip the binary if wanted.
 
 ## Build/deploy gotchas (already solved, keep in mind)
