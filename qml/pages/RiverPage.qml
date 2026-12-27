@@ -402,7 +402,7 @@ Page {
                         Accessible.name: modelData.name + ", " + page.formatLevel(modelData)
                                           + ", " + page.statusLine(modelData)
                         Accessible.description: page.formatKm(modelData)
-                                                + ", " + page.formatTrend(modelData)
+                                                + ", 24 h trend " + page.formatTrend(modelData)
                         Accessible.onPressAction: page.openStation(modelData)
 
                         Rectangle {
@@ -440,57 +440,60 @@ Page {
                                 left: parent.left
                                 leftMargin: page.railX + page.nodeRadius
                                             + Theme.paddingMedium
-                                right: readingColumn.left
-                                rightMargin: Theme.paddingSmall
-                            }
-                            y: Theme.paddingSmall
-                            spacing: Theme.paddingSmall * 0.25
-
-                            Label {
-                                width: parent.width
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.bold: true
-                                color: Theme.primaryColor
-                                truncationMode: TruncationMode.Fade
-                                text: modelData.name
-                            }
-
-                        }
-
-                        Column {
-                            id: readingColumn
-                            anchors {
                                 right: rowChevron.left
                                 rightMargin: Theme.paddingSmall
-                                top: parent.top
                             }
-                            width: Theme.itemSizeLarge * 1.55
                             y: Theme.paddingSmall
-                            spacing: Theme.paddingSmall * 0.25
+                            spacing: Theme.paddingSmall * 0.35
 
-                            Label {
+                            Row {
                                 width: parent.width
-                                horizontalAlignment: Text.AlignRight
-                                font.pixelSize: Theme.fontSizeSmall
-                                font.bold: true
-                                color: Theme.primaryColor
-                                text: page.formatLevel(modelData)
+                                spacing: Theme.paddingSmall
+
+                                Label {
+                                    width: parent.width - rowLevel.implicitWidth
+                                           - parent.spacing
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.bold: true
+                                    color: Theme.primaryColor
+                                    truncationMode: TruncationMode.Fade
+                                    text: modelData.name
+                                }
+
+                                Label {
+                                    id: rowLevel
+                                    font.pixelSize: Theme.fontSizeSmall
+                                    font.bold: true
+                                    color: Theme.primaryColor
+                                    text: page.formatLevel(modelData)
+                                }
                             }
 
-                            Label {
+                            Row {
                                 width: parent.width
-                                horizontalAlignment: Text.AlignRight
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.primaryColor
-                                text: page.formatTrend(modelData)
-                            }
+                                spacing: Theme.paddingSmall
 
-                            Label {
-                                width: parent.width
-                                horizontalAlignment: Text.AlignRight
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.secondaryColor
-                                text: qsTr("24 h trend")
+                                Label {
+                                    id: rowTrendLabel
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: Theme.secondaryColor
+                                    text: qsTr("24 h trend")
+                                }
+
+                                Item {
+                                    width: Math.max(0, parent.width
+                                                    - rowTrendLabel.implicitWidth
+                                                    - rowTrendValue.implicitWidth
+                                                    - 2 * parent.spacing)
+                                    height: 1
+                                }
+
+                                Label {
+                                    id: rowTrendValue
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: Theme.primaryColor
+                                    text: page.formatTrend(modelData)
+                                }
                             }
                         }
 
