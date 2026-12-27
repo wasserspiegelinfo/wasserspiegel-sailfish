@@ -938,6 +938,10 @@
         <source>Retry</source>
         <translation>Erneut versuchen</translation>
     </message>
+    <message>
+        <source>Cached data · older than one hour</source>
+        <translation>Zwischengespeicherte Daten · älter als eine Stunde</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
