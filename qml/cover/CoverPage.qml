@@ -53,6 +53,10 @@ CoverBackground {
         frequency: BackgroundJob.FifteenMinutes
         triggeredOnEnable: false
         enabled: cover.coverRefreshEligible
+        onEnabledChanged: {
+            if (enabled)
+                cover.finishOrphanedWakeIfNeeded()
+        }
         onTriggered: {
             if (!cover.isRefreshEligible() || appController.loading
                     || !appController.coverRefreshDue()) {
