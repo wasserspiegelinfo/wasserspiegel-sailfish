@@ -351,6 +351,13 @@ Page {
                              && !appController.loading
                              && !appController.legacySelectionPending
                     Accessible.name: qsTr("Upstream station")
+                    Accessible.role: Accessible.Button
+                    Accessible.focusable: true
+                    Accessible.onPressAction: {
+                        if (enabled)
+                            appController.moveToAdjacentStation(
+                                appController.upstreamStationId)
+                    }
                     onClicked: appController.moveToAdjacentStation(
                                    appController.upstreamStationId)
                 }
@@ -370,6 +377,13 @@ Page {
                              && !appController.loading
                              && !appController.legacySelectionPending
                     Accessible.name: qsTr("Downstream station")
+                    Accessible.role: Accessible.Button
+                    Accessible.focusable: true
+                    Accessible.onPressAction: {
+                        if (enabled)
+                            appController.moveToAdjacentStation(
+                                appController.downstreamStationId)
+                    }
                     onClicked: appController.moveToAdjacentStation(
                                    appController.downstreamStationId)
                 }

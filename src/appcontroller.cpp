@@ -536,41 +536,61 @@ void AppController::selectStation(const QString &id, const QString &name, const 
 bool AppController::findStationMetadata(const QString &id, QString &canonicalId,
                                         QString &name, QString &water) const
 {
-    bool found = false;
-    auto match = [&](const QString &candidateId, const QString &candidateName,
-                     const QString &candidateWater) {
-        if (candidateId.isEmpty()
-            || candidateId.compare(id, Qt::CaseInsensitive) != 0)
-            return;
-        if (!found) {
-            canonicalId = candidateId;
-            found = true;
-        }
-        if (name.trimmed().isEmpty() && !candidateName.trimmed().isEmpty())
-            name = candidateName;
-        if (water.trimmed().isEmpty() && !candidateWater.trimmed().isEmpty())
-            water = candidateWater;
+    auto matches = [&id](const QString &candidateId) {
+        return !candidateId.isEmpty()
+            && candidateId.compare(id, Qt::CaseInsensitive) == 0;
     };
-
-    for (const auto &s : m_stationList)
-        match(rustString(s.id), rustString(s.name), rustString(s.water));
-    for (const auto &s : m_mapStationData)
-        match(rustString(s.id), rustString(s.name), rustString(s.water));
-    for (const auto &s : m_bundledMapStationData)
-        match(rustString(s.id), rustString(s.name), rustString(s.water));
-
-    auto scanList = [&](const QVariantList &list) {
+    rust::Vec<wasserspiegel::FfiRecentStation> authoritative;
+    rust::Vec<wasserspiegel::FfiRecentStation> hints;
+    auto pushRecord = [](rust::Vec<wasserspiegel::FfiRecentStation> &out,
+                         const QString &recordId, const QString &recordName,
+                         const QString &recordWater) {
+        wasserspiegel::FfiRecentStation record;
+        record.id = recordId.toStdString();
+        record.name = recordName.toStdString();
+        record.water = recordWater.toStdString();
+        out.push_back(record);
+    };
+    for (const auto &s : m_stationList) {
+        const QString candidateId = rustString(s.id);
+        if (matches(candidateId))
+            pushRecord(authoritative, candidateId, rustString(s.name), rustString(s.water));
+    }
+    for (const auto &s : m_mapStationData) {
+        const QString candidateId = rustString(s.id);
+        if (matches(candidateId))
+            pushRecord(authoritative, candidateId, rustString(s.name), rustString(s.water));
+    }
+    for (const auto &s : m_bundledMapStationData) {
+        const QString candidateId = rustString(s.id);
+        if (matches(candidateId))
+            pushRecord(authoritative, candidateId, rustString(s.name), rustString(s.water));
+    }
+    auto scanHints = [&](const QVariantList &list) {
         for (const QVariant &v : list) {
             const QVariantMap m = v.toMap();
-            match(m.value(QStringLiteral("id")).toString(),
-                  m.value(QStringLiteral("name")).toString(),
-                  m.value(QStringLiteral("water")).toString());
+            const QString candidateId = m.value(QStringLiteral("id")).toString();
+            if (matches(candidateId)) {
+                pushRecord(hints, candidateId,
+                           m.value(QStringLiteral("name")).toString(),
+                           m.value(QStringLiteral("water")).toString());
+            }
         }
     };
-    scanList(m_recentStations);
-    scanList(m_favoriteStations);
-    scanList(m_visibleFavoriteRecords);
-    return found;
+    scanHints(m_recentStations);
+    scanHints(m_favoriteStations);
+    scanHints(m_visibleFavoriteRecords);
+
+    const auto resolved = wasserspiegel::resolve_station_metadata(
+        id.toStdString(),
+        constSlice<wasserspiegel::FfiRecentStation>(authoritative),
+        constSlice<wasserspiegel::FfiRecentStation>(hints));
+    if (resolved.empty())
+        return false;
+    canonicalId = rustString(resolved[0].id);
+    name = rustString(resolved[0].name);
+    water = rustString(resolved[0].water);
+    return true;
 }
 
 void AppController::reconcileStationMetadata(const QString &id, const QString &name,

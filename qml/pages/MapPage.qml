@@ -427,6 +427,25 @@ Page {
             }
 
             BackgroundItem {
+                visible: appController.stationMissing
+                width: parent.width
+                height: visible ? Theme.itemSizeSmall : 0
+                onClicked: pageStack.push(Qt.resolvedUrl("StationPickerPage.qml"))
+                Label {
+                    anchors {
+                        fill: parent
+                        leftMargin: Theme.horizontalPageMargin
+                        rightMargin: Theme.horizontalPageMargin
+                    }
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.highlightColor
+                    text: qsTr("Station not available - tap to choose a station")
+                }
+            }
+
+            BackgroundItem {
                 visible: appController.mapError !== "" && !appController.needsConfig
                 width: parent.width
                 height: visible ? Theme.itemSizeSmall : 0

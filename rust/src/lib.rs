@@ -325,6 +325,15 @@ mod ffi {
             catalog_loaded: bool,
         ) -> Vec<FfiStationSummary>;
 
+        /// Resolve canonical navigation metadata from authoritative metadata
+        /// and recent/favorite hints (0 or 1 item). Hints never change the ID
+        /// spelling.
+        fn resolve_station_metadata(
+            id: &str,
+            authoritative: &[FfiRecentStation],
+            hints: &[FfiRecentStation],
+        ) -> Vec<FfiRecentStation>;
+
         /// Merge last, recents, and favorites in order, dedupe
         /// case-insensitively, and cap at `limit`.
         fn merge_quick_access(
@@ -878,6 +887,19 @@ fn migrate_favorites(
     }
 }
 
+fn resolve_station_metadata(
+    id: &str,
+    authoritative: &[ffi::FfiRecentStation],
+    hints: &[ffi::FfiRecentStation],
+) -> Vec<ffi::FfiRecentStation> {
+    let authoritative_records: Vec<RecentStation> = authoritative.iter().map(Into::into).collect();
+    let hint_records: Vec<RecentStation> = hints.iter().map(Into::into).collect();
+    migration::resolve_station_metadata(id, &authoritative_records, &hint_records)
+        .map(|item| ffi::FfiRecentStation::from(&item))
+        .into_iter()
+        .collect()
+}
+
 fn resolve_legacy_station_id(
     id: &str,
     catalog: &[ffi::FfiStationSummary],
@@ -1073,6 +1095,31 @@ mod tests {
         assert!(ffi.upstream_same_water_station_id.is_empty());
         assert!(ffi.downstream_same_water_station_id.is_empty());
         assert!(ffi.from_cache);
+    }
+
+    #[test]
+    fn station_metadata_ffi_keeps_wire_id_for_hints_and_uses_authoritative_spelling() {
+        let hints = vec![ffi::FfiRecentStation {
+            id: "RHEIN-MANNHEIM".into(),
+            name: "OLD".into(),
+            water: "RHEIN".into(),
+        }];
+        let empty: Vec<ffi::FfiRecentStation> = Vec::new();
+        let resolved = resolve_station_metadata("rhein-mannheim", &empty, &hints);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].id, "rhein-mannheim");
+        assert_eq!(resolved[0].name, "OLD");
+
+        let authoritative = vec![ffi::FfiRecentStation {
+            id: "rhein-speyer".into(),
+            name: "SPEYER".into(),
+            water: "RHEIN".into(),
+        }];
+        let resolved = resolve_station_metadata("RHEIN-SPEYER", &authoritative, &hints);
+        assert_eq!(resolved.len(), 1);
+        assert_eq!(resolved[0].id, "rhein-speyer");
+        assert_eq!(resolved[0].name, "SPEYER");
+        assert!(resolve_station_metadata("rhein-other", &authoritative, &hints).is_empty());
     }
 
     #[test]
