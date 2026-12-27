@@ -2,14 +2,14 @@
 
 ### Requirement: Water search lists and filters catalog water names
 
-The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show all alphabetically when the query is empty, and filter live by trimmed Unicode-casefold substring matching while preserving exact catalog spelling and deterministic alphabetical order. Search filtering itself SHALL make no network requests.
+The app SHALL derive distinct non-empty trimmed water names from the cached station catalog, show a prompt until at least two trimmed characters are entered, and filter live by trimmed Unicode-casefold substring matching while preserving exact catalog spelling and deterministic alphabetical order. Search filtering itself SHALL make no network requests.
 
-#### Scenario: Empty query shows all distinct waters alphabetically
-- **WHEN** the water search page opens with a loaded catalog containing duplicate, blank, and mixed-case water entries
-- **THEN** blank names are ignored, exact duplicate trimmed names appear once, and all waters are listed alphabetically with their exact catalog spelling
+#### Scenario: Short query shows prompt instead of all waters
+- **WHEN** the water search page opens with no query and a loaded catalog containing duplicate, blank, and mixed-case water entries
+- **THEN** the page shows a prompt to type a water name with no result list and makes no network request
 
 #### Scenario: Live Unicode-aware substring filter
-- **WHEN** the user types a partial water name with different casing or folding (for example `strasse` for `Straße`, or `rhein`)
+- **WHEN** the user types at least 2 characters of a partial water name with different casing or folding (for example `strasse` for `Straße`, or `rhein`)
 - **THEN** matching waters appear alphabetically, non-matches are hidden, and the original exact catalog spelling is retained for selection; no network request is made while typing
 
 #### Scenario: No matches

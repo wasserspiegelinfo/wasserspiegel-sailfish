@@ -6,7 +6,7 @@ The map pull-down menu SHALL include a **Search water** item that opens water se
 
 #### Scenario: Open Search water from the map menu
 - **WHEN** the user pulls down the map menu and taps Search water
-- **THEN** the water search page opens with all catalog water names available, the map's selected station/recents/preview are unchanged, and Back returns to the same map state
+- **THEN** the water search page opens with its query-first prompt/catalog loading, the map's selected station/recents/preview are unchanged, and Back returns to the same map state
 
 #### Scenario: Search water menu item is accessible/localized
 - **WHEN** the map menu is shown in German or with assistive controls
