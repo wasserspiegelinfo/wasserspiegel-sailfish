@@ -1356,6 +1356,29 @@ mod tests {
     }
 
     #[test]
+    fn invalid_water_refresh_does_not_replace_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        cache
+            .store_water_overview(
+                "Rhein",
+                &sample_water_overview("Rhein"),
+                "https://api.example",
+            )
+            .unwrap();
+        let bad: crate::models::WaterOverviewResponse = serde_json::from_str(
+            r#"{"water":"DONAU","generated_at":"not-a-date","period":"P10D","unit":"cm","stations":[]}"#,
+        )
+        .unwrap();
+        assert!(crate::domain::WaterOverview::from_response(&bad, "Rhein", 1).is_err());
+        let loaded = cache
+            .load_water_overview("Rhein", "https://api.example")
+            .unwrap();
+        assert_eq!(loaded.water, "Rhein");
+        assert_eq!(loaded.stations.len(), 2);
+    }
+
+    #[test]
     fn failed_invalid_overview_refresh_does_not_replace_cache() {
         let tmp = tempfile::tempdir().unwrap();
         let cache = temp_cache(tmp.path());
