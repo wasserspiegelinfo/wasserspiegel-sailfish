@@ -183,6 +183,15 @@ Page {
         pageStack.push(Qt.resolvedUrl("DashboardPage.qml"))
     }
 
+    function openRiverView() {
+        if (!previewStation || (previewStation.water || "").trim() === "")
+            return
+        pageStack.push(Qt.resolvedUrl("RiverPage.qml"), {
+            requestedWater: previewStation.water,
+            returnToDashboard: false
+        })
+    }
+
     function commitStation(station) {
         if (!station)
             return
@@ -616,6 +625,11 @@ Page {
             width: parent.width
             height: visible ? mapGpsColumn.height + 2 * Theme.paddingMedium : 0
 
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.rgba("#0b1c30", 0.94)
+            }
+
             MouseArea {
                 anchors.fill: parent
             }
@@ -776,6 +790,11 @@ Page {
             width: parent.width
             height: visible ? cardColumn.height + 2 * Theme.paddingMedium : 0
 
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.rgba("#0b1c30", 0.94)
+            }
+
             MouseArea {
                 anchors.fill: parent
             }
@@ -799,9 +818,7 @@ Page {
                         font.bold: true
                         color: Theme.highlightColor
                         truncationMode: TruncationMode.Fade
-                        text: page.previewStation
-                              ? page.previewStation.name + " / " + page.previewStation.water
-                              : ""
+                        text: page.previewStation ? page.previewStation.name : ""
                     }
                     FavoriteButton {
                         id: cardFavoriteButton
@@ -869,12 +886,28 @@ Page {
                     text: page.previewStation ? page.cardDetailText(page.previewStation) : ""
                 }
 
-                Button {
+                Row {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    height: Theme.itemSizeSmall
-                    text: qsTr("Open details")
-                    enabled: page.previewStation !== null
-                    onClicked: page.openDetails()
+                    spacing: Theme.paddingMedium
+
+                    Button {
+                        height: Theme.itemSizeSmall
+                        width: Math.min(implicitWidth,
+                                        (cardColumn.width - parent.spacing) * 0.55)
+                        text: page.previewStation ? page.previewStation.water : ""
+                        Accessible.name: qsTr("River view") + ": "
+                                         + (page.previewStation ? page.previewStation.water : "")
+                        enabled: page.previewStation !== null
+                                 && (page.previewStation.water || "").trim() !== ""
+                        onClicked: page.openRiverView()
+                    }
+
+                    Button {
+                        height: Theme.itemSizeSmall
+                        text: qsTr("Open details")
+                        enabled: page.previewStation !== null
+                        onClicked: page.openDetails()
+                    }
                 }
             }
         }

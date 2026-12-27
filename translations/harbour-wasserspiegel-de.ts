@@ -259,6 +259,26 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - River view with stations ordered from origin to mouth
+</source>
+        <translation>  - Flussansicht mit Stationen vom Ursprung bis zur Mündung
+</translation>
+    </message>
+    <message>
+        <source>  - Open River view from the map station preview and station dashboard
+</source>
+        <translation>  - Flussansicht über Karten-Stationsvorschau und Stationsübersicht öffnen
+</translation>
+    </message>
+    <message>
+        <source>  - River status tally, offline cache, and header refresh button
+
+</source>
+        <translation>  - Fluss-Statusübersicht, Offline-Cache und Aktualisieren-Schaltfläche im Kopfbereich
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -297,6 +317,10 @@
     <message>
         <source>Station catalog was empty</source>
         <translation>Stationskatalog war leer</translation>
+    </message>
+    <message>
+        <source>API configuration is invalid or unavailable</source>
+        <translation>API-Konfiguration ist ungültig oder nicht verfügbar</translation>
     </message>
 </context>
 <context>
@@ -556,6 +580,10 @@
         <source>Downstream station</source>
         <translation>Flussabwärts</translation>
     </message>
+    <message>
+        <source>River view</source>
+        <translation>Flussansicht</translation>
+    </message>
 </context>
 <context>
     <name>FavoriteButton</name>
@@ -790,6 +818,125 @@
     <message>
         <source>Station not available - tap to choose a station</source>
         <translation>Station nicht verfügbar – zum Auswählen tippen</translation>
+    </message>
+    <message>
+        <source>River view</source>
+        <translation>Flussansicht</translation>
+    </message>
+</context>
+<context>
+    <name>RiverPage</name>
+    <message>
+        <source>Rising</source>
+        <translation>Steigend</translation>
+    </message>
+    <message>
+        <source>Falling</source>
+        <translation>Fallend</translation>
+    </message>
+    <message>
+        <source>Stable</source>
+        <translation>Stabil</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Unbekannt</translation>
+    </message>
+    <message>
+        <source>Near low</source>
+        <translation>Nahe Tiefststand</translation>
+    </message>
+    <message>
+        <source>Near high</source>
+        <translation>Nahe Höchststand</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>km –</source>
+        <translation>km –</translation>
+    </message>
+    <message>
+        <source>km %1</source>
+        <translation>km %1</translation>
+    </message>
+    <message>
+        <source>above NN</source>
+        <translation>über NN</translation>
+    </message>
+    <message>
+        <source>Stale</source>
+        <translation>Veraltet</translation>
+    </message>
+    <message>
+        <source>%1 active stations</source>
+        <translation>%1 aktive Stationen</translation>
+    </message>
+    <message>
+        <source>Updated %1</source>
+        <translation>Aktualisiert %1</translation>
+    </message>
+    <message>
+        <source>10 days</source>
+        <translation>10 Tage</translation>
+    </message>
+    <message>
+        <source>Offline · showing cached river data</source>
+        <translation>Offline · zwischengespeicherte Flussdaten</translation>
+    </message>
+    <message>
+        <source>Refresh failed · showing last river data</source>
+        <translation>Aktualisierung fehlgeschlagen · letzte Flussdaten</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Refresh river</source>
+        <translation>Fluss aktualisieren</translation>
+    </message>
+    <message>
+        <source>Force refresh the river overview</source>
+        <translation>Flussübersicht erzwungen aktualisieren</translation>
+    </message>
+    <message>
+        <source>Origin → Mouth</source>
+        <translation>Ursprung → Mündung</translation>
+    </message>
+    <message>
+        <source>Loading river…</source>
+        <translation>Fluss wird geladen…</translation>
+    </message>
+    <message>
+        <source>No active stations on this river</source>
+        <translation>Keine aktiven Stationen an diesem Fluss</translation>
+    </message>
+    <message>
+        <source>River not found</source>
+        <translation>Fluss nicht gefunden</translation>
+    </message>
+    <message>
+        <source>River view is unavailable on this API server</source>
+        <translation>Flussansicht ist auf diesem API-Server nicht verfügbar</translation>
+    </message>
+    <message>
+        <source>Could not load river</source>
+        <translation>Fluss konnte nicht geladen werden</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Cached data · older than one hour</source>
+        <translation>Zwischengespeicherte Daten · älter als eine Stunde</translation>
+    </message>
+    <message>
+        <source>24 h trend</source>
+        <translation>24-h-Trend</translation>
     </message>
 </context>
 <context>

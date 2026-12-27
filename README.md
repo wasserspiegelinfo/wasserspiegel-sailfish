@@ -14,6 +14,9 @@ catalog (slug IDs, nested nullable location, `external_ids`) and
 `GET /api/v1/stations/{id}/summary?period=P10D` returns the latest reading,
 1d/3d/7d trends, observation history, gauge characteristics
 (`characteristic_values`), and server-computed `navigation_state`.
+`GET /api/v1/waters/{water}/overview?period=P10D` returns one compact
+overview for a single waterway, with active stations ordered from origin to
+mouth.
 
 ## Architecture
 
@@ -28,9 +31,10 @@ catalog (slug IDs, nested nullable location, `external_ids`) and
 - `qml/` - Silica UI: map landing page (`MapPage.qml` + `components/MapView.qml`),
   offline Germany/river geometry (`data/germany-map.json`), dashboard with
   Canvas trend graph, `components/GaugeStaff.qml`, grouped reference values,
-  inline legend, station picker (client-side search), settings page, active
-  cover. `scripts/build_map_geometry.py` regenerates the bundled Natural
-  Earth + OpenStreetMap geometry manually (not run by qmake).
+  inline legend, river view (`RiverPage.qml`), station picker (client-side
+  search), settings page, active cover. `scripts/build_map_geometry.py`
+  regenerates the bundled Natural Earth + OpenStreetMap geometry manually
+  (not run by qmake).
 
 ## Getting started
 
@@ -275,8 +279,32 @@ new build). Then launch **Wasserspiegel** from the app grid.
    normal selection (saved last station, recent stations, cover, favorites
    state, quick access) in place, so Back still returns to the preserved map
    viewport/preview, and cached neighbor summaries work offline. Pull down for
-   Refresh / Change station / Settings.
-7. Add the app to the ambience/home screen cover to see the level at a
+   Refresh / Change station / Settings. A centered button labeled with the
+   selected river name (for example `NECKAR`) in the navigation row opens the
+   selected river without changing the selected station; the dashboard
+   header shows only the station name so long station names keep more room.
+7. Open **River view** from the map station preview or station dashboard via
+   the button labeled with the river name (preview/station titles show only
+   the station name) to see all active stations on that river ordered from
+   origin to mouth,
+   with a vertical river spine and trend-status-colored station circles,
+   current level/datum, API 24 h trend (`trend.p1d`, latest minus the prior
+   UTC day mean) labeled `24 h trend`, a header trend-status tally (with
+   trend/level/range statuses also available in row accessibility
+   descriptions), and generated time/freshness kept distinct from station
+   measurement timestamps. The view is cache-first per API base and exact
+   requested water, refreshes only when missing/stale after one hour, and
+   has both a visible header refresh button and pull-down Refresh to force a
+   fetch. It shows page-local loading/empty/no-active-stations/not-found/
+   config/error states, preserves cached rows on failed refresh with a
+   cached/offline notice, and never fetches station summaries until a row is
+   opened. Selecting a row commits the station through the normal selection
+   flow (updating saved/recents/favorites/quick access/cover): from the map
+   it pushes the dashboard so Back returns to River view; from a dashboard
+   it pops back to that dashboard updated in place. Each River page restores
+   its own requested river when reactivated, while hidden pages ignore app
+   foreground resume events.
+8. Add the app to the ambience/home screen cover to see the level at a
    glance. While the cover is active, a Sailfish `Nemo.KeepAlive`
    `BackgroundJob` schedules the selected station's summary refresh in
    15-minute system-aligned slots (nominal ~96 slots/day; slots skip when
@@ -291,7 +319,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    rule. The cover sync button still
    refreshes manually without opening the app, and no additional Sailjail
    permissions are required.
-8. Map geometry and a static PEGELONLINE station-location snapshot are
+9. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city
    orientation labels and river names shown when zoomed in),
@@ -302,7 +330,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    `pkgconfig(Qt5Positioning)`), with only the `Location` Sailjail
    permission. Shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
-9. The live combined service still reports v0.3.0 via `/healthz`, but newer
+10. The live combined service still reports v0.3.0 via `/healthz`, but newer
    additive fields are deployed (unified `datum`/Normalnull and main-flow
    navigation links; for example `rhein-mannheim` reports upstream
    `rhein-speyer` and downstream `rhein-worms`). Check the response fields,
@@ -499,10 +527,26 @@ rpm --import keyfile.gpg
   placeholders. A summary may also omit/null `characteristic_values` or
   `navigation_state`; the dashboard then hides gauge/reference markers or
   shows Unknown while keeping the graph/legend usable.
+- `GET /api/v1/waters/{water}/overview?period=P10D` returns canonical
+  `water`, `generated_at`, `period`, `unit: "cm"`, and active stations in
+  origin-to-mouth order using the compact map-overview station/status shape.
+  The client percent-encodes the water as one path segment, validates the
+  canonical echo with Unicode case folding (e.g. `STRASSE` ↔ `Straße`),
+  requires period `P10D`, unit `cm`, active rows with valid station IDs
+  matching the canonical water, and preserves exact API order. The cache is
+  versioned and scoped by normalized API base plus exact trimmed requested
+  water (case-sensitive, so `Rhein` and `RHEIN` never merge); corrupt,
+  mismatched, or other-base/request entries are misses and failed/invalid
+  refreshes preserve existing cache. Its cache commit happens on the main
+  thread only after the request generation, requested water, and normalized
+  API base still match. HTTP 404 `water not found` maps to `not_found`
+  without clearing the selected station or setting global `needsConfig`;
+  `route not found` stays a page-local configuration error and `station not
+  found` remains station-specific.
 - Error envelopes are `{"error": "..."}`; the client distinguishes genuine
-  `station not found` 404s from `route not found` 404s, maps `429` to rate
-  limiting, `400` to invalid requests, and exposes stable error kinds to
-  the C++ controller.
+  `station not found` 404s from `route not found` 404s using exact entity
+  prefixes (not substring matching), maps `429` to rate limiting, `400` to
+  invalid requests, and exposes stable error kinds to the C++ controller.
 - Legacy UUID station selections migrate via `external_ids`; the summary
   endpoint is never called with an unmigrated UUID.
 - Background cover refresh uses the Harbour-allowed `Nemo.KeepAlive 1.2`

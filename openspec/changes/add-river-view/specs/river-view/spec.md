@@ -22,19 +22,19 @@ The app SHALL provide a dedicated River view page for one waterway that loads `G
 
 ### Requirement: River view displays compact station status from the API
 
-Each station row SHALL show the station name, finite km, latest level/unit/datum, API 24 h trend (`p1d`, latest minus prior UTC day mean), and the API's trend/level/range statuses using symbols/text as well as color, with explicit unavailable placeholders for missing values and no local status recomputation.
+Each station row SHALL show the station name, finite km, a plain trend-status-colored rail circle matching the header tally colors, latest level/unit/datum, and API 24 h trend (`p1d`, latest minus prior UTC day mean) with the `24 h trend` label under the station name to the left of the signed change value, with explicit unavailable placeholders for missing values, no local status recomputation, and no separate visual status text line.
 
 #### Scenario: Full station row renders
-- **WHEN** a river station has latest value, finite km, API `p1d` trend, datum, and all three API statuses
-- **THEN** the row shows station name, km, rounded level/unit with datum qualifier (`above NN` only for recognized non-gauge datum), signed API 24 h trend delta, and trend/level/range status text/symbols matching the API
+- **WHEN** a river station has latest value, finite km, API `p1d` trend, `trend_status`, and datum
+- **THEN** the row shows station name and right-aligned level on the first line, `24 h trend` under the station name to the left of the signed API delta on the second line, km and a circle colored by the API `trend_status` matching the header tally (neutral/unknown when unavailable)
 
 #### Scenario: Sparse or missing station values remain neutral
-- **WHEN** a river station has `latest: null`, missing trends, missing km, or unknown statuses
-- **THEN** the affected row fields show unavailable/neutral placeholders and the station remains listed at its API position
+- **WHEN** a river station has `latest: null`, missing trends, or missing km
+- **THEN** the affected row fields/circle show unavailable/neutral placeholders and the station remains listed at its API position
 
-#### Scenario: Statuses are not conveyed by color alone
-- **WHEN** a station row renders rising/falling/stable/near-low/near-high/normal/unknown states
-- **THEN** each state includes a distinguishable symbol or text label and readable contrast in the active Sailfish theme
+#### Scenario: Status meaning stays accessible without visual clutter
+- **WHEN** a station row is rendered or inspected with assistive controls
+- **THEN** a compact right-aligned combined legend/tally labels the colored circles Rising/Stable/Falling/Unknown with counts, the `Origin → Mouth` direction label sits on its own line below (leaving room for a future order-swap affordance), the API trend/level/range statuses remain available from the header tally and the row's accessible description, the status color is supplemental to the signed numeric delta and text, and contrast remains readable in both Sailfish themes
 
 #### Scenario: Rail endpoints do not claim the last gauge is at the mouth
 - **WHEN** the API returns ordered stations ending with a gauge upstream of the river mouth, or active stations with missing/non-finite km sorted last

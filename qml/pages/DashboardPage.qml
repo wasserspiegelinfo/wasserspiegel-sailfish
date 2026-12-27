@@ -300,34 +300,7 @@ Page {
 
             Item {
                 width: parent.width
-                height: Math.max(dashboardHeader.height, dashboardFavorite.height)
-
-                PageHeader {
-                    id: dashboardHeader
-                    width: parent.width - (dashboardFavorite.visible
-                                           ? dashboardFavorite.width : 0)
-                    title: appController.stationName !== ""
-                           ? (appController.stationName + " / " + appController.water)
-                           : qsTr("Wasserspiegel")
-                }
-
-                FavoriteButton {
-                    id: dashboardFavorite
-                    anchors {
-                        right: parent.right
-                        rightMargin: Theme.horizontalPageMargin
-                        verticalCenter: parent.verticalCenter
-                    }
-                    width: Theme.itemSizeMedium
-                    height: Theme.itemSizeMedium
-                    visible: appController.hasStation && !appController.legacySelectionPending
-                    favorite: appController.favoriteIds.indexOf(
-                                  (appController.stationId || "").toLowerCase()) !== -1
-                    onClicked: appController.toggleFavorite(
-                                   appController.stationId,
-                                   appController.stationName,
-                                   appController.water)
-                }
+                height: dashboardHeader.topMargin
             }
 
             Item {
@@ -385,6 +358,56 @@ Page {
                     }
                     onClicked: appController.moveToAdjacentStation(
                                    appController.downstreamStationId)
+                }
+
+                Button {
+                    id: riverButton
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 2 * Theme.itemSizeMedium
+                                    - 2 * Theme.horizontalPageMargin,
+                                    Theme.itemSizeLarge * 2.2)
+                    height: Theme.itemSizeSmall
+                    text: appController.water
+                    Accessible.name: qsTr("River view") + ": " + appController.water
+                    visible: appController.water.trim() !== ""
+                             && !appController.legacySelectionPending
+                    enabled: visible && appController.stationId !== ""
+                    onClicked: pageStack.push(Qt.resolvedUrl("RiverPage.qml"), {
+                        requestedWater: appController.water,
+                        returnToDashboard: true
+                    })
+                }
+            }
+
+            Item {
+                width: parent.width
+                height: Math.max(dashboardHeader.height, dashboardFavorite.height)
+
+                PageHeader {
+                    id: dashboardHeader
+                    width: parent.width - (dashboardFavorite.visible
+                                           ? dashboardFavorite.width : 0)
+                    title: appController.stationName !== ""
+                           ? appController.stationName
+                           : qsTr("Wasserspiegel")
+                }
+
+                FavoriteButton {
+                    id: dashboardFavorite
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.horizontalPageMargin
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Theme.itemSizeMedium
+                    height: Theme.itemSizeMedium
+                    visible: appController.hasStation && !appController.legacySelectionPending
+                    favorite: appController.favoriteIds.indexOf(
+                                  (appController.stationId || "").toLowerCase()) !== -1
+                    onClicked: appController.toggleFavorite(
+                                   appController.stationId,
+                                   appController.stationName,
+                                   appController.water)
                 }
             }
 

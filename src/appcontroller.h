@@ -84,6 +84,19 @@ class AppController : public QObject
     Q_PROPERTY(QString mapError READ mapError NOTIFY mapErrorChanged)
     Q_PROPERTY(QString mapErrorKind READ mapErrorKind NOTIFY mapErrorChanged)
 
+    // river view overview
+    Q_PROPERTY(QString riverRequestedWater READ riverRequestedWater NOTIFY riverChanged)
+    Q_PROPERTY(QString riverWater READ riverWater NOTIFY riverChanged)
+    Q_PROPERTY(QVariantList riverStations READ riverStations NOTIFY riverChanged)
+    Q_PROPERTY(bool riverLoading READ riverLoading NOTIFY riverLoadingChanged)
+    Q_PROPERTY(bool riverFromCache READ riverFromCache NOTIFY riverChanged)
+    Q_PROPERTY(QString riverFreshnessState READ riverFreshnessState NOTIFY riverChanged)
+    Q_PROPERTY(qint64 riverGeneratedAtMs READ riverGeneratedAtMs NOTIFY riverChanged)
+    Q_PROPERTY(qint64 riverFetchedAtMs READ riverFetchedAtMs NOTIFY riverChanged)
+    Q_PROPERTY(QString riverError READ riverError NOTIFY riverErrorChanged)
+    Q_PROPERTY(QString riverErrorKind READ riverErrorKind NOTIFY riverErrorChanged)
+    Q_PROPERTY(bool riverHasData READ riverHasData NOTIFY riverChanged)
+
     // GPS nearby-station lookup (owner-scoped)
     Q_PROPERTY(QString locationOwner READ locationOwner NOTIFY locationOwnerChanged)
     Q_PROPERTY(bool mapLocationLocating READ mapLocationLocating NOTIFY mapLocationChanged)
@@ -134,6 +147,8 @@ public:
     Q_INVOKABLE void onMapOpened();
     Q_INVOKABLE void onMapActivated();
     Q_INVOKABLE void reloadMapOverview();
+    Q_INVOKABLE void openRiverView(const QString &water);
+    Q_INVOKABLE void refreshRiverView();
     Q_INVOKABLE QVariantMap findNearestMapStation(double lat, double lon);
     Q_INVOKABLE void setBundledMapStations(const QVariantList &stations);
     Q_INVOKABLE void setBundledStationsLoading();
@@ -193,6 +208,17 @@ public:
     qint64 mapFetchedAtMs() const { return m_mapFetchedAtMs; }
     QString mapError() const { return m_mapError; }
     QString mapErrorKind() const { return m_mapErrorKind; }
+    QString riverRequestedWater() const { return m_riverRequestedWater; }
+    QString riverWater() const { return m_riverWater; }
+    QVariantList riverStations() const { return m_riverStations; }
+    bool riverLoading() const { return m_riverLoading; }
+    bool riverFromCache() const { return m_riverFromCache; }
+    QString riverFreshnessState() const { return m_riverFreshnessState; }
+    qint64 riverGeneratedAtMs() const { return m_riverGeneratedAtMs; }
+    qint64 riverFetchedAtMs() const { return m_riverFetchedAtMs; }
+    QString riverError() const { return m_riverError; }
+    QString riverErrorKind() const { return m_riverErrorKind; }
+    bool riverHasData() const { return m_riverHasData; }
     QString locationOwner() const { return m_locationOwner; }
     bool mapLocationLocating() const { return m_mapLocationLocating; }
     bool mapLocationRefining() const { return m_mapLocationRefining; }
@@ -245,6 +271,9 @@ signals:
     void mapOverviewChanged();
     void mapLoadingChanged();
     void mapErrorChanged();
+    void riverChanged();
+    void riverLoadingChanged();
+    void riverErrorChanged();
     void mapLocationChanged();
     void pickerLocationChanged();
     void locationOwnerChanged();
@@ -286,7 +315,15 @@ private:
     void resetMapStateForClientChange();
     void resetLocationState();
     bool refreshMapFreshnessState();
-    QVariantList mapStationDataToVariantList() const;
+    QVariantList mapStationDataToVariantList(
+        const std::vector<wasserspiegel::FfiMapStation> &data) const;
+    void clearRiverState();
+    void resetRiverStateForClientChange();
+    void loadCachedRiverOverview();
+    void applyRiverOverview(const wasserspiegel::FfiWaterOverview &overview, bool fromCache);
+    void fetchRiverOverview();
+    void maybeRefreshRiverOverview();
+    bool refreshRiverFreshnessState();
     void releasePositionSource();
     void handleLocationDeadline(quint64 generation);
     void onPositionUpdated(quint64 generation, double latitude, double longitude,
@@ -400,6 +437,21 @@ private:
     QString m_mapError;
     QString m_mapErrorKind;
     quint64 m_mapRequestGeneration = 0;
+
+    std::vector<wasserspiegel::FfiMapStation> m_riverStationData;
+    QVariantList m_riverStations;
+    QString m_riverRequestedWater;
+    QString m_riverWater;
+    bool m_riverHasData = false;
+    bool m_riverLoading = false;
+    bool m_riverFromCache = false;
+    bool m_riverRefreshFailed = false;
+    QString m_riverFreshnessState = QStringLiteral("stale");
+    qint64 m_riverGeneratedAtMs = 0;
+    qint64 m_riverFetchedAtMs = 0;
+    QString m_riverError;
+    QString m_riverErrorKind;
+    quint64 m_riverRequestGeneration = 0;
 
     // GPS nearby-station lookup state (owner-scoped results)
     QGeoPositionInfoSource *m_positionSource = nullptr;

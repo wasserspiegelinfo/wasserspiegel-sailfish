@@ -16,6 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", features = ["json"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+unicode-casefold = "0.2"
 
 [build-dependencies]
 cxx-build = "1"

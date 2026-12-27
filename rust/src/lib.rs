@@ -14,7 +14,9 @@ pub mod models;
 
 use cache::Cache;
 use client::Client;
-use domain::{MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary};
+use domain::{
+    MapOverview, MapStation, MeasurementPoint, StationMetrics, StationSummary, WaterOverview,
+};
 use error::{CoreError, CoreResult};
 use migration::{MigrationState, RecentStation};
 use models::{ExternalId, NavigationState, StationCharacteristic};
@@ -166,6 +168,16 @@ mod ffi {
         pub stations: Vec<FfiMapStation>,
     }
 
+    struct FfiWaterOverview {
+        pub water: String,
+        pub generated_at_ms: i64,
+        pub fetched_at_ms: i64,
+        pub period: String,
+        pub unit: String,
+        pub from_cache: bool,
+        pub stations: Vec<FfiMapStation>,
+    }
+
     struct FfiNearestMapStation {
         pub id: String,
         pub name: String,
@@ -223,6 +235,23 @@ mod ffi {
 
         /// Last cached map overview for the configured API base (offline path).
         fn load_cached_map_overview(self: &CoreClient) -> Result<FfiMapOverview>;
+
+        /// GET /api/v1/waters/{water}/overview?period=P10D; does not write cache.
+        fn fetch_water_overview(self: &CoreClient, water: &str) -> Result<FfiWaterOverview>;
+
+        /// Persist a previously fetched validated water overview in the
+        /// base+exact-request-scoped cache (best-effort).
+        fn store_water_overview(
+            self: &CoreClient,
+            requested_water: &str,
+            overview: &FfiWaterOverview,
+        );
+
+        /// Last cached water overview for the configured base/exact request.
+        fn load_cached_water_overview(
+            self: &CoreClient,
+            requested_water: &str,
+        ) -> Result<FfiWaterOverview>;
 
         /// Lightweight total station count for connection tests.
         fn fetch_station_count(self: &CoreClient) -> Result<i64>;
@@ -573,6 +602,65 @@ fn map_overview_to_ffi(overview: &MapOverview, from_cache: bool) -> ffi::FfiMapO
     }
 }
 
+fn water_overview_to_ffi(overview: &WaterOverview, from_cache: bool) -> ffi::FfiWaterOverview {
+    ffi::FfiWaterOverview {
+        water: overview.water.clone(),
+        generated_at_ms: overview.generated_at_ms,
+        fetched_at_ms: overview.fetched_at_ms,
+        period: overview.period.clone(),
+        unit: overview.unit.clone(),
+        from_cache,
+        stations: overview.stations.iter().map(Into::into).collect(),
+    }
+}
+
+impl From<&ffi::FfiMapStation> for MapStation {
+    fn from(s: &ffi::FfiMapStation) -> Self {
+        MapStation {
+            id: s.id.clone(),
+            name: s.name.clone(),
+            water: s.water.clone(),
+            km: s.km,
+            latitude: s.latitude,
+            longitude: s.longitude,
+            is_active: s.is_active,
+            is_collectable: s.is_collectable,
+            is_stale: s.is_stale,
+            datum: s.datum.clone(),
+            has_latest: s.has_latest,
+            latest_value: s.latest_value,
+            measured_at_ms: s.measured_at_ms,
+            unit: s.unit.clone(),
+            change_1day: s.change_1day,
+            change_3day: s.change_3day,
+            change_7day: s.change_7day,
+            has_stats: s.has_stats,
+            stats_min: s.stats_min,
+            stats_max: s.stats_max,
+            stats_start_ms: s.stats_start_ms,
+            stats_end_ms: s.stats_end_ms,
+            stats_observation_count: s.stats_observation_count,
+            trend_status: s.trend_status.clone(),
+            level_status: s.level_status.clone(),
+            range_status: s.range_status.clone(),
+            marker_state: s.marker_state.clone(),
+        }
+    }
+}
+
+impl From<&ffi::FfiWaterOverview> for WaterOverview {
+    fn from(overview: &ffi::FfiWaterOverview) -> Self {
+        WaterOverview {
+            water: overview.water.clone(),
+            generated_at_ms: overview.generated_at_ms,
+            fetched_at_ms: overview.fetched_at_ms,
+            period: overview.period.clone(),
+            unit: overview.unit.clone(),
+            stations: overview.stations.iter().map(Into::into).collect(),
+        }
+    }
+}
+
 impl StationMetrics {
     fn into_ffi(self, from_cache: bool) -> ffi::FfiStationMetrics {
         ffi::FfiStationMetrics {
@@ -699,6 +787,32 @@ impl CoreClient {
         let api_base = read_client(&self.client).api_base().to_string();
         let overview = self.cache.load_map_overview(&api_base)?;
         Ok(map_overview_to_ffi(&overview, true))
+    }
+
+    fn fetch_water_overview(&self, water: &str) -> CoreResult<ffi::FfiWaterOverview> {
+        let client = read_client(&self.client);
+        let overview = client.fetch_water_overview(water)?;
+        Ok(water_overview_to_ffi(&overview, false))
+    }
+
+    fn store_water_overview(&self, requested_water: &str, overview: &ffi::FfiWaterOverview) {
+        let api_base = read_client(&self.client).api_base().to_string();
+        let overview = WaterOverview::from(overview);
+        if let Err(e) = self
+            .cache
+            .store_water_overview(requested_water, &overview, &api_base)
+        {
+            log_cache_failure("water overview", &e);
+        }
+    }
+
+    fn load_cached_water_overview(
+        &self,
+        requested_water: &str,
+    ) -> CoreResult<ffi::FfiWaterOverview> {
+        let api_base = read_client(&self.client).api_base().to_string();
+        let overview = self.cache.load_water_overview(requested_water, &api_base)?;
+        Ok(water_overview_to_ffi(&overview, true))
     }
 }
 

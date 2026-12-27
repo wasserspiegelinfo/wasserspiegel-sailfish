@@ -1378,11 +1378,12 @@ void AppController::setStationMissing(bool value)
 
 // ---- map overview ----
 
-QVariantList AppController::mapStationDataToVariantList() const
+QVariantList AppController::mapStationDataToVariantList(
+    const std::vector<wasserspiegel::FfiMapStation> &data) const
 {
     QVariantList out;
-    out.reserve(static_cast<int>(m_mapStationData.size()));
-    for (const auto &s : m_mapStationData) {
+    out.reserve(static_cast<int>(data.size()));
+    for (const auto &s : data) {
         QVariantMap item;
         item.insert(QStringLiteral("id"), rustString(s.id));
         item.insert(QStringLiteral("name"), rustString(s.name));
@@ -1446,7 +1447,7 @@ void AppController::applyMapOverview(const wasserspiegel::FfiMapOverview &overvi
     m_mapGeneratedAtMs = overview.generated_at_ms;
     m_mapFetchedAtMs = overview.fetched_at_ms;
     m_mapStationData.assign(overview.stations.begin(), overview.stations.end());
-    m_mapStations = mapStationDataToVariantList();
+    m_mapStations = mapStationDataToVariantList(m_mapStationData);
     if (m_mapError != QString() || m_mapErrorKind != QString()) {
         m_mapError.clear();
         m_mapErrorKind.clear();
@@ -1489,7 +1490,7 @@ void AppController::rebuildFallbackMapStations()
         emit mapOverviewChanged();
         return;
     }
-    m_mapStations = mapStationDataToVariantList();
+    m_mapStations = mapStationDataToVariantList(m_mapStationData);
     m_mapUsingCatalogFallback = true;
     m_mapHasOverview = false;
     m_mapFromCache = false;
@@ -1528,10 +1529,11 @@ void AppController::resetMapStateForClientChange()
         m_mapStationData = m_bundledMapStationData;
     else
         m_mapStationData.clear();
-    m_mapStations = mapStationDataToVariantList();
+    m_mapStations = mapStationDataToVariantList(m_mapStationData);
     refreshMapFreshnessState();
     emit mapErrorChanged();
     emit mapOverviewChanged();
+    resetRiverStateForClientChange();
     refreshFavoriteAvailability();
 }
 
@@ -1596,7 +1598,7 @@ void AppController::setBundledMapStations(const QVariantList &stations)
     if (!m_mapHasOverview && !m_mapUsingCatalogFallback
         && m_mapStationData.empty() && !m_bundledMapStationData.empty()) {
         m_mapStationData = m_bundledMapStationData;
-        m_mapStations = mapStationDataToVariantList();
+        m_mapStations = mapStationDataToVariantList(m_mapStationData);
         refreshMapFreshnessState();
         emit mapOverviewChanged();
     }
@@ -1726,6 +1728,217 @@ QVariantMap AppController::findNearestMapStation(double lat, double lon)
     out.insert(QStringLiteral("water"), rustString(s.water));
     out.insert(QStringLiteral("distanceKm"), s.distance_km);
     return out;
+}
+
+// ---- river overview ----
+
+void AppController::clearRiverState()
+{
+    m_riverStationData.clear();
+    m_riverStations.clear();
+    m_riverHasData = false;
+    m_riverFromCache = false;
+    m_riverRefreshFailed = false;
+    m_riverGeneratedAtMs = 0;
+    m_riverFetchedAtMs = 0;
+    m_riverFreshnessState = QStringLiteral("stale");
+    const bool errorChanged = !m_riverError.isEmpty() || !m_riverErrorKind.isEmpty();
+    m_riverError.clear();
+    m_riverErrorKind.clear();
+    if (errorChanged)
+        emit riverErrorChanged();
+    emit riverChanged();
+}
+
+void AppController::resetRiverStateForClientChange()
+{
+    ++m_riverRequestGeneration;
+    if (m_riverLoading) {
+        m_riverLoading = false;
+        emit riverLoadingChanged();
+    }
+    m_riverRequestedWater.clear();
+    m_riverWater.clear();
+    clearRiverState();
+}
+
+bool AppController::refreshRiverFreshnessState()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QString next;
+    if (m_riverHasData) {
+        next = rustString(wasserspiegel::map_freshness_state(
+            m_riverFetchedAtMs, now, m_riverRefreshFailed));
+    } else {
+        next = m_riverRefreshFailed ? QStringLiteral("failed") : QStringLiteral("stale");
+    }
+    if (next == m_riverFreshnessState)
+        return false;
+    m_riverFreshnessState = next;
+    return true;
+}
+
+void AppController::applyRiverOverview(
+    const wasserspiegel::FfiWaterOverview &overview, bool fromCache)
+{
+    m_riverWater = rustString(overview.water);
+    m_riverHasData = true;
+    m_riverFromCache = fromCache;
+    m_riverRefreshFailed = false;
+    m_riverGeneratedAtMs = overview.generated_at_ms;
+    m_riverFetchedAtMs = overview.fetched_at_ms;
+    m_riverStationData.assign(overview.stations.begin(), overview.stations.end());
+    m_riverStations = mapStationDataToVariantList(m_riverStationData);
+    const bool errorChanged = !m_riverError.isEmpty() || !m_riverErrorKind.isEmpty();
+    m_riverError.clear();
+    m_riverErrorKind.clear();
+    refreshRiverFreshnessState();
+    if (errorChanged)
+        emit riverErrorChanged();
+    emit riverChanged();
+}
+
+void AppController::loadCachedRiverOverview()
+{
+    if (!m_clientReady || m_riverRequestedWater.isEmpty() || m_riverHasData)
+        return;
+    try {
+        const auto overview = m_client->box->load_cached_water_overview(
+            m_riverRequestedWater.toStdString());
+        applyRiverOverview(overview, true);
+    } catch (const rust::Error &) {
+        // Cache miss: a fresh fetch will populate the river.
+    }
+}
+
+void AppController::openRiverView(const QString &water)
+{
+    const QString key = water.trimmed();
+    if (key.isEmpty())
+        return;
+
+    if (!m_clientReady) {
+        if (key != m_riverRequestedWater) {
+            clearRiverState();
+            m_riverRequestedWater = key;
+            m_riverWater = key;
+        }
+        m_riverError = tr("API configuration is invalid or unavailable");
+        m_riverErrorKind = QStringLiteral("config");
+        m_riverRefreshFailed = true;
+        m_riverFreshnessState = QStringLiteral("failed");
+        emit riverErrorChanged();
+        emit riverChanged();
+        return;
+    }
+
+    const bool waterChanged = key != m_riverRequestedWater;
+    if (waterChanged) {
+        ++m_riverRequestGeneration;
+        if (m_riverLoading) {
+            m_riverLoading = false;
+            emit riverLoadingChanged();
+        }
+        clearRiverState();
+        m_riverRequestedWater = key;
+        m_riverWater = key;
+        emit riverChanged();
+    }
+
+    loadCachedRiverOverview();
+    maybeRefreshRiverOverview();
+}
+
+void AppController::refreshRiverView()
+{
+    if (!m_clientReady || m_riverLoading || m_riverRequestedWater.isEmpty())
+        return;
+    fetchRiverOverview();
+}
+
+void AppController::maybeRefreshRiverOverview()
+{
+    if (!m_clientReady || m_riverLoading || m_riverRequestedWater.isEmpty())
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const bool stale = !m_riverHasData
+        || wasserspiegel::map_overview_needs_refresh(m_riverFetchedAtMs, now);
+    if (refreshRiverFreshnessState())
+        emit riverChanged();
+    if (stale)
+        fetchRiverOverview();
+}
+
+void AppController::fetchRiverOverview()
+{
+    if (!m_clientReady || m_riverLoading || m_riverRequestedWater.isEmpty())
+        return;
+
+    m_riverLoading = true;
+    emit riverLoadingChanged();
+
+    const quint64 generation = ++m_riverRequestGeneration;
+    const QString requested = m_riverRequestedWater;
+    const auto clientHolder = m_client;
+    const QString capturedBase = rustString(clientHolder->box->api_base());
+    const QPointer<AppController> guard(this);
+
+    QtConcurrent::run([clientHolder, guard, generation, requested, capturedBase]() {
+        auto *client = &*clientHolder->box;
+        std::shared_ptr<wasserspiegel::FfiWaterOverview> overview;
+        QString error;
+        QString kind;
+        try {
+            overview = std::make_shared<wasserspiegel::FfiWaterOverview>(
+                client->fetch_water_overview(requested.toStdString()));
+        } catch (const rust::Error &e) {
+            error = rustErrorMessage(e);
+            kind = rustErrorKind(e);
+        } catch (const std::exception &e) {
+            error = QString::fromUtf8(e.what());
+            kind = QStringLiteral("unknown");
+        }
+
+        if (guard.isNull())
+            return;
+        QTimer::singleShot(0, guard, [guard, overview, error, kind, generation,
+                                      requested, capturedBase, clientHolder]() {
+            if (generation != guard->m_riverRequestGeneration)
+                return;
+            if (guard->m_riverRequestedWater != requested)
+                return;
+            if (!guard->m_clientReady || !guard->m_client)
+                return;
+            const QString currentBase = rustString(guard->m_client->box->api_base());
+            if (currentBase != capturedBase)
+                return;
+
+            if (overview) {
+                guard->applyRiverOverview(*overview, false);
+                clientHolder->box->store_water_overview(
+                    requested.toStdString(), *overview);
+                if (guard->m_riverLoading) {
+                    guard->m_riverLoading = false;
+                    emit guard->riverLoadingChanged();
+                }
+                return;
+            }
+
+            guard->m_riverError = error;
+            guard->m_riverErrorKind = kind;
+            guard->m_riverRefreshFailed = true;
+            if (guard->m_riverHasData)
+                guard->refreshRiverFreshnessState();
+            else
+                guard->m_riverFreshnessState = QStringLiteral("failed");
+            if (guard->m_riverLoading) {
+                guard->m_riverLoading = false;
+                emit guard->riverLoadingChanged();
+            }
+            emit guard->riverErrorChanged();
+            emit guard->riverChanged();
+        });
+    });
 }
 
 QString AppController::logText() const

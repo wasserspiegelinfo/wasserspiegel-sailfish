@@ -8,9 +8,12 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::time::Duration;
 
-use crate::domain::{MapOverview, StationMetrics, StationSummary};
+use crate::domain::{MapOverview, StationMetrics, StationSummary, WaterOverview};
 use crate::error::{CoreError, CoreResult};
-use crate::models::{ApiError, MapOverviewResponse, StationListResponse, StationSummaryResponse};
+use crate::models::{
+    ApiError, MapOverviewResponse, StationListResponse, StationSummaryResponse,
+    WaterOverviewResponse,
+};
 
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub const GLOBAL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -85,6 +88,15 @@ impl Client {
         let response: MapOverviewResponse = self.get_json(&url)?;
         let now_ms = chrono::Utc::now().timestamp_millis();
         MapOverview::from_response(&response, now_ms)
+    }
+
+    /// GET /api/v1/waters/{water}/overview?period=P10D; does not write cache.
+    pub fn fetch_water_overview(&self, water: &str) -> CoreResult<WaterOverview> {
+        let requested = validate_water(water)?;
+        let url = water_overview_url(&self.api_base, requested);
+        let response: WaterOverviewResponse = self.get_json(&url)?;
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        WaterOverview::from_response(&response, requested, now_ms)
     }
 
     fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> CoreResult<T> {
@@ -200,9 +212,46 @@ fn map_overview_url(api_base: &str) -> String {
     format!("{api_base}/api/v1/map/overview?period=P90D")
 }
 
+fn validate_water(water: &str) -> CoreResult<&str> {
+    let trimmed = water.trim();
+    if trimmed.is_empty() || trimmed == "." || trimmed == ".." {
+        return Err(CoreError::InvalidRequest("water name is invalid".into()));
+    }
+    Ok(trimmed)
+}
+
+fn percent_encode_path_segment(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.as_bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(*byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn water_overview_url(api_base: &str, water: &str) -> String {
+    format!(
+        "{api_base}/api/v1/waters/{}/overview?period=P10D",
+        percent_encode_path_segment(water.trim())
+    )
+}
+
+fn is_error_entity(msg: &str, entity: &str) -> bool {
+    let msg = msg.trim().to_ascii_lowercase();
+    if msg == entity {
+        return true;
+    }
+    msg.strip_prefix(entity)
+        .is_some_and(|rest| rest.starts_with(':') || rest.starts_with(' '))
+}
+
 /// Map an HTTP error response into a stable error category. Uses the
-/// status code and, for 404, distinguishes a genuine missing station from
-/// a missing route caused by a wrong base URL.
+/// status code and, for 404, distinguishes a genuine missing station/water
+/// from a missing route caused by a wrong base URL using exact entity
+/// prefixes rather than substrings anywhere in the message.
 pub(crate) fn map_error(status: u16, body: &str) -> CoreError {
     let api_msg = serde_json::from_str::<ApiError>(body)
         .ok()
@@ -218,13 +267,14 @@ pub(crate) fn map_error(status: u16, body: &str) -> CoreError {
         401 | 403 => CoreError::Auth(api_msg.unwrap_or_else(|| format!("HTTP {status}"))),
         404 => {
             let msg = api_msg.unwrap_or_else(|| format!("HTTP {status}"));
-            let lower = msg.to_ascii_lowercase();
-            if lower.contains("route not found") {
+            if is_error_entity(&msg, "route not found") {
                 CoreError::Config(format!(
                     "API route not found - check the API base URL ({msg})"
                 ))
-            } else if lower.contains("station not found") {
+            } else if is_error_entity(&msg, "station not found") {
                 CoreError::StationNotFound(msg)
+            } else if is_error_entity(&msg, "water not found") {
+                CoreError::NotFound(msg)
             } else {
                 CoreError::Server(status, msg)
             }
@@ -360,6 +410,17 @@ mod tests {
             map_overview_url(base),
             "https://api.wasserspiegel.info/api/v1/map/overview?period=P90D"
         );
+        assert_eq!(
+            water_overview_url(base, "Weiße Elster/Rhein?"),
+            "https://api.wasserspiegel.info/api/v1/waters/Wei%C3%9Fe%20Elster%2FRhein%3F/overview?period=P10D"
+        );
+        assert_eq!(
+            water_overview_url(base, "  Rhein  "),
+            "https://api.wasserspiegel.info/api/v1/waters/Rhein/overview?period=P10D"
+        );
+        assert!(validate_water(".").is_err());
+        assert!(validate_water("..").is_err());
+        assert!(validate_water(" . ").is_err());
     }
 
     #[test]
@@ -377,6 +438,22 @@ mod tests {
         ));
         assert!(matches!(
             map_error(404, r#"{"error":"route not found"}"#),
+            CoreError::Config(_)
+        ));
+        assert!(matches!(
+            map_error(404, r#"{"error":"route not found: /api/v1/waters"}"#),
+            CoreError::Config(_)
+        ));
+        assert!(matches!(
+            map_error(404, r#"{"error":"water not found: Unknown"}"#),
+            CoreError::NotFound(_)
+        ));
+        assert!(matches!(
+            map_error(404, r#"{"error":"water not found: route not found"}"#),
+            CoreError::NotFound(_)
+        ));
+        assert!(matches!(
+            map_error(404, r#"{"error":"route not found: water not found"}"#),
             CoreError::Config(_)
         ));
         assert!(matches!(

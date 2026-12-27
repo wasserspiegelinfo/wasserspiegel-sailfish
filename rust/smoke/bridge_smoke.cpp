@@ -92,6 +92,35 @@ int main(int argc, char **argv)
         std::printf("overview cache reload: from_cache=%d stations=%zu\n",
                     cachedOverview.from_cache, (size_t) cachedOverview.stations.size());
 
+        auto water = client->fetch_water_overview("Rhein");
+        std::printf("water overview: %s period=%s unit=%s stations=%zu\n",
+                    water.water.c_str(), water.period.c_str(), water.unit.c_str(),
+                    (size_t) water.stations.size());
+        if (water.water != "RHEIN" || water.period != "P10D" || water.unit != "cm"
+            || water.stations.empty()) {
+            std::fprintf(stderr, "water overview response is invalid\n");
+            return 1;
+        }
+        client->store_water_overview("Rhein", water);
+        auto cachedWater = client->load_cached_water_overview("Rhein");
+        if (!cachedWater.from_cache || cachedWater.water != water.water
+            || cachedWater.stations.size() != water.stations.size()
+            || cachedWater.stations.front().id != water.stations.front().id) {
+            std::fprintf(stderr, "water overview cache round-trip failed\n");
+            return 1;
+        }
+        try {
+            (void) client->fetch_water_overview("UnknownRiverXYZ");
+            std::fprintf(stderr, "unknown water did not return not_found\n");
+            return 1;
+        } catch (const rust::Error &e) {
+            const std::string kind(wasserspiegel::error_kind(std::string(e.what())));
+            if (kind != "not_found") {
+                std::fprintf(stderr, "unknown water error kind was %s\n", kind.c_str());
+                return 1;
+            }
+        }
+
         auto nearestMap = wasserspiegel::nearest_map_station(
             rust::Slice<const wasserspiegel::FfiMapStation>(overview.stations), 49.5, 8.5);
         if (!nearestMap.empty()) {
