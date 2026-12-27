@@ -34,7 +34,7 @@ Each station row SHALL show the station name, finite km, a plain trend-status-co
 
 #### Scenario: Status meaning stays accessible without visual clutter
 - **WHEN** a station row is rendered or inspected with assistive controls
-- **THEN** a compact right-aligned combined legend/tally in the direction row labels the colored circles Rising/Stable/Falling/Unknown with counts, the API trend/level/range statuses remain available from the header tally and the row's accessible description, the status color is supplemental to the signed numeric delta and text, and contrast remains readable in both Sailfish themes
+- **THEN** a compact right-aligned combined legend/tally labels the colored circles Rising/Stable/Falling/Unknown with counts, the `Origin → Mouth` direction label sits on its own line below (leaving room for a future order-swap affordance), the API trend/level/range statuses remain available from the header tally and the row's accessible description, the status color is supplemental to the signed numeric delta and text, and contrast remains readable in both Sailfish themes
 
 #### Scenario: Rail endpoints do not claim the last gauge is at the mouth
 - **WHEN** the API returns ordered stations ending with a gauge upstream of the river mouth, or active stations with missing/non-finite km sorted last

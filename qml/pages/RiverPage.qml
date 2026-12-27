@@ -281,57 +281,46 @@ Page {
                 text: page.contextText()
             }
 
-            Item {
+            Row {
                 visible: page.hasRows
-                width: parent.width
-                height: Theme.fontSizeSmall + Theme.paddingSmall
+                anchors.right: parent.right
+                rightMargin: Theme.horizontalPageMargin
+                spacing: Theme.paddingSmall
 
-                Label {
-                    anchors {
-                        left: parent.left
-                        leftMargin: Theme.horizontalPageMargin
-                        verticalCenter: parent.verticalCenter
-                    }
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: qsTr("Origin → Mouth")
-                }
+                Repeater {
+                    model: ["rising", "stable", "falling", "unknown"]
+                    delegate: Row {
+                        spacing: Theme.paddingSmall * 0.5
 
-                Row {
-                    anchors {
-                        right: parent.right
-                        rightMargin: Theme.horizontalPageMargin
-                        verticalCenter: parent.verticalCenter
-                    }
-                    spacing: Theme.paddingSmall
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Theme.fontSizeExtraSmall * 0.8
+                            height: width
+                            radius: width / 2
+                            color: page.trendColor(modelData)
+                        }
 
-                    Repeater {
-                        model: ["rising", "stable", "falling", "unknown"]
-                        delegate: Row {
-                            spacing: Theme.paddingSmall * 0.5
+                        Label {
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: page.trendLabel(modelData)
+                        }
 
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Theme.fontSizeExtraSmall * 0.8
-                                height: width
-                                radius: width / 2
-                                color: page.trendColor(modelData)
-                            }
-
-                            Label {
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.secondaryColor
-                                text: page.trendLabel(modelData)
-                            }
-
-                            Label {
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.primaryColor
-                                text: page.tally[modelData]
-                            }
+                        Label {
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.primaryColor
+                            text: page.tally[modelData]
                         }
                     }
                 }
+            }
+
+            Label {
+                visible: page.hasRows
+                x: Theme.horizontalPageMargin
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                text: qsTr("Origin → Mouth")
             }
 
             Label {
