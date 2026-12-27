@@ -1186,6 +1186,8 @@ mod tests {
         assert!(resolve_station_metadata("rhein-other", &authoritative, &hints).is_empty());
     }
 
+    // Guards late Rust commit calls; the C++ controller also discards stale
+    // worker results before calling store_cached_station.
     #[test]
     fn cached_station_commit_rejects_stale_token_and_commits_newer_same_base() {
         let tmp = tempfile::tempdir().unwrap();

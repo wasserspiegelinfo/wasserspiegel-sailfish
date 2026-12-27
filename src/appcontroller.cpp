@@ -449,7 +449,7 @@ quint64 AppController::refresh()
                 clientHolder->box->store_cached_station(*metrics, token);
                 ok = true;
             } else if (kind == QStringLiteral("station_not_found")) {
-                guard->clearSelectionForMissing();
+                guard->clearSelectionForMissingState();
             } else {
                 guard->setError(error, kind);
                 // fall back to cache if we have nothing on screen
@@ -725,6 +725,11 @@ void AppController::clearSelectionForMissing()
 {
     ++m_requestGeneration;
     cancelActiveRefresh();
+    clearSelectionForMissingState();
+}
+
+void AppController::clearSelectionForMissingState()
+{
     m_settings.remove(QStringLiteral("station/id"));
     m_settings.remove(QStringLiteral("station/name"));
     m_settings.remove(QStringLiteral("station/water"));
@@ -1304,7 +1309,6 @@ void AppController::testConnection()
                 const bool baseChanged = previousBase.isEmpty()
                     || previousBase != normalizedBase;
 
-                guard->m_client = probe;
                 guard->m_clientReady = true;
                 guard->m_apiBase = effective;
                 guard->m_hasPendingSettings = false;
@@ -1318,8 +1322,10 @@ void AppController::testConnection()
                 guard->m_settings.sync();
 
                 if (baseChanged) {
-                    // Invalidate any in-flight station response from the old
-                    // server and clear server-scoped dashboard/map state.
+                    // Replace the client and invalidate any in-flight station
+                    // response from the old server; same-base tests keep the
+                    // existing holder so an in-flight request can complete.
+                    guard->m_client = probe;
                     ++guard->m_requestGeneration;
                     guard->cancelActiveRefresh();
                     guard->resetMapStateForClientChange();

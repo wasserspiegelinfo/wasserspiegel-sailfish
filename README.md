@@ -278,18 +278,19 @@ new build). Then launch **Wasserspiegel** from the app grid.
    Refresh / Change station / Settings.
 7. Add the app to the ambience/home screen cover to see the level at a
    glance. While the cover is active, a Sailfish `Nemo.KeepAlive`
-   `BackgroundJob` refreshes the selected station's summary every 15 minutes
-   at the platform's system-aligned wakeup slots (nominal ~96 scheduled
-   requests/day; stale cover-activation refreshes and the manual sync action
-   can add requests). The job is disabled while the app is foreground, the
-   cover is inactive, no station is selected, configuration needs attention,
-   or legacy migration is pending. Returning to a stale cover activates an
-   immediate refresh when data is missing or at least 15 minutes old; a
-   failed/timed-out refresh keeps the last reading and cache, retries on the
-   next due slot (or a later stale cover activation), and retains the
-   existing `offline` label rule. The cover sync button still refreshes
-   manually without opening the app, and no additional Sailjail permissions
-   are required.
+   `BackgroundJob` schedules the selected station's summary refresh in
+   15-minute system-aligned slots (nominal ~96 slots/day; slots skip when
+   fresh data is already present, and stale cover-activation refreshes plus
+   the manual sync action can add requests). The job is disabled while the
+   app is foreground, the cover is inactive, no station is selected,
+   configuration needs attention, or legacy migration is pending. Returning
+   to a stale cover activates an immediate refresh when data is missing or at
+   least 15 minutes old; a failed/timed-out refresh keeps the last reading and
+   cache, retries on the next due slot while configuration remains usable (or
+   a later stale cover activation), and retains the existing `offline` label
+   rule. The cover sync button still
+   refreshes manually without opening the app, and no additional Sailjail
+   permissions are required.
 8. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city

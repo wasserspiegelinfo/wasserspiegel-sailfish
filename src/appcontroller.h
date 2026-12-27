@@ -258,6 +258,7 @@ private:
     bool loadCachedStationList();
     QString migrateSelection(bool catalogLoaded);
     void clearSelectionForMissing();
+    void clearSelectionForMissingState();
     void resetDisplayValues();
     void rerunSearch();
     void setError(const QString &message, const QString &kind = QString());

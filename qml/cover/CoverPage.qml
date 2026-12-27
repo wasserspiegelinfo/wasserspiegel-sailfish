@@ -20,7 +20,14 @@ CoverBackground {
             && !appController.legacySelectionPending
     }
 
+    function finishOrphanedWakeIfNeeded() {
+        if (coverRefreshEligible && coverRefreshJob.enabled
+                && coverRefreshJob.running && wakeRefreshToken === 0)
+            coverRefreshJob.finished()
+    }
+
     function refreshOnActivation() {
+        finishOrphanedWakeIfNeeded()
         if (!isRefreshEligible() || appController.loading || !appController.coverRefreshDue())
             return
         appController.refresh()
@@ -29,13 +36,11 @@ CoverBackground {
     onStatusChanged: {
         if (status === Cover.Active)
             refreshOnActivation()
-        else
-            wakeRefreshToken = 0
     }
 
     onCoverRefreshEligibleChanged: {
-        if (!coverRefreshEligible)
-            wakeRefreshToken = 0
+        if (coverRefreshEligible)
+            finishOrphanedWakeIfNeeded()
     }
 
     Component.onCompleted: {
@@ -70,7 +75,7 @@ CoverBackground {
         onRefreshFinished: {
             if (cover.wakeRefreshToken !== 0 && token === cover.wakeRefreshToken) {
                 cover.wakeRefreshToken = 0
-                if (coverRefreshJob.enabled)
+                if (coverRefreshJob.enabled && coverRefreshJob.running)
                     coverRefreshJob.finished()
             }
         }
