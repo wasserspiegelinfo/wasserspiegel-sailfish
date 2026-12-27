@@ -935,8 +935,8 @@
         <translation>Zwischengespeicherte Daten · älter als eine Stunde</translation>
     </message>
     <message>
-        <source>24 h</source>
-        <translation type="unfinished">24 h</translation>
+        <source>24 h trend</source>
+        <translation>24-h-Trend</translation>
     </message>
 </context>
 <context>

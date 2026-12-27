@@ -891,7 +891,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>24 h</source>
+        <source>24 h trend</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
