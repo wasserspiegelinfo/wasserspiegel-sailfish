@@ -82,7 +82,15 @@ River view SHALL show loading and cached/offline freshness, treat known water wi
 
 ### Requirement: River view refreshes safely and discards stale responses
 
-River view SHALL refresh per overview freshness and pull-down Refresh, preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
+River view SHALL use cache-first one-hour overview freshness (fetch when missing or older than one hour, plus pull-down Refresh), preserve displayed/cached data on failed refreshes without partial cache writes, and discard late completions after water or base changes.
+
+#### Scenario: Fresh cache skips automatic fetch
+- **WHEN** River view opens for a water with a matching cache entry fetched less than one hour ago and no forced refresh
+- **THEN** cached rows render immediately without starting a network request; pull-down Refresh still forces one
+
+#### Scenario: Stale cache refreshes in the background
+- **WHEN** River view opens for a water whose matching cache entry is missing, older than one hour, or has an invalid/future timestamp
+- **THEN** cached rows (if present) render first and one background refresh starts without duplicating requests
 
 #### Scenario: Refresh failure preserves last river view
 - **WHEN** a river refresh fails with network/timeout/server/rate-limit/parse/invalid-response error while cached or displayed river data exists
