@@ -10,7 +10,7 @@ Page {
     property bool returnToDashboard: false
     property var stationList: appController.riverStations
 
-    readonly property real railX: Theme.horizontalPageMargin + Theme.itemSizeSmall * 1.55
+    readonly property real railX: Theme.horizontalPageMargin + Theme.itemSizeSmall * 1.8
     readonly property bool hasRows: stationList.length > 0
     readonly property var tally: computeTally(stationList)
     readonly property bool showInitialLoading: appController.riverLoading
@@ -21,8 +21,8 @@ Page {
         && !appController.riverHasData
         && (appController.riverError !== "" || appController.riverErrorKind !== "")
     readonly property bool showNotice: appController.riverHasData
-        && (appController.riverFromCache
-            || appController.riverFreshnessState === "failed"
+        && (appController.riverFreshnessState === "failed"
+            || appController.riverFreshnessState === "stale"
             || appController.riverError !== "")
     readonly property bool isCurrentPage: status === PageStatus.Active
         && pageStack.currentPage === page
@@ -160,10 +160,14 @@ Page {
     }
 
     function noticeText() {
-        if (appController.riverFromCache)
-            return qsTr("Offline · showing cached river data")
-        if (appController.riverFreshnessState === "failed" || appController.riverError !== "")
-            return qsTr("Refresh failed · showing last river data")
+        if (appController.riverFreshnessState === "failed"
+                || appController.riverError !== "") {
+            return appController.riverFromCache
+                    ? qsTr("Offline · showing cached river data")
+                    : qsTr("Refresh failed · showing last river data")
+        }
+        if (appController.riverFreshnessState === "stale")
+            return qsTr("Cached data · older than one hour")
         return ""
     }
 
@@ -385,7 +389,8 @@ Page {
 
                         Label {
                             x: Theme.horizontalPageMargin
-                            width: page.railX - x - Theme.paddingSmall
+                            width: page.railX - x - Theme.itemSizeSmall * 0.21
+                                   - Theme.paddingSmall
                             y: Theme.paddingSmall
                             horizontalAlignment: Text.AlignRight
                             font.pixelSize: Theme.fontSizeExtraSmall
