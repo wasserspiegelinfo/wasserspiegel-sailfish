@@ -12,11 +12,20 @@ CoverBackground {
         && !appController.needsConfig
         && !appController.legacySelectionPending
 
+    function isRefreshEligible() {
+        return status === Cover.Active
+            && appController.hasStation
+            && appController.configured
+            && !appController.needsConfig
+            && !appController.legacySelectionPending
+    }
+
     function refreshOnActivation() {
         console.log("cover-test status=" + status + " eligible=" + coverRefreshEligible
+                    + " direct=" + isRefreshEligible()
                     + " loading=" + appController.loading
                     + " due=" + appController.coverRefreshDue())
-        if (!coverRefreshEligible || appController.loading || !appController.coverRefreshDue())
+        if (!isRefreshEligible() || appController.loading || !appController.coverRefreshDue())
             return
         appController.refresh()
     }
@@ -46,9 +55,10 @@ CoverBackground {
         enabled: cover.coverRefreshEligible
         onTriggered: {
             console.log("cover-test triggered eligible=" + cover.coverRefreshEligible
+                        + " direct=" + cover.isRefreshEligible()
                         + " loading=" + appController.loading
                         + " due=" + appController.coverRefreshDue())
-            if (!cover.coverRefreshEligible || appController.loading
+            if (!cover.isRefreshEligible() || appController.loading
                     || !appController.coverRefreshDue()) {
                 cover.wakeRefreshToken = 0
                 finished()
