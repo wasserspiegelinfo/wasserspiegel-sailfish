@@ -6,7 +6,7 @@ The app SHALL derive distinct non-empty trimmed water names from the cached stat
 
 #### Scenario: Short query shows favorite and cold-start suggestions instead of all waters
 - **WHEN** the water search page opens with no query (with or without favorites) and a loaded catalog containing duplicate, blank, and mixed-case water entries
-- **THEN** the page shows a small `Suggested waters` list (up to a fixed limit) with distinct waters of favorite stations first and random distinct catalog waters filling remaining slots (also on cold start with no favorites), without listing all catalog waters or making network requests
+- **THEN** the page shows a `Suggested waters` list capped at 5 total with distinct favorite-station waters first and random distinct catalog waters filling remaining slots (also on cold start with no favorites), without listing all catalog waters or making network requests
 
 #### Scenario: Suggested waters dedupe and preserve catalog spelling
 - **WHEN** favorites reference the same water with different casing or duplicate entries, or a favorite water is absent from the catalog
