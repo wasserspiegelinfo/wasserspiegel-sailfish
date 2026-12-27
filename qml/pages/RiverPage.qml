@@ -333,7 +333,8 @@ Page {
 
             Row {
                 visible: page.hasRows
-                x: Theme.horizontalPageMargin
+                anchors.right: parent.right
+                rightMargin: Theme.horizontalPageMargin
                 spacing: Theme.paddingMedium
 
                 Repeater {
