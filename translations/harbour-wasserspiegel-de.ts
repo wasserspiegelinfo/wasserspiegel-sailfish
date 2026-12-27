@@ -907,10 +907,6 @@
         <translation>Ursprung → Mündung</translation>
     </message>
     <message>
-        <source>Measured %1</source>
-        <translation>Gemessen %1</translation>
-    </message>
-    <message>
         <source>Downstream</source>
         <translation>Flussabwärts</translation>
     </message>

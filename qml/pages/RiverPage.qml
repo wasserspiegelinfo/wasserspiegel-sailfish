@@ -535,28 +535,24 @@ Page {
                 height: Theme.itemSizeSmall * 0.65
 
                 Rectangle {
+                    id: riverEndRing
+                    x: page.railX - width / 2
+                    y: parent.height - height
+                    width: Theme.itemSizeSmall * 0.42
+                    height: width
+                    radius: width / 2
+                    color: Theme.highlightBackgroundColor
+                    border.width: 2
+                    border.color: Theme.highlightColor
+                }
+
+                Rectangle {
                     x: page.railX - width / 2
                     y: 0
                     width: 2
-                    height: parent.height * 0.55
+                    height: riverEndRing.y + riverEndRing.height / 2
                     color: Theme.secondaryColor
                     opacity: 0.45
-                }
-
-                Label {
-                    x: page.railX - implicitWidth / 2
-                    y: parent.height * 0.45
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.secondaryColor
-                    text: "↓"
-                }
-
-                Label {
-                    x: page.railX + Theme.paddingMedium
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: qsTr("Downstream")
                 }
             }
 

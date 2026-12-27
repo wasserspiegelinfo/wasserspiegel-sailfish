@@ -863,10 +863,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Measured %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Downstream</source>
         <translation type="unfinished"></translation>
     </message>
