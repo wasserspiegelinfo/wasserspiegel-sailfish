@@ -911,8 +911,8 @@
         <translation>Fluss wird geladen…</translation>
     </message>
     <message>
-        <source>No active stations on this river</source>
-        <translation>Keine aktiven Stationen an diesem Fluss</translation>
+        <source>No stations to display</source>
+        <translation>Keine Stationen zum Anzeigen</translation>
     </message>
     <message>
         <source>River not found</source>

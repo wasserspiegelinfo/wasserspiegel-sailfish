@@ -299,10 +299,13 @@ impl MapOverview {
     }
 }
 
+pub fn is_river_view_station(station: &MapStation) -> bool {
+    !(station.km.is_finite() && station.km < 0.0 && !station.has_latest)
+}
+
 impl WaterOverview {
-    pub fn retain_non_negative_km(&mut self) {
-        self.stations
-            .retain(|station| station.km >= 0.0 || station.km.is_nan());
+    pub fn retain_river_view_stations(&mut self) {
+        self.stations.retain(is_river_view_station);
     }
 
     pub fn validate_contract(&self, requested_water: &str) -> CoreResult<()> {
@@ -407,7 +410,7 @@ impl WaterOverview {
         // Shared contract check also rejects conflicting per-station units
         // inherited from latest.unit by the map-station mapper.
         overview.validate_contract(requested)?;
-        overview.retain_non_negative_km();
+        overview.retain_river_view_stations();
         Ok(overview)
     }
 }
@@ -1072,16 +1075,25 @@ mod tests {
     }
 
     #[test]
-    fn maps_water_overview_omits_negative_km_stations_preserving_order() {
-        let negative =
+    fn maps_water_overview_omits_negative_km_without_metric_preserving_order() {
+        let negative_no_metric =
             river_station_json("prelouc", "ELBE", true).replace("\"km\": 10.0", "\"km\": -220.1");
+        let negative_with_metric = river_station_json("marburg", "ELBE", true)
+            .replace("\"km\": 10.0", "\"km\": -38.7")
+            .replace(
+                "\"latest\": null",
+                "\"latest\": {\"timestamp\":\"2026-12-29T16:00:00Z\",\"value\":216.0,\"unit\":\"cm\"}",
+            );
         let missing_km =
             river_station_json("missing-km", "ELBE", true).replace("\"km\": 10.0", "\"km\": null");
+        let zero_km =
+            river_station_json("mouth", "ELBE", true).replace("\"km\": 10.0", "\"km\": 0.0");
         let positive = river_station_json("dresden", "ELBE", true);
         let stations = format!(
-            "[{negative}, {}, {}, {positive}]",
+            "[{negative_no_metric}, {}, {}, {}, {negative_with_metric}, {positive}]",
             river_station_json("first", "ELBE", true),
-            missing_km
+            missing_km,
+            zero_km
         );
         let json = water_overview_json("ELBE", &stations);
         let response: WaterOverviewResponse = serde_json::from_str(&json).unwrap();
@@ -1092,11 +1104,14 @@ mod tests {
                 .iter()
                 .map(|s| s.id.as_str())
                 .collect::<Vec<_>>(),
-            vec!["first", "missing-km", "dresden"]
+            vec!["first", "missing-km", "mouth", "marburg", "dresden"]
         );
         assert!(overview.stations[1].km.is_nan());
         assert!(!overview.stations[1].has_latest);
-        assert_eq!(overview.stations[2].km, 10.0);
+        assert_eq!(overview.stations[2].km, 0.0);
+        assert_eq!(overview.stations[3].km, -38.7);
+        assert!(overview.stations[3].has_latest);
+        assert_eq!(overview.stations[4].km, 10.0);
     }
 
     #[test]

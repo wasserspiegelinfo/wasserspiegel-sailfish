@@ -565,7 +565,7 @@ Page {
                     wrapMode: Text.Wrap
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.secondaryColor
-                    text: qsTr("No active stations on this river")
+                    text: qsTr("No stations to display")
                 }
             }
 

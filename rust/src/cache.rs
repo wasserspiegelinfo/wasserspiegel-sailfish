@@ -552,7 +552,7 @@ impl Cache {
                 stations: overview
                     .stations
                     .iter()
-                    .filter(|station| station.km >= 0.0 || station.km.is_nan())
+                    .filter(|station| crate::domain::is_river_view_station(station))
                     .map(SerializableMapStation::from)
                     .collect(),
             },
@@ -599,7 +599,7 @@ impl Cache {
         overview.validate_contract(key).map_err(|e| {
             CoreError::Cache(format!("corrupt water overview cache: {}", e.message()))
         })?;
-        overview.retain_non_negative_km();
+        overview.retain_river_view_stations();
         Ok(overview)
     }
 
@@ -1329,45 +1329,57 @@ mod tests {
     }
 
     #[test]
-    fn water_overview_cache_omits_negative_km_stations_on_store_and_load() {
+    fn water_overview_cache_omits_negative_km_without_metric_on_store_and_load() {
         let tmp = tempfile::tempdir().unwrap();
         let cache = temp_cache(tmp.path());
         let mut stored = sample_water_overview("ELBE");
-        stored.stations[0].km = -220.1;
+        stored.stations[1].km = -220.1;
         cache
             .store_water_overview("ELBE", &stored, "https://api.example")
             .unwrap();
-        let loaded = cache
-            .load_water_overview("ELBE", "https://api.example")
-            .unwrap();
-        assert_eq!(loaded.stations.len(), 1);
-        assert_eq!(loaded.stations[0].name, "MISSING");
-        assert!(loaded.stations[0].km.is_nan());
-
-        // Simulate an older cached payload written before negative-km filtering.
         let path = tmp
             .path()
             .join(CACHE_VERSION_DIR)
             .join(water_overview_filename("https://api.example", "ELBE"));
         let mut value: serde_json::Value =
             serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        let mut negative = value["payload"]["stations"][0].clone();
-        negative["id"] = serde_json::json!("elbe-prelouc");
-        negative["name"] = serde_json::json!("PRELOUC");
-        negative["km"] = serde_json::json!(-220.1);
-        negative["water"] = serde_json::json!("ELBE");
-        let mut positive = negative.clone();
+        let serialized = value["payload"]["stations"].as_array().unwrap();
+        assert_eq!(serialized.len(), 1);
+        assert_eq!(serialized[0]["name"], "FULL");
+
+        // Simulate an older cached payload written before the filtering rule.
+        let mut negative_no_metric = serialized[0].clone();
+        negative_no_metric["id"] = serde_json::json!("elbe-prelouc");
+        negative_no_metric["name"] = serde_json::json!("PRELOUC");
+        negative_no_metric["km"] = serde_json::json!(-220.1);
+        negative_no_metric["has_latest"] = serde_json::json!(false);
+        let mut negative_with_metric = serialized[0].clone();
+        negative_with_metric["id"] = serde_json::json!("lahn-marburg");
+        negative_with_metric["name"] = serde_json::json!("MARBURG");
+        negative_with_metric["km"] = serde_json::json!(-38.7);
+        negative_with_metric["has_latest"] = serde_json::json!(true);
+        let mut positive = serialized[0].clone();
         positive["id"] = serde_json::json!("elbe-dresden");
         positive["name"] = serde_json::json!("DRESDEN");
         positive["km"] = serde_json::json!(10.0);
-        value["payload"]["stations"] = serde_json::json!([positive, negative]);
+        positive["has_latest"] = serde_json::json!(false);
+        value["payload"]["stations"] =
+            serde_json::json!([positive, negative_no_metric, negative_with_metric]);
         fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
         let loaded = cache
             .load_water_overview("ELBE", "https://api.example")
             .unwrap();
-        assert_eq!(loaded.stations.len(), 1);
-        assert_eq!(loaded.stations[0].name, "DRESDEN");
+        assert_eq!(
+            loaded
+                .stations
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["DRESDEN", "MARBURG"]
+        );
         assert_eq!(loaded.stations[0].km, 10.0);
+        assert_eq!(loaded.stations[1].km, -38.7);
+        assert!(loaded.stations[1].has_latest);
     }
 
     #[test]
