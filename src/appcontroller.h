@@ -75,6 +75,8 @@ class AppController : public QObject
 
     // water search (catalog-derived distinct water names)
     Q_PROPERTY(QVariantList waterSearchResults READ waterSearchResults NOTIFY waterSearchResultsChanged)
+    Q_PROPERTY(bool waterSearchShowingSuggestions READ waterSearchShowingSuggestions NOTIFY waterSearchResultsChanged)
+    Q_PROPERTY(bool waterSearchRefreshing READ waterSearchRefreshing NOTIFY stationsLoadingChanged)
     Q_PROPERTY(QString waterSearchCatalogState READ waterSearchCatalogState NOTIFY waterSearchCatalogChanged)
     Q_PROPERTY(QString waterSearchError READ waterSearchError NOTIFY waterSearchCatalogChanged)
 
@@ -209,6 +211,8 @@ public:
     QVariantList favoriteIds() const { return m_favoriteIds; }
     bool legacySelectionPending() const { return m_legacySelectionPending; }
     QVariantList waterSearchResults() const { return m_waterSearchResults; }
+    bool waterSearchShowingSuggestions() const { return m_waterSearchShowingSuggestions; }
+    bool waterSearchRefreshing() const { return m_stationsLoading; }
     QString waterSearchCatalogState() const { return m_waterSearchCatalogState; }
     QString waterSearchError() const { return m_waterSearchError; }
     QVariantList mapStations() const { return m_mapStations; }
@@ -299,6 +303,7 @@ private:
     void recomputeSeries();
     void ensureStationListLoaded(bool force = false);
     bool loadCachedStationList();
+    void applyAdoptedStationCatalog(const QString &catalogBase);
     QString currentBaseKey() const;
     void setWaterSearchOutcome(const QString &state, const QString &error);
     void recomputeWaterSearchResults();
@@ -431,6 +436,7 @@ private:
     qint64 m_stationListFetchedAtMs = 0;
 
     QVariantList m_waterSearchResults;
+    bool m_waterSearchShowingSuggestions = true;
     QString m_waterSearchQuery;
     quint64 m_waterSearchSeed = 0;
     QString m_waterSearchCatalogState = QStringLiteral("loading");

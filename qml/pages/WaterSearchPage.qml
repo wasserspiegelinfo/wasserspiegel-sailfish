@@ -5,29 +5,15 @@ Page {
     id: page
 
     property string searchText: ""
-    readonly property string trimmedQuery: page.searchText.trim()
     readonly property string catalogState: appController.waterSearchCatalogState
     readonly property bool catalogLoading: catalogState === "loading"
     readonly property bool catalogReady: catalogState === "ready"
     readonly property bool catalogFailed: catalogState === "failed"
-    readonly property bool showingSuggestions: page.characterCount(page.trimmedQuery) < 2
+    readonly property bool catalogRefreshing: appController.waterSearchRefreshing
+    readonly property bool showingSuggestions: appController.waterSearchShowingSuggestions
     readonly property bool hasResults: appController.waterSearchResults.length > 0
     readonly property bool showStaleError: page.catalogReady
         && appController.waterSearchError !== ""
-
-    function characterCount(value) {
-        var count = 0
-        for (var i = 0; i < value.length; ++i) {
-            var code = value.charCodeAt(i)
-            if (code >= 0xD800 && code <= 0xDBFF && i + 1 < value.length) {
-                var next = value.charCodeAt(i + 1)
-                if (next >= 0xDC00 && next <= 0xDFFF)
-                    ++i
-            }
-            ++count
-        }
-        return count
-    }
 
     function isCurrent() {
         return page.status === PageStatus.Active && pageStack.currentPage === page
@@ -103,7 +89,7 @@ Page {
         }
 
         PullDownMenu {
-            busy: page.catalogLoading
+            busy: page.catalogLoading || page.catalogRefreshing
             MenuItem {
                 text: qsTr("Reload water list")
                 onClicked: appController.reloadWaterSearchCatalog()
@@ -165,6 +151,7 @@ Page {
 
             Button {
                 visible: page.catalogFailed
+                enabled: !page.catalogRefreshing
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: qsTr("Reload")
                 onClicked: appController.reloadWaterSearchCatalog()
@@ -180,12 +167,24 @@ Page {
                 text: qsTr("Could not refresh water list · showing cached waters")
             }
 
-            Button {
+            Row {
                 visible: page.showStaleError
                 anchors.horizontalCenter: parent.horizontalCenter
-                height: Theme.itemSizeSmall
-                text: qsTr("Retry")
-                onClicked: appController.reloadWaterSearchCatalog()
+                spacing: Theme.paddingSmall
+
+                BusyIndicator {
+                    visible: page.catalogRefreshing
+                    running: visible
+                    size: BusyIndicatorSize.ExtraSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Button {
+                    enabled: !page.catalogRefreshing
+                    height: Theme.itemSizeSmall
+                    text: qsTr("Retry")
+                    onClicked: appController.reloadWaterSearchCatalog()
+                }
             }
         }
 
@@ -202,12 +201,28 @@ Page {
             width: ListView.view.width
             height: Theme.itemSizeMedium
 
+            activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.focusable: true
             Accessible.name: modelData
             Accessible.description: qsTr("Open River view")
             Accessible.onPressAction: page.openWater(modelData)
+            Keys.onPressed: {
+                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                        || event.key === Qt.Key_Space) {
+                    page.openWater(modelData)
+                    event.accepted = true
+                }
+            }
             onClicked: page.openWater(modelData)
+
+            Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.highlightColor
+                visible: resultItem.activeFocus
+            }
 
             Label {
                 anchors {

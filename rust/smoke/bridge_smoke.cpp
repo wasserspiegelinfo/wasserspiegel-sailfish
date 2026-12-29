@@ -89,9 +89,10 @@ int main(int argc, char **argv)
             rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
             rust::Slice<const wasserspiegel::FfiRecentStation>(waterFavorites),
             "", 7, 5);
-        if (waterSuggestions.size() != 5
-            || std::string(waterSuggestions[0]) != "Rhein"
-            || std::string(waterSuggestions[1]) != "RHEIN") {
+        if (!waterSuggestions.suggestions
+            || waterSuggestions.results.size() != 5
+            || std::string(waterSuggestions.results[0]) != "Rhein"
+            || std::string(waterSuggestions.results[1]) != "RHEIN") {
             std::fprintf(stderr, "water search suggestion fixture failed\n");
             return 1;
         }
@@ -100,8 +101,9 @@ int main(int argc, char **argv)
             rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
             rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
             " STRASSE ", 7, 5);
-        if (waterFiltered.size() != 1
-            || std::string(waterFiltered[0]) != "Straße") {
+        if (waterFiltered.suggestions
+            || waterFiltered.results.size() != 1
+            || std::string(waterFiltered.results[0]) != "Straße") {
             std::fprintf(stderr, "water search case-fold filter fixture failed\n");
             return 1;
         }
@@ -109,7 +111,7 @@ int main(int argc, char **argv)
             rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
             rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
             "mul", 7, 5);
-        if (!waterNoAccent.empty()) {
+        if (!waterNoAccent.results.empty()) {
             std::fprintf(stderr, "water search filtered accents unexpectedly\n");
             return 1;
         }
@@ -132,6 +134,13 @@ int main(int argc, char **argv)
         std::printf("stations: %zu\n", (size_t) stations.size());
         if (stations.empty()) {
             std::fprintf(stderr, "no stations returned\n");
+            return 1;
+        }
+        client->store_cached_stations(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations));
+        auto cachedStations = client->load_cached_stations();
+        if (cachedStations.size() != stations.size()) {
+            std::fprintf(stderr, "station cache round-trip failed\n");
             return 1;
         }
 

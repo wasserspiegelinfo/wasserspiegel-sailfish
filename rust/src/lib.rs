@@ -194,6 +194,11 @@ mod ffi {
         pub distance_km: f64,
     }
 
+    struct FfiWaterSearchResult {
+        pub results: Vec<String>,
+        pub suggestions: bool,
+    }
+
     extern "Rust" {
         type CoreClient;
 
@@ -221,8 +226,11 @@ mod ffi {
         /// Last cached dashboard payload for a station (offline path).
         fn load_cached_station(self: &CoreClient, station_id: &str) -> Result<FfiStationMetrics>;
 
-        /// GET /api/v1/stations (all pages); refreshes the cache on success.
+        /// GET /api/v1/stations (all pages); does not write cache.
         fn fetch_stations(self: &CoreClient) -> Result<Vec<FfiStationSummary>>;
+
+        /// Persist a previously fetched complete catalog (best-effort).
+        fn store_cached_stations(self: &CoreClient, stations: &[FfiStationSummary]);
 
         /// Cached full station list (offline path for the picker).
         fn load_cached_stations(self: &CoreClient) -> Result<Vec<FfiStationSummary>>;
@@ -272,7 +280,7 @@ mod ffi {
             query: &str,
             seed: u64,
             suggestion_limit: u32,
-        ) -> Vec<String>;
+        ) -> FfiWaterSearchResult;
 
         /// Slice history to the last `hours_back` hours and downsample
         /// to at most `max_points` (endpoints always kept).
@@ -758,10 +766,15 @@ impl CoreClient {
                 "station catalog was empty".into(),
             ));
         }
-        if let Err(e) = self.cache.store_stations(&stations, client.api_base()) {
+        Ok(stations.iter().map(Into::into).collect())
+    }
+
+    fn store_cached_stations(&self, stations: &[ffi::FfiStationSummary]) {
+        let api_base = read_client(&self.client).api_base().to_string();
+        let owned: Vec<StationSummary> = stations.iter().map(Into::into).collect();
+        if let Err(e) = self.cache.store_stations(&owned, &api_base) {
             log_cache_failure("station list", &e);
         }
-        Ok(stations.iter().map(Into::into).collect())
     }
 
     fn load_cached_stations(&self) -> CoreResult<Vec<ffi::FfiStationSummary>> {
@@ -854,16 +867,20 @@ fn search_waters(
     query: &str,
     seed: u64,
     suggestion_limit: u32,
-) -> Vec<String> {
+) -> ffi::FfiWaterSearchResult {
     let stations: Vec<StationSummary> = list.iter().map(Into::into).collect();
     let favorite_records: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
-    crate::domain::search_waters(
+    let outcome = crate::domain::search_waters(
         &stations,
         &favorite_records,
         query,
         seed,
         suggestion_limit as usize,
-    )
+    );
+    ffi::FfiWaterSearchResult {
+        results: outcome.results,
+        suggestions: outcome.suggestions,
+    }
 }
 
 fn slice_series(
