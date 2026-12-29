@@ -26,7 +26,7 @@
 
 - [x] 5.1 On a clean committed tree run `task test`, `task lint`, live `task smoke` against `WASSERSPIEGEL_API=https://api.wasserspiegel.info`, `task engine:rust`, `sfdk -c no-fix-version build --prepare`, `task check`/`sfdk check`, and `openspec validate add-water-search --strict`.
 - [ ] 5.2 Deploy (`task deploy`, relaunch) and verify on device: map pull-down shows Search water and opens page with favorite/cold-start suggestions capped at 5 (no long initial list; cold start with no favorites shows random fillers); clearing query/Back from River view does not reroll suggestions; live filtering after at least 2 characters by partial/mixed-case/Unicode name (including a small river) and typing after failed load does not retry; no-match/loading/no-cache-error/Reload success/stale-cache error/base-change while covered states; selecting a water opens River view for a river without finding a map station; selected station/recents/favorites/cover unchanged; Back stack Map → Search water → River view → Dashboard returns preserving query/suggestions/results/map; offline cached catalog works; water search/River view initiate no per-station summary requests for their rows; manual catalog reload; German layout/accessibility, SearchField focus retained while results change, touch/assistive activation (`Accessible.onPressAction`) or documented OS limitation, long-name truncation; record evidence and unexercised paths honestly.
-- [ ] 5.3 Review against `docs/review-learnings.md`, add reusable lessons, ask GPT Sol and open-code-review to review implementation PR, address findings, strict validate, merge, archive change and validate resulting specs.
+- [x] 5.3 Review against `docs/review-learnings.md`, add reusable lessons, ask GPT Sol and open-code-review to review implementation PR, address findings, strict validate, merge, archive change and validate resulting specs.
 
 ## Workflow follow-up
 
@@ -62,7 +62,9 @@
 - Still unexercised on device (covered by Rust tests/code review only): base-change while
   covered, German-locale screen layout, actual screen-reader activation, pull-down reload,
   long-name truncation, and preserved map viewport/preview / Dashboard Back-stack flow;
-  5.3 GPT Sol findings were addressed in review-fix commits; stale-cache migration fixes
-  (including persisted positive UUID rewrites for favorites/recents in `a33a4fb`) have
-  deterministic migration tests and SDK build coverage, but base-switch cache-miss/action
-  device tests remain unexercised; merge/archive remains to do.
+  5.3 GPT Sol findings were addressed in review-fix commits (final confirmation: no remaining
+  BLOCKER/HIGH/MEDIUM findings; stale-cache migration fixes including persisted positive
+  UUID rewrites in `a33a4fb` have deterministic migration tests and SDK build coverage);
+  open-code-review reported 0 findings. Base-switch cache-miss/action device tests remain
+  unexercised and the acceptance checkboxes above remain open for honesty; PR #47 merged as
+  `b661647`, change archived as `2026-12-29-add-water-search`, and resulting specs validated.

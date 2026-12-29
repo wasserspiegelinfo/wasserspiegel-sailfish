@@ -9,5 +9,6 @@
 
 ## Verification notes
 
-- Live `GET /api/v1/waters/ELBE/overview?period=P10D` inspected on 2026-12-29: `elbe-prelouc` has `km: -220.1` and `latest: null`; other ELBE stations with `latest: null` keep non-negative km and remain listed.
-- `cargo test` (`domain::tests::maps_water_overview_omits_negative_km_stations_preserving_order`, `cache::tests::water_overview_cache_omits_negative_km_stations_on_store_and_load`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and live `task smoke` passed.
+- Live `GET /api/v1/waters/{ELBE,LAHN,OHRE}/overview?period=P10D` inspected on 2026-12-29: ELBE `elbe-prelouc` (`km: -220.1`, `latest: null`) and OHRE `ohre-louny` (`km: -61.4`, `latest: null`) are filtered; LAHN valid gauges `lahn-marburg` (`km: -38.7`, 216 cm) and `lahn-giessen-klarwerk` (`km: -3.2`, 296 cm) remain listed.
+- `cargo test` (domain/cache negative-km-without-metric and surviving negative-km reading tests), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, live `task smoke`, clean `lupdate`, and Sailfish SDK build passed.
+- GPT Sol final review confirmed no remaining BLOCKER/HIGH/MEDIUM findings; PR #48 merged as `fbb36a5`; resulting specs validated after archive.
