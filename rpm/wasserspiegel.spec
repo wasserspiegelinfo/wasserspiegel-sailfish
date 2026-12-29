@@ -55,6 +55,7 @@ desktop-file-install --delete-original         --dir %{buildroot}%{_datadir}/app
 - Search water from the map menu and open River view for any catalog river
 - Favorite-first suggested waters with seeded random fillers and live Unicode-aware filtering
 - Offline cached catalog support, page-local states, and preserved map/search state on Back
+- River view skips negative-km stations without a current reading while keeping valid gauges
 * Sun Dec 27 2026 Timo Sulg <timgluz@gmail.com> - 0.10-1
 - River view showing one river's stations ordered origin to mouth with compact statuses
 - Open River view from map station preview and station dashboard; forced refresh button

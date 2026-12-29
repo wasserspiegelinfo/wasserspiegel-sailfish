@@ -129,7 +129,8 @@ Page {
                 text: "0.11.0\n" +
                       qsTr("  - Search water from the map menu to open River view for any catalog river\n") +
                       qsTr("  - Favorite-first suggested waters and live Unicode-aware filtering\n") +
-                      qsTr("  - Offline cached catalog support and preserved map/search state on Back\n\n") +
+                      qsTr("  - Offline cached catalog support and preserved map/search state on Back\n") +
+                      qsTr("  - River view skips negative-km stations without a current reading\n\n") +
                       "0.10.0\n" +
                       qsTr("  - River view with stations ordered from origin to mouth\n") +
                       qsTr("  - Open River view from the map station preview and station dashboard\n") +

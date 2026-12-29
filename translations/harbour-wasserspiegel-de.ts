@@ -293,9 +293,15 @@
     </message>
     <message>
         <source>  - Offline cached catalog support and preserved map/search state on Back
-
 </source>
         <translation>  - Offline-Unterstützung für den zwischengespeicherten Katalog und erhaltene Karten-/Suchansicht beim Zurückgehen
+</translation>
+    </message>
+    <message>
+        <source>  - River view skips negative-km stations without a current reading
+
+</source>
+        <translation>  - Flussansicht überspringt Stationen mit negativem Kilometerwert ohne aktuelle Messung
 
 </translation>
     </message>

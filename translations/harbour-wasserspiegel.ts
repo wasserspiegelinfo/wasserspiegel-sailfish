@@ -247,6 +247,11 @@
     </message>
     <message>
         <source>  - Offline cached catalog support and preserved map/search state on Back
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - River view skips negative-km stations without a current reading
 
 </source>
         <translation type="unfinished"></translation>

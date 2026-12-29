@@ -309,8 +309,10 @@ new build). Then launch **Wasserspiegel** from the app grid.
    header shows only the station name so long station names keep more room.
 8. Open **River view** from the map station preview or station dashboard via
    the button labeled with the river name (preview/station titles show only
-   the station name) to see all active stations on that river ordered from
-   origin to mouth,
+   the station name) to see all displayable active stations on that river
+   ordered from origin to mouth (stations with negative river kilometers and
+   no latest metric are omitted; valid negative-km gauges with readings stay
+   listed; a filtered-empty river shows `No stations to display`),
    with a vertical river spine and trend-status-colored station circles,
    current level/datum, API 24 h trend (`trend.p1d`, latest minus the prior
    UTC day mean) labeled `24 h trend`, a header trend-status tally (with
