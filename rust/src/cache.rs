@@ -552,6 +552,7 @@ impl Cache {
                 stations: overview
                     .stations
                     .iter()
+                    .filter(|station| station.km >= 0.0 || station.km.is_nan())
                     .map(SerializableMapStation::from)
                     .collect(),
             },
@@ -582,7 +583,7 @@ impl Cache {
                 "no cached water overview for configured API base/request".into(),
             ));
         }
-        let overview = WaterOverview {
+        let mut overview = WaterOverview {
             water: env.payload.water,
             generated_at_ms: env.payload.generated_at_ms,
             fetched_at_ms: env.fetched_at_ms,
@@ -598,6 +599,7 @@ impl Cache {
         overview.validate_contract(key).map_err(|e| {
             CoreError::Cache(format!("corrupt water overview cache: {}", e.message()))
         })?;
+        overview.retain_non_negative_km();
         Ok(overview)
     }
 
@@ -1324,6 +1326,48 @@ mod tests {
             cache.load_water_overview("Rhein", "https://api.example"),
             Err(CoreError::Cache(_))
         ));
+    }
+
+    #[test]
+    fn water_overview_cache_omits_negative_km_stations_on_store_and_load() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let mut stored = sample_water_overview("ELBE");
+        stored.stations[0].km = -220.1;
+        cache
+            .store_water_overview("ELBE", &stored, "https://api.example")
+            .unwrap();
+        let loaded = cache
+            .load_water_overview("ELBE", "https://api.example")
+            .unwrap();
+        assert_eq!(loaded.stations.len(), 1);
+        assert_eq!(loaded.stations[0].name, "MISSING");
+        assert!(loaded.stations[0].km.is_nan());
+
+        // Simulate an older cached payload written before negative-km filtering.
+        let path = tmp
+            .path()
+            .join(CACHE_VERSION_DIR)
+            .join(water_overview_filename("https://api.example", "ELBE"));
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let mut negative = value["payload"]["stations"][0].clone();
+        negative["id"] = serde_json::json!("elbe-prelouc");
+        negative["name"] = serde_json::json!("PRELOUC");
+        negative["km"] = serde_json::json!(-220.1);
+        negative["water"] = serde_json::json!("ELBE");
+        let mut positive = negative.clone();
+        positive["id"] = serde_json::json!("elbe-dresden");
+        positive["name"] = serde_json::json!("DRESDEN");
+        positive["km"] = serde_json::json!(10.0);
+        value["payload"]["stations"] = serde_json::json!([positive, negative]);
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let loaded = cache
+            .load_water_overview("ELBE", "https://api.example")
+            .unwrap();
+        assert_eq!(loaded.stations.len(), 1);
+        assert_eq!(loaded.stations[0].name, "DRESDEN");
+        assert_eq!(loaded.stations[0].km, 10.0);
     }
 
     #[test]

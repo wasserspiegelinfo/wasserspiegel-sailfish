@@ -300,6 +300,11 @@ impl MapOverview {
 }
 
 impl WaterOverview {
+    pub fn retain_non_negative_km(&mut self) {
+        self.stations
+            .retain(|station| station.km >= 0.0 || station.km.is_nan());
+    }
+
     pub fn validate_contract(&self, requested_water: &str) -> CoreResult<()> {
         let requested = requested_water.trim();
         if requested.is_empty() || requested == "." || requested == ".." {
@@ -391,7 +396,7 @@ impl WaterOverview {
             }
             stations.push(MapStation::from_api(station, &response.unit));
         }
-        let overview = WaterOverview {
+        let mut overview = WaterOverview {
             water: canonical.to_string(),
             generated_at_ms,
             fetched_at_ms,
@@ -402,6 +407,7 @@ impl WaterOverview {
         // Shared contract check also rejects conflicting per-station units
         // inherited from latest.unit by the map-station mapper.
         overview.validate_contract(requested)?;
+        overview.retain_non_negative_km();
         Ok(overview)
     }
 }
@@ -1063,6 +1069,34 @@ mod tests {
         );
         let response: WaterOverviewResponse = serde_json::from_str(&wrong_row_unit).unwrap();
         assert!(WaterOverview::from_response(&response, "Rhein", 1).is_err());
+    }
+
+    #[test]
+    fn maps_water_overview_omits_negative_km_stations_preserving_order() {
+        let negative =
+            river_station_json("prelouc", "ELBE", true).replace("\"km\": 10.0", "\"km\": -220.1");
+        let missing_km =
+            river_station_json("missing-km", "ELBE", true).replace("\"km\": 10.0", "\"km\": null");
+        let positive = river_station_json("dresden", "ELBE", true);
+        let stations = format!(
+            "[{negative}, {}, {}, {positive}]",
+            river_station_json("first", "ELBE", true),
+            missing_km
+        );
+        let json = water_overview_json("ELBE", &stations);
+        let response: WaterOverviewResponse = serde_json::from_str(&json).unwrap();
+        let overview = WaterOverview::from_response(&response, "ELBE", 1).unwrap();
+        assert_eq!(
+            overview
+                .stations
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["first", "missing-km", "dresden"]
+        );
+        assert!(overview.stations[1].km.is_nan());
+        assert!(!overview.stations[1].has_latest);
+        assert_eq!(overview.stations[2].km, 10.0);
     }
 
     #[test]
