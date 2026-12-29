@@ -9,11 +9,16 @@ SRC_DIR="${SRC_DIR:-/src}"
 ARTIFACTS_DIR="${ARTIFACTS_DIR:-/artifacts}"
 TARGET="SailfishOS-${RELEASE}-${ARCH}"
 TOOLING="SailfishOS-${RELEASE}"
+TOOLING_BIN="/srv/mer/toolings/${TOOLING}/usr/bin"
 CROSS="/srv/mer/toolings/${TOOLING}/opt/cross/bin"
 SYSROOT="/srv/mer/targets/${TARGET}"
 
-sudo zypper --non-interactive install libatomic gcc-c++ >/dev/null
-
+# The SDK container userspace is 32-bit and ships libatomic in /opt/cross/lib;
+# its host g++ lives in the tooling tree. Avoid network package installs.
+if [ ! -e /usr/lib/libatomic.so.1 ]; then
+    sudo cp -L /opt/cross/lib/libatomic.so.1 /usr/lib/libatomic.so.1
+    sudo ldconfig
+fi
 export PATH="$HOME/.cargo/bin:$PATH"
 if ! command -v rustup >/dev/null; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
@@ -22,6 +27,7 @@ fi
 rustup toolchain install stable-i686-unknown-linux-gnu --profile minimal --force-non-host >/dev/null
 export RUSTUP_TOOLCHAIN=stable-i686-unknown-linux-gnu
 rustup target add aarch64-unknown-linux-gnu >/dev/null
+export PATH="$HOME/.cargo/bin:${TOOLING_BIN}:$PATH"
 
 mkdir -p "$HOME/cross-tools/bin"
 ln -sf "$CROSS/aarch64-meego-linux-gnu-as" "$HOME/cross-tools/as"
@@ -51,6 +57,6 @@ cargo build --release --target aarch64-unknown-linux-gnu
 
 mkdir -p "$ARTIFACTS_DIR"
 cp target/aarch64-unknown-linux-gnu/release/libwasserspiegel_core.a "$ARTIFACTS_DIR/"
-rm -rf "$ARTIFACTS_DIR/include"
+rm -rf "$ARTIFACTS_DIR/include" 2>/dev/null || true
 cp -a include "$ARTIFACTS_DIR/"
 ls -la "$ARTIFACTS_DIR" "$ARTIFACTS_DIR/include"
