@@ -68,13 +68,11 @@ jobs:
           rm -rf "$artifacts"
           mkdir -p "$artifacts"
           chmod 777 "$artifacts"
-          # Host networking + the runner's resolv.conf lets the container use
-          # the runner's resolver; Docker's bridge DNS is blocked on runners.
-          cp -L /etc/resolv.conf "$RUNNER_TEMP/host-resolv.conf"
-          docker run --rm --network host \
+          # The 32-bit SDK userland needs 32-bit network syscalls that the
+          # runner's default seccomp profile blocks with ENOSYS.
+          docker run --rm --security-opt seccomp=unconfined \
             -v "$GITHUB_WORKSPACE/source:/src:ro" \
             -v "$artifacts:/artifacts" \
-            -v "$RUNNER_TEMP/host-resolv.conf:/host-resolv.conf:ro" \
             -v "$GITHUB_WORKSPACE/tools/scripts/ci/build-rust.sh:/action.sh:ro" \
             -e SFOS_RELEASE -e SFOS_ARCH \
             "${SFOS_IMAGE}" \
