@@ -317,6 +317,10 @@ Page {
                                           { openDashboardOnSelect: true })
             }
             MenuItem {
+                text: qsTr("Search water")
+                onClicked: pageStack.push(Qt.resolvedUrl("WaterSearchPage.qml"))
+            }
+            MenuItem {
                 text: qsTr("Favorites")
                 onClicked: pageStack.push(Qt.resolvedUrl("FavoritesPage.qml"),
                                           { mapPage: page })

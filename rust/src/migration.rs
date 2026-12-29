@@ -29,7 +29,10 @@ pub struct MigrationResult {
     /// are removed. When `catalog_applied` is false the caller must not
     /// overwrite persisted recents (legacy entries are only hidden).
     pub recents: Vec<RecentStation>,
-    /// True when the catalog was available and recent cleanup may be persisted.
+    /// Stored recent list including positive UUID-to-slug rewrites while
+    /// retaining unmatched legacy entries pending a complete refresh.
+    pub persisted_recents: Vec<RecentStation>,
+    /// True when a complete catalog was available and full cleanup may be persisted.
     pub catalog_applied: bool,
 }
 
@@ -38,6 +41,9 @@ pub struct FavoriteMigrationResult {
     /// Favorite records suitable for display/persisting; unresolved legacy
     /// UUIDs are hidden or removed as defined by `migrate_favorites`.
     pub favorites: Vec<RecentStation>,
+    /// Stored favorite list including positive UUID-to-slug rewrites while
+    /// retaining unmatched legacy entries pending a complete refresh.
+    pub persisted_favorites: Vec<RecentStation>,
     /// True when a complete non-empty catalog was available and legacy
     /// cleanup may be persisted.
     pub catalog_applied: bool,
@@ -98,27 +104,41 @@ fn find_by_external_id(catalog: &[StationSummary], external_id: &str) -> Option<
 fn migrate_recents(
     recents: &[RecentStation],
     catalog: Option<&[StationSummary]>,
-) -> Vec<RecentStation> {
-    let mut out = Vec::with_capacity(recents.len());
+    catalog_complete: bool,
+) -> (Vec<RecentStation>, Vec<RecentStation>) {
+    let mut display = Vec::with_capacity(recents.len());
+    let mut persisted = Vec::with_capacity(recents.len());
     for recent in recents {
         if is_legacy_uuid(&recent.id) {
             if let Some(catalog) = catalog {
                 if let Some(station) = find_by_external_id(catalog, &recent.id) {
-                    out.push(RecentStation {
+                    let resolved = RecentStation {
                         id: station.id,
                         name: station.name,
                         water: station.water,
-                    });
+                    };
+                    display.push(resolved.clone());
+                    persisted.push(resolved);
+                } else if catalog_complete {
+                    // unresolved legacy recents are dropped once complete catalog is known
+                } else {
+                    // hide for display but retain for a complete refresh
+                    persisted.push(recent.clone());
                 }
-                // unresolved legacy recents are dropped once catalog is known
+            } else {
+                persisted.push(recent.clone());
             }
             // while catalog is unknown, hide unresolved legacy recents for display
         } else {
-            out.push(recent.clone());
+            display.push(recent.clone());
+            persisted.push(recent.clone());
         }
     }
     // Preserve order while deduplicating case-insensitively by resolved ID.
-    dedupe_recent_case_insensitive(out)
+    (
+        dedupe_recent_case_insensitive(display),
+        dedupe_recent_case_insensitive(persisted),
+    )
 }
 
 fn dedupe_recent_case_insensitive(items: Vec<RecentStation>) -> Vec<RecentStation> {
@@ -198,6 +218,14 @@ pub fn migrate_favorites(
     favorites: &[RecentStation],
     catalog: Option<&[StationSummary]>,
 ) -> FavoriteMigrationResult {
+    migrate_favorites_with_completeness(favorites, catalog, true)
+}
+
+pub fn migrate_favorites_with_completeness(
+    favorites: &[RecentStation],
+    catalog: Option<&[StationSummary]>,
+    catalog_complete: bool,
+) -> FavoriteMigrationResult {
     let favorites: Vec<RecentStation> = favorites
         .iter()
         .filter(|f| crate::client::is_valid_station_id(&f.id))
@@ -212,35 +240,54 @@ pub fn migrate_favorites(
             .collect();
         return FavoriteMigrationResult {
             favorites: dedupe_recent_case_insensitive(visible),
+            persisted_favorites: dedupe_recent_case_insensitive(favorites),
             catalog_applied: false,
             has_pending_legacy,
         };
     };
 
     let mut resolved = Vec::with_capacity(favorites.len());
+    let mut persisted = Vec::with_capacity(favorites.len());
+    let mut unresolved_legacy = false;
     for favorite in favorites {
         if is_legacy_uuid(&favorite.id) {
             if let Some(station) = find_by_external_id(catalog, &favorite.id) {
-                resolved.push(RecentStation {
+                let record = RecentStation {
                     id: station.id,
                     name: station.name,
                     water: station.water,
-                });
+                };
+                resolved.push(record.clone());
+                persisted.push(record);
+            } else if catalog_complete {
+                // unresolved legacy favorites are dropped with a complete catalog
+            } else {
+                // Hide for display; keep persisted legacy favorites for the refresh.
+                unresolved_legacy = true;
+                persisted.push(favorite.clone());
             }
         } else if let Some(station) = find_by_station_id(catalog, &favorite.id) {
-            resolved.push(RecentStation {
+            let record = RecentStation {
                 id: station.id,
                 name: station.name,
                 water: station.water,
-            });
+            };
+            resolved.push(record.clone());
+            persisted.push(record);
         } else {
             resolved.push(favorite.clone());
+            persisted.push(favorite.clone());
         }
     }
     FavoriteMigrationResult {
         favorites: dedupe_recent_case_insensitive(resolved),
-        catalog_applied: true,
-        has_pending_legacy: false,
+        persisted_favorites: dedupe_recent_case_insensitive(persisted),
+        catalog_applied: catalog_complete,
+        has_pending_legacy: if catalog_complete {
+            false
+        } else {
+            unresolved_legacy
+        },
     }
 }
 
@@ -287,37 +334,52 @@ pub fn migrate_selection(
     recents: &[RecentStation],
     catalog: Option<&[StationSummary]>,
 ) -> MigrationResult {
+    migrate_selection_with_completeness(saved_id, recents, catalog, true)
+}
+
+pub fn migrate_selection_with_completeness(
+    saved_id: &str,
+    recents: &[RecentStation],
+    catalog: Option<&[StationSummary]>,
+    catalog_complete: bool,
+) -> MigrationResult {
     if saved_id.is_empty() || !is_legacy_uuid(saved_id) {
-        let catalog_applied = catalog.is_some();
-        let recents = migrate_recents(recents, catalog);
+        let catalog_applied = catalog.is_some() && catalog_complete;
+        let (recents, persisted_recents) = migrate_recents(recents, catalog, catalog_complete);
         return MigrationResult {
             state: MigrationState::Resolved,
             resolved: None,
             recents,
+            persisted_recents,
             catalog_applied,
         };
     }
 
     let Some(catalog) = catalog else {
+        let (recents, persisted_recents) = migrate_recents(recents, None, false);
         return MigrationResult {
             state: MigrationState::Pending,
             resolved: None,
-            recents: migrate_recents(recents, None),
+            recents,
+            persisted_recents,
             catalog_applied: false,
         };
     };
 
     let resolved = find_by_external_id(catalog, saved_id);
-    let recents = migrate_recents(recents, Some(catalog));
+    let (recents, persisted_recents) = migrate_recents(recents, Some(catalog), catalog_complete);
     MigrationResult {
         state: if resolved.is_some() {
             MigrationState::Resolved
-        } else {
+        } else if catalog_complete {
             MigrationState::Unresolved
+        } else {
+            MigrationState::Pending
         },
         resolved,
         recents,
-        catalog_applied: true,
+        persisted_recents,
+        catalog_applied: catalog_complete,
     }
 }
 
@@ -482,6 +544,83 @@ mod tests {
         assert!(result.catalog_applied);
         assert_eq!(result.recents[0].id, "rhein-mannheim");
         assert_eq!(result.recents[1].id, "bonn");
+    }
+
+    #[test]
+    fn stale_catalog_keeps_unresolved_legacy_pending_but_resolves_positive_matches() {
+        let stale_catalog = vec![station("bonn", "pegelonline", "other-uuid")];
+        let recents = [recent(UUID), recent("bonn")];
+        let pending = migrate_selection_with_completeness(
+            UUID,
+            &recents,
+            Some(stale_catalog.as_slice()),
+            false,
+        );
+        assert_eq!(pending.state, MigrationState::Pending);
+        assert!(pending.resolved.is_none());
+        assert!(!pending.catalog_applied);
+        assert_eq!(pending.recents.len(), 1);
+        assert_eq!(pending.recents[0].id, "bonn");
+        assert_eq!(
+            pending
+                .persisted_recents
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![UUID, "bonn"]
+        );
+
+        let fresh_catalog = vec![station("rhein-mannheim", "pegelonline", UUID)];
+        let resolved = migrate_selection_with_completeness(
+            UUID,
+            &recents,
+            Some(fresh_catalog.as_slice()),
+            true,
+        );
+        assert_eq!(resolved.state, MigrationState::Resolved);
+        assert!(resolved.catalog_applied);
+        assert_eq!(resolved.resolved.unwrap().id, "rhein-mannheim");
+
+        let positive_cache = migrate_selection_with_completeness(
+            UUID,
+            &recents,
+            Some(fresh_catalog.as_slice()),
+            false,
+        );
+        assert_eq!(positive_cache.state, MigrationState::Resolved);
+        assert!(!positive_cache.catalog_applied);
+        assert_eq!(positive_cache.resolved.unwrap().id, "rhein-mannheim");
+        assert_eq!(positive_cache.recents[0].id, "rhein-mannheim");
+        assert_eq!(positive_cache.persisted_recents[0].id, "rhein-mannheim");
+
+        let favorites = [favorite(UUID, "OLD"), favorite("bonn", "BONN")];
+        let stale_favorites =
+            migrate_favorites_with_completeness(&favorites, Some(stale_catalog.as_slice()), false);
+        assert!(!stale_favorites.catalog_applied);
+        assert!(stale_favorites.has_pending_legacy);
+        assert_eq!(stale_favorites.favorites.len(), 1);
+        assert_eq!(stale_favorites.favorites[0].id, "bonn");
+        assert_eq!(
+            stale_favorites
+                .persisted_favorites
+                .iter()
+                .map(|f| f.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![UUID, "bonn"]
+        );
+
+        let matched_favorites = migrate_favorites_with_completeness(
+            &[favorite(UUID, "OLD")],
+            Some(fresh_catalog.as_slice()),
+            false,
+        );
+        assert!(!matched_favorites.catalog_applied);
+        assert!(!matched_favorites.has_pending_legacy);
+        assert_eq!(matched_favorites.favorites[0].id, "rhein-mannheim");
+        assert_eq!(
+            matched_favorites.persisted_favorites[0].id,
+            "rhein-mannheim"
+        );
     }
 
     #[test]

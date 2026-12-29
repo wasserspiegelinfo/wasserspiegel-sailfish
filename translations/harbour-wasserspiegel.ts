@@ -235,6 +235,22 @@
 </source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>  - Search water from the map menu to open River view for any catalog river
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Favorite-first suggested waters and live Unicode-aware filtering
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>  - Offline cached catalog support and preserved map/search state on Back
+
+</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -648,6 +664,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Search water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Nearest to map center</source>
         <translation type="unfinished"></translation>
     </message>
@@ -998,6 +1018,57 @@
     </message>
     <message>
         <source>No matching stations</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>WaterSearchPage</name>
+    <message>
+        <source>Search water</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Water name, e.g. Rhein</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Suggested waters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reload water list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading water list…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not load water list</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not refresh water list · showing cached waters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open River view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No waters available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No matching waters</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
