@@ -1032,8 +1032,10 @@ QString AppController::migrateSelection(bool catalogLoaded, bool catalogComplete
 
     const QString state = rustString(result.state);
     m_visibleRecentStations = recentStationsToVariantList(result.recents);
-    if (result.catalog_applied) {
-        m_recentStations = m_visibleRecentStations;
+    const QVariantList persistedRecents =
+        recentStationsToVariantList(result.persisted_recents);
+    if (catalogLoaded && persistedRecents != m_recentStations) {
+        m_recentStations = persistedRecents;
         m_settings.setValue(QStringLiteral("stations/recent"), m_recentStations);
         m_settings.sync();
     }
@@ -1142,8 +1144,10 @@ bool AppController::migrateFavorites(bool catalogLoaded, bool catalogComplete)
         catalogLoaded,
         catalogComplete);
     const QVariantList records = recentStationsToVariantList(result.favorites);
-    if (result.catalog_applied && records != m_favoriteStations) {
-        m_favoriteStations = records;
+    const QVariantList persistedFavorites =
+        recentStationsToVariantList(result.persisted_favorites);
+    if (catalogLoaded && persistedFavorites != m_favoriteStations) {
+        m_favoriteStations = persistedFavorites;
         persistFavorites();
     }
     setVisibleFavoriteRecords(records);

@@ -59,11 +59,13 @@ mod ffi {
         /// 0 or 1 station when a legacy UUID resolved
         pub resolved_station: Vec<FfiStationSummary>,
         pub recents: Vec<FfiRecentStation>,
+        pub persisted_recents: Vec<FfiRecentStation>,
         pub catalog_applied: bool,
     }
 
     struct FfiFavoriteMigrationResult {
         pub favorites: Vec<FfiRecentStation>,
+        pub persisted_favorites: Vec<FfiRecentStation>,
         pub catalog_applied: bool,
         pub has_pending_legacy: bool,
     }
@@ -1088,6 +1090,7 @@ fn migrate_station_selection(
             .into_iter()
             .collect(),
         recents: result.recents.iter().map(Into::into).collect(),
+        persisted_recents: result.persisted_recents.iter().map(Into::into).collect(),
         catalog_applied: result.catalog_applied,
     }
 }
@@ -1112,6 +1115,7 @@ fn migrate_favorites(
     );
     ffi::FfiFavoriteMigrationResult {
         favorites: result.favorites.iter().map(Into::into).collect(),
+        persisted_favorites: result.persisted_favorites.iter().map(Into::into).collect(),
         catalog_applied: result.catalog_applied,
         has_pending_legacy: result.has_pending_legacy,
     }
@@ -1250,6 +1254,8 @@ mod tests {
         );
         assert_eq!(stale_pending.state, "pending");
         assert!(!stale_pending.catalog_applied);
+        assert_eq!(stale_pending.persisted_recents.len(), 1);
+        assert_eq!(stale_pending.persisted_recents[0].id, "rhein-mannheim");
     }
 
     #[test]
@@ -1291,6 +1297,7 @@ mod tests {
         assert!(!stale_cache.has_pending_legacy);
         assert_eq!(stale_cache.favorites.len(), 2);
         assert_eq!(stale_cache.favorites[0].id, "rhein-mannheim");
+        assert_eq!(stale_cache.persisted_favorites[0].id, "rhein-mannheim");
 
         let resolved_id = resolve_legacy_station_id(legacy, &catalog, true);
         assert_eq!(resolved_id.len(), 1);
