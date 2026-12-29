@@ -8,7 +8,7 @@ The live `GET /api/v1/waters/ELBE/overview?period=P10D` response contains an act
 
 - Omit stations with a finite negative `km` value **and** no latest metric (`latest: null`) from mapped `WaterOverview` results after contract validation, both on live fetch and when loading older cached water overviews; preserve API order, valid negative-km gauges with readings, and missing/non-finite km stations.
 - Ensure stored water-overview cache payloads use the same shared predicate consistently.
-- Update River view's empty-state message to `No stations to display` because filtered-empty rivers (OHRE) can have active API stations removed by the display filter, and clarify counts/tallies are over retained rows.
+- Update River view's empty-state message to `No stations to display` and count label to `%1 stations displayed` because filtered-empty rivers (OHRE) can have active API stations removed by the display filter; hiding the empty tally is explicit and counts/tallies are over retained rows.
 - Add deterministic Rust tests for live mapping and cache store/load filtering, including preservation of order, valid negative-km readings, positive/zero/missing km, and direct serialized cache assertions.
 
 ## Capabilities

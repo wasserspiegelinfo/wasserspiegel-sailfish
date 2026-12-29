@@ -173,7 +173,7 @@ Page {
             return ""
         var parts = []
         if (appController.riverHasData)
-            parts.push(qsTr("%1 active stations").arg(page.stationList.length))
+            parts.push(qsTr("%1 stations displayed").arg(page.stationList.length))
         var updated = formatTime(appController.riverGeneratedAtMs)
         if (updated !== "")
             parts.push(qsTr("Updated %1").arg(updated))

@@ -18,7 +18,7 @@ The app SHALL provide a dedicated River view page for one waterway that loads `G
 
 #### Scenario: Filtered-empty river is shown as empty
 - **WHEN** all stations returned for a water are omitted by the display filter (for example OHRE's single negative-km station with no metric)
-- **THEN** River view shows the explicit empty state `No stations to display` with zero retained station count/tally
+- **THEN** River view shows the explicit empty state `No stations to display` with the header count `0 stations displayed` and hides the empty tally rail/legend
 
 #### Scenario: River direction and context are clear
 - **WHEN** a River view has stations and data

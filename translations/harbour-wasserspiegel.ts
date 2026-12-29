@@ -827,7 +827,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 active stations</source>
+        <source>%1 stations displayed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

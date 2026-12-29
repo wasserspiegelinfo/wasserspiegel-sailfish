@@ -871,8 +871,8 @@
         <translation>Veraltet</translation>
     </message>
     <message>
-        <source>%1 active stations</source>
-        <translation>%1 aktive Stationen</translation>
+        <source>%1 stations displayed</source>
+        <translation>%1 angezeigte Stationen</translation>
     </message>
     <message>
         <source>Updated %1</source>
