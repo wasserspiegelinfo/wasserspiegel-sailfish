@@ -13,6 +13,12 @@ TOOLING_BIN="/srv/mer/toolings/${TOOLING}/usr/bin"
 CROSS="/srv/mer/toolings/${TOOLING}/opt/cross/bin"
 SYSROOT="/srv/mer/targets/${TARGET}"
 
+# Docker strips loopback DNS from the generated resolv.conf; use the runner's
+# resolver, reachable because the container shares the host network.
+if [ -f /host-resolv.conf ]; then
+    sudo sh -c 'cat /host-resolv.conf > /etc/resolv.conf'
+fi
+
 # The SDK container userspace is 32-bit and ships libatomic in /opt/cross/lib;
 # its host g++ lives in the tooling tree. Avoid network package installs.
 if [ ! -e /usr/lib/libatomic.so.1 ]; then

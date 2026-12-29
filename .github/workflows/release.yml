@@ -68,11 +68,13 @@ jobs:
           rm -rf "$artifacts"
           mkdir -p "$artifacts"
           chmod 777 "$artifacts"
-          # Host networking lets the container use the runner's resolver;
-          # bridge DNS is blocked on GitHub-hosted runners.
+          # Host networking + the runner's resolv.conf lets the container use
+          # the runner's resolver; Docker's bridge DNS is blocked on runners.
+          cp -L /etc/resolv.conf "$RUNNER_TEMP/host-resolv.conf"
           docker run --rm --network host \
             -v "$GITHUB_WORKSPACE/source:/src:ro" \
             -v "$artifacts:/artifacts" \
+            -v "$RUNNER_TEMP/host-resolv.conf:/host-resolv.conf:ro" \
             -v "$GITHUB_WORKSPACE/tools/scripts/ci/build-rust.sh:/action.sh:ro" \
             -e SFOS_RELEASE -e SFOS_ARCH \
             "${SFOS_IMAGE}" \
