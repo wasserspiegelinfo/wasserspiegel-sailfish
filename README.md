@@ -427,15 +427,80 @@ across launches). The in-app Logs page remains the quickest in-app source.
 | `task sign:setup` | configure sfdk for RPM signing (once) |
 | `task sign` | build + sign the RPM (`sfdk -c no-fix-version build --prepare --sign`) |
 | `task verify` | verify the RPM signature (`rpm -K`) |
-| `task release` | `sign` + `verify` + checksum (one-shot release build) |
+| `task release` | local fallback: `sign` + `verify` + checksum (one-shot release build) |
 | `task check` | Harbour validator + rpmlint on the final RPM (`sfdk check`) |
 | `task test` / `task test:live` / `task smoke` | Rust tests / live API / host bridge smoke |
 | `task test:all` | all of the above |
 | `task lint` / `task fmt` | clippy + rustfmt on the Rust core |
 
-### Signing packages
+GitHub releases are built, signed (when the signing secret is configured),
+and published from `vX.Y.Z` tags by the **Release** workflow; see
+[Releasing](#releasing) below.
 
-See the [official docs](https://docs.sailfishos.org/Develop/Apps/Packaging/Signing_Packages)
+## Releasing
+
+### GitHub Actions release (standard)
+
+Prepare the release commit on `main`:
+
+1. Update `rpm/wasserspiegel.spec`: set `Version` (for example `0.12`),
+   keep `Release: 1`, and add a `* ... - 0.12-1` entry at the top of
+   `%changelog`.
+2. Update the version and in-app changelog in `qml/pages/AboutPage.qml` to
+   match (for example `0.12.0`). The RPM spec uses the two-part version
+   (`0.12`), while tags and the About page use the three-part version
+   (`v0.12.0` / `0.12.0`); the workflow normalizes both to `0.12.0`.
+3. Merge the changes, then create and push the matching tag:
+
+   ```sh
+   git tag -a v0.12.0 -m "Wasserspiegel 0.12.0"
+   git push origin v0.12.0
+   ```
+
+The tag push triggers `.github/workflows/release.yml`, which:
+
+- validates that the tag matches the spec `Version` (`v0.12.0` <-> `0.12`);
+- cross-compiles the Rust core and builds/validates the `aarch64` RPM in the
+  pinned Sailfish OS `5.1.0.11` platform SDK container (`mb2` + Harbour
+  validator/rpmlint);
+- signs the RPM with `HARBOUR_SIGNING_KEY` when configured;
+- publishes or updates the GitHub release titled `Wasserspiegel X.Y.Z`,
+  with release notes generated from the spec `%changelog` and the
+  `harbour-wasserspiegel-*.aarch64.rpm` asset attached (with its SHA-256);
+- uploads the RPM as a downloadable workflow artifact.
+
+Manual run against an existing tag:
+
+```sh
+# build, sign, and publish/update the GitHub release
+gh workflow run release.yml --ref main -f tag=v0.12.0 -f publish=true
+
+# build and upload only the workflow artifact (leave the GitHub release alone)
+gh workflow run release.yml --ref main -f tag=v0.12.0 -f publish=false
+```
+
+Re-running on an existing release replaces its RPM asset and refreshes the
+generated release notes.
+
+#### Signing secret
+
+The workflow signs the RPM using the repository Actions secret
+`HARBOUR_SIGNING_KEY`, an ASCII-armored, passphrase-less RSA private key
+matching the local `task release` setup. Configure it once:
+
+```sh
+gh secret set HARBOUR_SIGNING_KEY < <(gpg --batch --armor --export-secret-keys "Timo Sulg (Harbour signing)")
+```
+
+Without the secret the workflow still builds and validates the RPM, but
+publishes it unsigned. Signing happens inside the SDK container with
+`rpmsign --addsign` and is verified before the artifact is collected.
+
+### Local release fallback
+
+The local signed release flow remains available for offline builds and device
+installation. See the
+[official docs](https://docs.sailfishos.org/Develop/Apps/Packaging/Signing_Packages)
 for details. One-time setup:
 
 ```sh
@@ -457,21 +522,6 @@ key is imported into the rpm keyring:
 gpg --output keyfile.gpg --armor --export "Timo Sulg"
 rpm --import keyfile.gpg
 ```
-
-### GitHub Actions release
-
-Pushing a `vX.Y.Z` tag (or manually running the **Release** workflow with an
-existing tag) builds the `aarch64` RPM in the Sailfish OS
-`5.1.0.11` platform SDK container, runs the Harbour validator, and publishes
-a GitHub release with the RPM attached and release notes generated from the
-`rpm/wasserspiegel.spec` `%changelog`. The workflow can also be run manually
-with publishing disabled to produce a downloadable workflow artifact.
-
-Optional RPM signing: add a repository secret `HARBOUR_SIGNING_KEY` with the
-ASCII-armored private signing key (passphrase-less RSA key, matching the
-`task release` setup). Without the secret, the workflow publishes the unsigned
-validated RPM. The local `task release` flow remains available for signed
-builds and device installation.
 
 ## Troubleshooting
 
