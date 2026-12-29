@@ -360,6 +360,26 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Verification tasks must name the layer that owns the behavior.** Rust fetch/store tests cannot prove C++ discards stale completions or QML controls are operable; add a controller seam or controlled delayed-response check plus device checks for refresh button states, both themes, and actual assistive activation (or record the OS limitation honestly).
 
 
+## From PR reviews — `add-water-search` PR #47 and `skip-negative-km-river-stations` PR #48 (GPT-6.2 Sol)
+
+- **Cache-first catalog adoption after a base swap must run the same migration/resume path as network success.**
+  Loading a fresh catalog cache on return from an empty base-reset path can otherwise skip legacy
+  saved-station/recents/favorites migration and selection resume; keep cached data distinct from
+  network-authoritative catalog state.
+- **Split catalog fetch from cache commit across FFI/controller boundaries.** A valid completion
+  from an older base must be discarded by generation/base checks before it can overwrite the single
+  base-scoped catalog cache; otherwise a later offline restart on the new base gets a cache miss.
+- **Expose catalog refresh in-flight state separately from catalog usability.** With cached results
+  plus a stale-error notice, Retry must show busy/disabled feedback while the request runs instead of
+  staying enabled and silently hitting the in-flight guard.
+- **Derive query mode and matching threshold from the same Rust operation as results.** Qt JS and
+  Rust trim different Unicode characters (for example U+FEFF BOM), so QML-side character counting can
+  disagree with Rust filtering.
+- **Filter invalid API rows by the complete invalid-record criterion, not one field.** Negative river
+  kilometers alone would remove valid gauges (LAHN has fresh readings at negative km); pair negative
+  km with missing metric and preserve gauges with a reading. Update empty-state wording/counts/spec
+  for filtered-empty rivers (OHRE) and assert store filtering directly on serialized cache rows.
+
 ## From implementation — `add-water-search`
 
 - **The SailfishOS 5.1 Qt target is Qt 5.6.3, older than much host Qt tooling.**

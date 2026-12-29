@@ -7,13 +7,15 @@
 
 ## 2. Controller water-search state and catalog lifecycle
 
-- [x] 2.1 Add `Q_PROPERTY(QVariantList waterSearchResults ... NOTIFY waterSearchResultsChanged)`, dedicated catalog outcome state (loading/ready/failed + local error/retry), `Q_INVOKABLE onWaterSearchOpened()`, `searchWaters(query)`, and `reloadWaterSearchCatalog()` in `src/appcontroller.{h,cpp}`. Do not rely only on shared `stationListReady`/global `error`/`stationsLoading`: emit/update settled outcome for cached load, network success, stale-cache failure, no-cache failure, and base-swap reset, guarded by catalog generation/base snapshot so stale outcomes cannot publish old-base waters. `onWaterSearchOpened()` triggers catalog load once (cache-first/stale refresh) and initializes one per-page suggestion seed; `searchWaters()` is strictly local: `""`/`" R "` etc use suggestions with that seed, 2+ chars filter alphabetically, typing never triggers catalog fetch/retry; explicit Reload calls reload; catalog settlement recomputes current query/suggestions with same seed and emits. Verify with `task build`/code review and tests for `""`, `" R "`, `" Rh "`, typing after failed load, no-cache failure → Reload success, stale-cache failure retaining results, and base swap while covered.
-- [x] 2.2 Verify selecting a water does not call `selectStation` or mutate saved station, recents, favorites, quick access, or cover; water search and River view initiate no per-station summary requests for their rows before a River view station is selected (existing catalog-completion legacy migration refresh remains unchanged); catalog offline cache works. Verify with code review/device checks.
+- [x] 2.1 Implement `Q_PROPERTY(QVariantList waterSearchResults ... NOTIFY waterSearchResultsChanged)`, `waterSearchShowingSuggestions`, `waterSearchRefreshing`, dedicated catalog outcome state (loading/ready/failed + local error/retry), `Q_INVOKABLE onWaterSearchOpened()`, `onWaterSearchActivated()`, `searchWaters(query)`, and `reloadWaterSearchCatalog()` in `src/appcontroller.{h,cpp}`. Do not rely only on shared `stationListReady`/global `error`/`stationsLoading`: emit/update settled outcome for cached load, network success, stale-cache failure, no-cache failure, and base-swap reset, guarded by catalog generation/base snapshot so stale outcomes cannot publish old-base waters. `onWaterSearchOpened()` triggers catalog load once (cache-first/stale refresh) and initializes one per-page suggestion seed; `searchWaters()` is strictly local: `""`/`" R "` etc use suggestions with that seed, 2+ chars filter alphabetically, typing never triggers catalog fetch/retry; explicit Reload calls reload; catalog settlement recomputes current query/suggestions with same seed and emits.
+- [ ] 2.1a Verify controller acceptance paths: `task build`/code review; Rust tests for `""`, `" R "`, `" Rh "` and BOM trim-mode consistency; device verified no-cache failure → Reload success and stale-cache failure retaining results; still unexercised: base swap while covered and typing-after-failed-load no-retry explicitly on device (covered by code review).
+- [x] 2.2 Verify selecting a water does not call `selectStation` or mutate saved station, recents, favorites, quick access, or cover; water search and River view initiate no per-station summary requests for their rows before a River view station is selected (existing catalog-completion legacy migration refresh remains unchanged); catalog offline cache works. Device verified saved station unchanged and offline cached catalog suggestions; code review covers other state/no-summary invariants.
 
 ## 3. Water search page and map menu
 
 - [x] 3.1 Add `qml/pages/WaterSearchPage.qml` (native Silica fixed header `PageHeader { title: "Search water" }`, `SearchField` placeholder `Water name, e.g. Rhein`, `SilicaListView` name-only rows, `Suggested waters` section for 0–1 trimmed characters with favorite-first + random fillers, live local filtering for 2+, page-local loading/no-match/no-catalog/error+Reload states, pull-down Reload water list, SearchField focus retained above list overlay, long-name fade with full accessible name). Result rows SHALL be accessible/focusable with the same guarded open action for touch and `Accessible.onPressAction`; page owns query/seed/results across Back, calls `onWaterSearchOpened()` once per page instance, invalidation/recompute on settled catalog/base change without rerolling unchanged suggestions, and pushes `RiverPage.qml` with exact `requestedWater`, `returnToDashboard: false` without selection changes. Register in `wasserspiegel.pro`; verify `task build` and device runtime.
-- [x] 3.2 Add **Search water** item to `MapPage.qml` pull-down menu next to Search stations; verify it pushes water search without changing map selection/viewport/preview and ordinary Back returns to preserved map; verify stack Map → Search water → River view → Dashboard and ordinary Back restores search query/suggestions/results and map; if base changes while covered, query/seed persist, only new-base catalog is used, and existing map reset/preview rules apply. Verify layout/touch/accessibility in portrait/German.
+- [x] 3.2 Add **Search water** item to `MapPage.qml` pull-down menu next to Search stations.
+- [ ] 3.2a Verify map-menu acceptance: device verified opening Search water from the map menu, Search → River → Back preserving query/results; still unexercised on device: preserved map viewport/preview, Map → Search water → River view → Dashboard Back stack, base change while covered, and German-locale layout/touch/accessibility (covered by code review/spec).
 - [x] 3.3 Add real German translations for all new UI labels (including `Suggested waters`, menu/page/placeholder/loading/no-match/no-catalog/reload/accessibility strings) while keeping catalog water names verbatim; sync `translations/harbour-wasserspiegel.ts`; run clean-tree `task build`/`lupdate`, ensure zero `unfinished` in German catalog, commit and verify final clean-tree build leaves both catalogs unchanged.
 
 ## 4. Documentation and release metadata
@@ -32,14 +34,15 @@
 
 ## Verification notes (in progress)
 
-- Offline/unit/build checks passed on commit `3f43e92` (with final doc/QML tweak pending rebuild):
-  `task test` (101 unit + 9 fixture tests), `task lint`, live `task smoke` against
+- Offline/unit/build checks passed on implementation tip `7e8142c` (review fixes included):
+  `task test` (unit + fixture tests), `task lint`, live `task smoke` against
   `https://api.wasserspiegel.info` (including deterministic water suggestion/fold filter
-  fixtures), `task engine:rust`, `sfdk -c no-fix-version build --prepare`
-  (`harbour-wasserspiegel-0.11-1.aarch64.rpm`), `sfdk check` (Harbour validation passed;
-  only the pre-existing rpmlint `explicit-lib-dependency libkeepalive` warning), clean-tree
-  `lupdate` left both translation catalogs unchanged with 0 unfinished German entries, and
-  `openspec validate add-water-search --strict` passed.
+  fixtures and station-cache store/load round-trip), `task engine:rust`,
+  `sfdk -c no-fix-version build --prepare` (`harbour-wasserspiegel-0.11-1.aarch64.rpm`),
+  clean-tree `lupdate` left both translation catalogs unchanged with 0 unfinished German
+  entries, and `openspec validate add-water-search --strict` passed. Earlier `sfdk check`
+  passed Harbour validation (only the pre-existing rpmlint `explicit-lib-dependency
+  libkeepalive` warning).
 - Device (Sailfish OS 5.1, aarch64, `harbour-wasserspiegel-0.11-1`, relaunched process after
   install) verified via SSH touch/key injection and screenshots:
   map pull-down **Search water** opens the page with title/placeholder and **Suggested waters**
@@ -49,9 +52,14 @@
   `strasse` matches `...WASSERSTRASSE` names (case folding, exact catalog spelling kept);
   `xyz` shows `No matching waters`; tapping a row opens River view for `RHEIN` without
   changing the saved station (`rhein-mainz` before/after); Back returns to the same query
-  and results; clearing the field preserves the same suggestion seed/order; app debug log
-  has no QML errors.
-- Still unexercised on device (covered by Rust tests/code review only): cached-offline
-  search and stale-cache failure notice, no-cache failure → Reload success, base-change while
-  covered, German-locale screen layout, actual screen-reader activation, pull-down reload
-  and long-name truncation; 5.3 PR review/merge/archive remains to do.
+  and results; clearing the field preserves the same suggestion seed/order.
+- Device offline/error states verified: cached catalog shows suggestions offline; aged
+  catalog with blocked API shows cached suggestions plus `Could not refresh water list ·
+  showing cached waters` and Retry; missing cache with blocked API shows `Could not load
+  water list` + detail + Reload; restoring network and tapping Reload in the same page
+  clears the error and repopulates suggestions. App debug log has no QML errors.
+- Still unexercised on device (covered by Rust tests/code review only): base-change while
+  covered, German-locale screen layout, actual screen-reader activation, pull-down reload,
+  long-name truncation, and preserved map viewport/preview / Dashboard Back-stack flow;
+  5.3 GPT Sol findings were addressed in review-fix commit (re-review pending), merge/archive
+  remains to do.
