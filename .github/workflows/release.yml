@@ -68,7 +68,9 @@ jobs:
           rm -rf "$artifacts"
           mkdir -p "$artifacts"
           chmod 777 "$artifacts"
-          docker run --rm \
+          # Host networking lets the container use the runner's resolver;
+          # bridge DNS is blocked on GitHub-hosted runners.
+          docker run --rm --network host \
             -v "$GITHUB_WORKSPACE/source:/src:ro" \
             -v "$artifacts:/artifacts" \
             -v "$GITHUB_WORKSPACE/tools/scripts/ci/build-rust.sh:/action.sh:ro" \
