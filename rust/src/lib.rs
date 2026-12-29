@@ -363,6 +363,7 @@ mod ffi {
             recents: &[FfiRecentStation],
             catalog: &[FfiStationSummary],
             catalog_loaded: bool,
+            catalog_complete: bool,
         ) -> FfiMigrationResult;
 
         /// Pure favorite migration; hides pending legacy entries while no
@@ -371,6 +372,7 @@ mod ffi {
             favorites: &[FfiRecentStation],
             catalog: &[FfiStationSummary],
             catalog_loaded: bool,
+            catalog_complete: bool,
         ) -> FfiFavoriteMigrationResult;
 
         /// Resolve a legacy UUID station ID through the catalog (0 or 1 item).
@@ -1057,6 +1059,7 @@ fn migrate_station_selection(
     recents: &[ffi::FfiRecentStation],
     catalog: &[ffi::FfiStationSummary],
     catalog_loaded: bool,
+    catalog_complete: bool,
 ) -> ffi::FfiMigrationResult {
     let parsed_recents: Vec<RecentStation> = recents.iter().map(Into::into).collect();
     let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
@@ -1065,7 +1068,12 @@ fn migrate_station_selection(
     } else {
         None
     };
-    let result = migration::migrate_selection(saved_id, &parsed_recents, catalog_ref);
+    let result = migration::migrate_selection_with_completeness(
+        saved_id,
+        &parsed_recents,
+        catalog_ref,
+        catalog_complete,
+    );
     let state = match result.state {
         MigrationState::Resolved => "resolved",
         MigrationState::Unresolved => "unresolved",
@@ -1088,6 +1096,7 @@ fn migrate_favorites(
     favorites: &[ffi::FfiRecentStation],
     catalog: &[ffi::FfiStationSummary],
     catalog_loaded: bool,
+    catalog_complete: bool,
 ) -> ffi::FfiFavoriteMigrationResult {
     let parsed_favorites: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
     let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
@@ -1096,7 +1105,11 @@ fn migrate_favorites(
     } else {
         None
     };
-    let result = migration::migrate_favorites(&parsed_favorites, catalog_ref);
+    let result = migration::migrate_favorites_with_completeness(
+        &parsed_favorites,
+        catalog_ref,
+        catalog_complete,
+    );
     ffi::FfiFavoriteMigrationResult {
         favorites: result.favorites.iter().map(Into::into).collect(),
         catalog_applied: result.catalog_applied,
@@ -1200,6 +1213,7 @@ mod tests {
             &recents,
             &catalog,
             false,
+            true,
         );
         assert_eq!(pending.state, "pending");
         assert!(pending.resolved_station.is_empty());
@@ -1211,6 +1225,7 @@ mod tests {
             &recents,
             &catalog,
             true,
+            true,
         );
         assert_eq!(resolved.state, "resolved");
         assert_eq!(resolved.resolved_station[0].id, "rhein-mannheim");
@@ -1221,9 +1236,20 @@ mod tests {
             &recents,
             &catalog,
             true,
+            true,
         );
         assert_eq!(unresolved.state, "unresolved");
         assert!(unresolved.resolved_station.is_empty());
+
+        let stale_pending = migrate_station_selection(
+            "00000000-0000-0000-0000-000000000000",
+            &recents,
+            &catalog,
+            true,
+            false,
+        );
+        assert_eq!(stale_pending.state, "pending");
+        assert!(!stale_pending.catalog_applied);
     }
 
     #[test]
@@ -1248,17 +1274,23 @@ mod tests {
             "57090802-c51a-4d09-8340-b4453cd0e1f5",
         )];
 
-        let pending = migrate_favorites(&favorites, &catalog, false);
+        let pending = migrate_favorites(&favorites, &catalog, false, true);
         assert!(!pending.catalog_applied);
         assert!(pending.has_pending_legacy);
         assert_eq!(pending.favorites.len(), 1);
         assert_eq!(pending.favorites[0].id, "bonn");
 
-        let resolved = migrate_favorites(&favorites, &catalog, true);
+        let resolved = migrate_favorites(&favorites, &catalog, true, true);
         assert!(resolved.catalog_applied);
         assert!(!resolved.has_pending_legacy);
         assert_eq!(resolved.favorites.len(), 2);
         assert_eq!(resolved.favorites[0].id, "rhein-mannheim");
+
+        let stale_cache = migrate_favorites(&favorites, &catalog, true, false);
+        assert!(!stale_cache.catalog_applied);
+        assert!(!stale_cache.has_pending_legacy);
+        assert_eq!(stale_cache.favorites.len(), 2);
+        assert_eq!(stale_cache.favorites[0].id, "rhein-mannheim");
 
         let resolved_id = resolve_legacy_station_id(legacy, &catalog, true);
         assert_eq!(resolved_id.len(), 1);

@@ -303,13 +303,15 @@ private:
     void recomputeSeries();
     void ensureStationListLoaded(bool force = false);
     bool loadCachedStationList();
-    void applyAdoptedStationCatalog(const QString &catalogBase);
+    void applyAdoptedStationCatalog(const QString &catalogBase, bool catalogComplete);
+    bool stationCacheIsStale() const;
+    bool stationCatalogComplete() const;
     QString currentBaseKey() const;
     void setWaterSearchOutcome(const QString &state, const QString &error);
     void recomputeWaterSearchResults();
     void clearWaterSearchResults();
     void resetWaterSearchForClientChange();
-    QString migrateSelection(bool catalogLoaded);
+    QString migrateSelection(bool catalogLoaded, bool catalogComplete = true);
     void clearSelectionForMissing();
     void clearSelectionForMissingState();
     void resetDisplayValues();
@@ -323,7 +325,7 @@ private:
                                   const QString &water, bool canonical);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
     void rebuildQuickAccessStations();
-    bool migrateFavorites(bool catalogLoaded);
+    bool migrateFavorites(bool catalogLoaded, bool catalogComplete = true);
     void setVisibleFavoriteRecords(const QVariantList &records);
     void rebuildFavoriteView();
     void refreshFavoriteAvailability();

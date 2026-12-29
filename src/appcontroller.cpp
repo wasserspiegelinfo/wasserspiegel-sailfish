@@ -318,9 +318,10 @@ void AppController::initialize()
         m_settings.value(QStringLiteral("stations/favorites")));
 
     const bool catalogLoaded = loadCachedStationList();
+    const bool catalogComplete = catalogLoaded && !stationCacheIsStale();
 
     if (!m_stationId.isEmpty()) {
-        const QString state = migrateSelection(catalogLoaded);
+        const QString state = migrateSelection(catalogLoaded, catalogComplete);
         if (state == QStringLiteral("pending")) {
             resetDisplayValues();
             emit stationChanged();
@@ -336,7 +337,7 @@ void AppController::initialize()
             refresh();
         }
     } else {
-        migrateSelection(catalogLoaded);
+        migrateSelection(catalogLoaded, catalogComplete);
         resetDisplayValues();
         emit graphSeriesChanged();
         emit characteristicValuesChanged();
@@ -344,7 +345,7 @@ void AppController::initialize()
         emit chartWindowChanged();
     }
 
-    const bool favoritesPending = migrateFavorites(catalogLoaded);
+    const bool favoritesPending = migrateFavorites(catalogLoaded, catalogComplete);
     if (favoritesPending)
         ensureStationListLoaded();
 
@@ -544,7 +545,7 @@ void AppController::selectStation(const QString &id, const QString &name, const 
     if (wasserspiegel::is_legacy_station_id(id.toStdString())) {
         setLegacySelectionPending(true);
         if (!m_stationList.empty()) {
-            const QString state = migrateSelection(true);
+            const QString state = migrateSelection(true, stationCatalogComplete());
             if (state == QStringLiteral("resolved") && !m_stationId.isEmpty()) {
                 loadCachedIntoView(m_stationId);
                 refresh();
@@ -888,6 +889,20 @@ QString AppController::currentBaseKey() const
     }
 }
 
+bool AppController::stationCacheIsStale() const
+{
+    if (m_stationListFetchedAtMs <= 0)
+        return false;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    return (now - m_stationListFetchedAtMs) > kStationCacheMaxAgeMs;
+}
+
+bool AppController::stationCatalogComplete() const
+{
+    return !m_stationList.empty()
+        && (m_networkCatalogAuthoritative || !stationCacheIsStale());
+}
+
 void AppController::setWaterSearchOutcome(const QString &state, const QString &error)
 {
     const bool changed = m_waterSearchCatalogState != state
@@ -961,15 +976,16 @@ bool AppController::loadCachedStationList()
     }
 }
 
-void AppController::applyAdoptedStationCatalog(const QString &catalogBase)
+void AppController::applyAdoptedStationCatalog(const QString &catalogBase,
+                                               bool catalogComplete)
 {
     const bool wasPending = m_legacySelectionPending;
-    const QString state = migrateSelection(true);
+    const QString state = migrateSelection(true, catalogComplete);
     if (wasPending && state == QStringLiteral("resolved") && !m_stationId.isEmpty()) {
         loadCachedIntoView(m_stationId);
         refresh();
     }
-    migrateFavorites(true);
+    migrateFavorites(true, catalogComplete);
     maybeResolvePendingLocation();
     if (!m_mapHasOverview
         && (m_mapUsingCatalogFallback || m_mapRefreshFailed))
@@ -995,7 +1011,7 @@ QVariantList AppController::recentStationsToVariantList(
     return out;
 }
 
-QString AppController::migrateSelection(bool catalogLoaded)
+QString AppController::migrateSelection(bool catalogLoaded, bool catalogComplete)
 {
     rust::Vec<wasserspiegel::FfiRecentStation> recents;
     for (const QVariant &v : m_recentStations) {
@@ -1011,7 +1027,8 @@ QString AppController::migrateSelection(bool catalogLoaded)
         m_stationId.toStdString(),
         constSlice<wasserspiegel::FfiRecentStation>(recents),
         constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
-        catalogLoaded);
+        catalogLoaded,
+        catalogComplete);
 
     const QString state = rustString(result.state);
     m_visibleRecentStations = recentStationsToVariantList(result.recents);
@@ -1108,7 +1125,7 @@ void AppController::refreshFavoriteAvailability()
     rebuildFavoriteView();
 }
 
-bool AppController::migrateFavorites(bool catalogLoaded)
+bool AppController::migrateFavorites(bool catalogLoaded, bool catalogComplete)
 {
     rust::Vec<wasserspiegel::FfiRecentStation> favorites;
     for (const QVariant &v : m_favoriteStations) {
@@ -1122,7 +1139,8 @@ bool AppController::migrateFavorites(bool catalogLoaded)
     const auto result = wasserspiegel::migrate_favorites(
         constSlice<wasserspiegel::FfiRecentStation>(favorites),
         constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
-        catalogLoaded);
+        catalogLoaded,
+        catalogComplete);
     const QVariantList records = recentStationsToVariantList(result.favorites);
     if (result.catalog_applied && records != m_favoriteStations) {
         m_favoriteStations = records;
@@ -1307,8 +1325,9 @@ void AppController::ensureStationListLoaded(bool force)
     bool adoptedCachedCatalog = false;
     if (m_stationList.empty()) {
         adoptedCachedCatalog = loadCachedStationList();
-        if (adoptedCachedCatalog)
-            applyAdoptedStationCatalog(currentBaseKey());
+        if (adoptedCachedCatalog) {
+            applyAdoptedStationCatalog(currentBaseKey(), !stationCacheIsStale());
+        }
     }
 
     const bool hadList = !m_stationList.empty();
@@ -1378,7 +1397,7 @@ void AppController::ensureStationListLoaded(bool force)
                 guard->m_stationListFetchedAtMs = QDateTime::currentMSecsSinceEpoch();
                 guard->m_catalogStationsSettled = true;
                 guard->m_networkCatalogAuthoritative = true;
-                guard->applyAdoptedStationCatalog(requestBase);
+                guard->applyAdoptedStationCatalog(requestBase, true);
                 emit guard->stationListReady();
             } else {
                 guard->m_catalogStationsSettled = true;

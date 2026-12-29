@@ -269,7 +269,7 @@ int main(int argc, char **argv)
         favorites.push_back(current);
         auto migrated = wasserspiegel::migrate_favorites(
             rust::Slice<const wasserspiegel::FfiRecentStation>(favorites),
-            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true);
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true, true);
         std::printf("favorite migration: %zu favorites, applied=%d pending=%d\n",
                     (size_t) migrated.favorites.size(), migrated.catalog_applied,
                     migrated.has_pending_legacy);
