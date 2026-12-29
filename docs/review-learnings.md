@@ -360,6 +360,39 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Verification tasks must name the layer that owns the behavior.** Rust fetch/store tests cannot prove C++ discards stale completions or QML controls are operable; add a controller seam or controlled delayed-response check plus device checks for refresh button states, both themes, and actual assistive activation (or record the OS limitation honestly).
 
 
+## From PR reviews — `add-water-search` PR #47 and `skip-negative-km-river-stations` PR #48 (GPT-6.2 Sol)
+
+- **Cache-first catalog adoption after a base swap must run the same migration/resume path as network success.**
+  Loading a fresh catalog cache on return from an empty base-reset path can otherwise skip legacy
+  saved-station/recents/favorites migration and selection resume; keep cached data distinct from
+  network-authoritative catalog state. If the adopted cache is stale, allow positive legacy-ID
+  matches but keep missing legacy selections/recents/favorites pending until a successful
+  complete refresh resolves or drops them. Persist positive UUID-to-slug rewrites while
+  retaining unmatched legacy entries, otherwise UI actions by resolved slug (favorite removal,
+  recent-history dedupe) no longer match the stored legacy record.
+- **Split catalog fetch from cache commit across FFI/controller boundaries.** A valid completion
+  from an older base must be discarded by generation/base checks before it can overwrite the single
+  base-scoped catalog cache; otherwise a later offline restart on the new base gets a cache miss.
+- **Expose catalog refresh in-flight state separately from catalog usability.** With cached results
+  plus a stale-error notice, Retry must show busy/disabled feedback while the request runs instead of
+  staying enabled and silently hitting the in-flight guard.
+- **Derive query mode and matching threshold from the same Rust operation as results.** Qt JS and
+  Rust trim different Unicode characters (for example U+FEFF BOM), so QML-side character counting can
+  disagree with Rust filtering.
+- **Filter invalid API rows by the complete invalid-record criterion, not one field.** Negative river
+  kilometers alone would remove valid gauges (LAHN has fresh readings at negative km); pair negative
+  km with missing metric and preserve gauges with a reading. Update empty-state wording/counts/spec
+  for filtered-empty rivers (OHRE) and assert store filtering directly on serialized cache rows.
+
+## From implementation — `add-water-search`
+
+- **The SailfishOS 5.1 Qt target is Qt 5.6.3, older than much host Qt tooling.**
+  Do not introduce APIs newer than Qt 5.6 (for example `QRandomGenerator` is
+  5.10+ and fails the SDK build's `-I.../QtCore` header lookup). Prefer existing
+  project patterns or standard C++ (`std::random_device` plus a timestamp for
+  per-page seeds); verify C++ API availability with the SDK build, not host
+  tools.
+
 ## From plan review — `add-water-search` PR #46 (GPT-6.2 Sol)
 
 - **Keep local typing/search filtering separate from catalog loading.** A search page that triggers a catalog fetch from a text-change handler can retry on every keystroke; load on page open/explicit Reload only, and treat empty and 1-character queries as local suggestion state consistently in design, specs, and tasks.

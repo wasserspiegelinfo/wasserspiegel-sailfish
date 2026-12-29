@@ -27,6 +27,7 @@ DISTFILES += qml/harbour-wasserspiegel.qml \
     qml/pages/DashboardPage.qml \
     qml/pages/RiverPage.qml \
     qml/pages/StationPickerPage.qml \
+    qml/pages/WaterSearchPage.qml \
     qml/pages/SettingsPage.qml \
     qml/pages/AboutPage.qml \
     qml/pages/LogsPage.qml \

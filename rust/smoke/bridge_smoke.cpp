@@ -53,6 +53,69 @@ int main(int argc, char **argv)
             return 1;
         }
 
+        // Deterministic fixture check: catalog-derived water suggestions and
+        // Unicode case-folded filtering preserve exact catalog spelling.
+        rust::Vec<wasserspiegel::FfiStationSummary> waterCatalog;
+        const auto addWaterStation = [&](const char *id, const char *water) {
+            wasserspiegel::FfiStationSummary station;
+            station.id = id;
+            station.name = id;
+            station.water = water;
+            station.km = std::nan("");
+            station.latitude = 0.0;
+            station.longitude = 0.0;
+            waterCatalog.push_back(station);
+        };
+        addWaterStation("s1", "Rhein");
+        addWaterStation("s2", "RHEIN");
+        addWaterStation("s3", "Straße");
+        addWaterStation("s4", "Neckar");
+        addWaterStation("s5", "Donau");
+        addWaterStation("s6", "Main");
+        addWaterStation("s7", "Mül");
+        rust::Vec<wasserspiegel::FfiRecentStation> waterFavorites;
+        wasserspiegel::FfiRecentStation waterFavorite;
+        waterFavorite.id = "s1";
+        waterFavorite.name = "S1";
+        waterFavorite.water = "Rhein";
+        waterFavorites.push_back(waterFavorite);
+        waterFavorite.id = "absent";
+        waterFavorites.push_back(waterFavorite);
+        waterFavorite.id = "s2";
+        waterFavorite.name = "S2";
+        waterFavorite.water = "RHEIN";
+        waterFavorites.push_back(waterFavorite);
+        const auto waterSuggestions = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(waterFavorites),
+            "", 7, 5);
+        if (!waterSuggestions.suggestions
+            || waterSuggestions.results.size() != 5
+            || std::string(waterSuggestions.results[0]) != "Rhein"
+            || std::string(waterSuggestions.results[1]) != "RHEIN") {
+            std::fprintf(stderr, "water search suggestion fixture failed\n");
+            return 1;
+        }
+        rust::Vec<wasserspiegel::FfiRecentStation> noWaterFavorites;
+        const auto waterFiltered = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
+            " STRASSE ", 7, 5);
+        if (waterFiltered.suggestions
+            || waterFiltered.results.size() != 1
+            || std::string(waterFiltered.results[0]) != "Straße") {
+            std::fprintf(stderr, "water search case-fold filter fixture failed\n");
+            return 1;
+        }
+        const auto waterNoAccent = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
+            "mul", 7, 5);
+        if (!waterNoAccent.results.empty()) {
+            std::fprintf(stderr, "water search filtered accents unexpectedly\n");
+            return 1;
+        }
+
         const int64_t refreshIntervalMs = 15LL * 60LL * 1000LL;
         const int64_t refreshNowMs = 10'000'000'000LL;
         if (!wasserspiegel::cover_refresh_due(0, refreshNowMs, refreshIntervalMs)
@@ -71,6 +134,13 @@ int main(int argc, char **argv)
         std::printf("stations: %zu\n", (size_t) stations.size());
         if (stations.empty()) {
             std::fprintf(stderr, "no stations returned\n");
+            return 1;
+        }
+        client->store_cached_stations(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations));
+        auto cachedStations = client->load_cached_stations();
+        if (cachedStations.size() != stations.size()) {
+            std::fprintf(stderr, "station cache round-trip failed\n");
             return 1;
         }
 
@@ -199,7 +269,7 @@ int main(int argc, char **argv)
         favorites.push_back(current);
         auto migrated = wasserspiegel::migrate_favorites(
             rust::Slice<const wasserspiegel::FfiRecentStation>(favorites),
-            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true);
+            rust::Slice<const wasserspiegel::FfiStationSummary>(stations), true, true);
         std::printf("favorite migration: %zu favorites, applied=%d pending=%d\n",
                     (size_t) migrated.favorites.size(), migrated.catalog_applied,
                     migrated.has_pending_legacy);

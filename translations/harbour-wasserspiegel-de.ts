@@ -279,6 +279,26 @@
 
 </translation>
     </message>
+    <message>
+        <source>  - Search water from the map menu to open River view for any catalog river
+</source>
+        <translation>  - Gewässer über das Kartenmenü suchen und die Flussansicht für jeden Fluss im Katalog öffnen
+</translation>
+    </message>
+    <message>
+        <source>  - Favorite-first suggested waters and live Unicode-aware filtering
+</source>
+        <translation>  - Favoriten zuerst bei vorgeschlagenen Gewässern und Live-Filterung mit Unicode-Unterstützung
+</translation>
+    </message>
+    <message>
+        <source>  - Offline cached catalog support and preserved map/search state on Back
+
+</source>
+        <translation>  - Offline-Unterstützung für den zwischengespeicherten Katalog und erhaltene Karten-/Suchansicht beim Zurückgehen
+
+</translation>
+    </message>
 </context>
 <context>
     <name>AppController</name>
@@ -692,6 +712,10 @@
         <translation>Stationen suchen</translation>
     </message>
     <message>
+        <source>Search water</source>
+        <translation>Gewässer suchen</translation>
+    </message>
+    <message>
         <source>Nearest to map center</source>
         <translation>Nächste Station zur Kartenmitte</translation>
     </message>
@@ -1043,6 +1067,57 @@
     <message>
         <source>No matching stations</source>
         <translation>Keine passenden Stationen</translation>
+    </message>
+</context>
+<context>
+    <name>WaterSearchPage</name>
+    <message>
+        <source>Search water</source>
+        <translation>Gewässer suchen</translation>
+    </message>
+    <message>
+        <source>Water name, e.g. Rhein</source>
+        <translation>Gewässername, z. B. Rhein</translation>
+    </message>
+    <message>
+        <source>Suggested waters</source>
+        <translation>Vorgeschlagene Gewässer</translation>
+    </message>
+    <message>
+        <source>Reload water list</source>
+        <translation>Gewässerliste neu laden</translation>
+    </message>
+    <message>
+        <source>Loading water list…</source>
+        <translation>Gewässerliste wird geladen…</translation>
+    </message>
+    <message>
+        <source>Could not load water list</source>
+        <translation>Gewässerliste konnte nicht geladen werden</translation>
+    </message>
+    <message>
+        <source>Reload</source>
+        <translation>Neu laden</translation>
+    </message>
+    <message>
+        <source>Could not refresh water list · showing cached waters</source>
+        <translation>Gewässerliste konnte nicht aktualisiert werden · zwischengespeicherte Gewässer werden angezeigt</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Open River view</source>
+        <translation>Flussansicht öffnen</translation>
+    </message>
+    <message>
+        <source>No waters available</source>
+        <translation>Keine Gewässer verfügbar</translation>
+    </message>
+    <message>
+        <source>No matching waters</source>
+        <translation>Keine passenden Gewässer</translation>
     </message>
 </context>
 </TS>

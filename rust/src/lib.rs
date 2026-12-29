@@ -59,11 +59,13 @@ mod ffi {
         /// 0 or 1 station when a legacy UUID resolved
         pub resolved_station: Vec<FfiStationSummary>,
         pub recents: Vec<FfiRecentStation>,
+        pub persisted_recents: Vec<FfiRecentStation>,
         pub catalog_applied: bool,
     }
 
     struct FfiFavoriteMigrationResult {
         pub favorites: Vec<FfiRecentStation>,
+        pub persisted_favorites: Vec<FfiRecentStation>,
         pub catalog_applied: bool,
         pub has_pending_legacy: bool,
     }
@@ -194,6 +196,11 @@ mod ffi {
         pub distance_km: f64,
     }
 
+    struct FfiWaterSearchResult {
+        pub results: Vec<String>,
+        pub suggestions: bool,
+    }
+
     extern "Rust" {
         type CoreClient;
 
@@ -221,8 +228,11 @@ mod ffi {
         /// Last cached dashboard payload for a station (offline path).
         fn load_cached_station(self: &CoreClient, station_id: &str) -> Result<FfiStationMetrics>;
 
-        /// GET /api/v1/stations (all pages); refreshes the cache on success.
+        /// GET /api/v1/stations (all pages); does not write cache.
         fn fetch_stations(self: &CoreClient) -> Result<Vec<FfiStationSummary>>;
+
+        /// Persist a previously fetched complete catalog (best-effort).
+        fn store_cached_stations(self: &CoreClient, stations: &[FfiStationSummary]);
 
         /// Cached full station list (offline path for the picker).
         fn load_cached_stations(self: &CoreClient) -> Result<Vec<FfiStationSummary>>;
@@ -263,6 +273,16 @@ mod ffi {
             query: &str,
             limit: usize,
         ) -> Vec<FfiStationSummary>;
+
+        /// Catalog-derived water search: suggestions for short queries,
+        /// Unicode-case-folded substring matches for 2+ trimmed characters.
+        fn search_waters(
+            list: &[FfiStationSummary],
+            favorites: &[FfiRecentStation],
+            query: &str,
+            seed: u64,
+            suggestion_limit: u32,
+        ) -> FfiWaterSearchResult;
 
         /// Slice history to the last `hours_back` hours and downsample
         /// to at most `max_points` (endpoints always kept).
@@ -345,6 +365,7 @@ mod ffi {
             recents: &[FfiRecentStation],
             catalog: &[FfiStationSummary],
             catalog_loaded: bool,
+            catalog_complete: bool,
         ) -> FfiMigrationResult;
 
         /// Pure favorite migration; hides pending legacy entries while no
@@ -353,6 +374,7 @@ mod ffi {
             favorites: &[FfiRecentStation],
             catalog: &[FfiStationSummary],
             catalog_loaded: bool,
+            catalog_complete: bool,
         ) -> FfiFavoriteMigrationResult;
 
         /// Resolve a legacy UUID station ID through the catalog (0 or 1 item).
@@ -748,10 +770,15 @@ impl CoreClient {
                 "station catalog was empty".into(),
             ));
         }
-        if let Err(e) = self.cache.store_stations(&stations, client.api_base()) {
+        Ok(stations.iter().map(Into::into).collect())
+    }
+
+    fn store_cached_stations(&self, stations: &[ffi::FfiStationSummary]) {
+        let api_base = read_client(&self.client).api_base().to_string();
+        let owned: Vec<StationSummary> = stations.iter().map(Into::into).collect();
+        if let Err(e) = self.cache.store_stations(&owned, &api_base) {
             log_cache_failure("station list", &e);
         }
-        Ok(stations.iter().map(Into::into).collect())
     }
 
     fn load_cached_stations(&self) -> CoreResult<Vec<ffi::FfiStationSummary>> {
@@ -836,6 +863,28 @@ fn filter_stations(
         }
     }
     out
+}
+
+fn search_waters(
+    list: &[ffi::FfiStationSummary],
+    favorites: &[ffi::FfiRecentStation],
+    query: &str,
+    seed: u64,
+    suggestion_limit: u32,
+) -> ffi::FfiWaterSearchResult {
+    let stations: Vec<StationSummary> = list.iter().map(Into::into).collect();
+    let favorite_records: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
+    let outcome = crate::domain::search_waters(
+        &stations,
+        &favorite_records,
+        query,
+        seed,
+        suggestion_limit as usize,
+    );
+    ffi::FfiWaterSearchResult {
+        results: outcome.results,
+        suggestions: outcome.suggestions,
+    }
 }
 
 fn slice_series(
@@ -1012,6 +1061,7 @@ fn migrate_station_selection(
     recents: &[ffi::FfiRecentStation],
     catalog: &[ffi::FfiStationSummary],
     catalog_loaded: bool,
+    catalog_complete: bool,
 ) -> ffi::FfiMigrationResult {
     let parsed_recents: Vec<RecentStation> = recents.iter().map(Into::into).collect();
     let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
@@ -1020,7 +1070,12 @@ fn migrate_station_selection(
     } else {
         None
     };
-    let result = migration::migrate_selection(saved_id, &parsed_recents, catalog_ref);
+    let result = migration::migrate_selection_with_completeness(
+        saved_id,
+        &parsed_recents,
+        catalog_ref,
+        catalog_complete,
+    );
     let state = match result.state {
         MigrationState::Resolved => "resolved",
         MigrationState::Unresolved => "unresolved",
@@ -1035,6 +1090,7 @@ fn migrate_station_selection(
             .into_iter()
             .collect(),
         recents: result.recents.iter().map(Into::into).collect(),
+        persisted_recents: result.persisted_recents.iter().map(Into::into).collect(),
         catalog_applied: result.catalog_applied,
     }
 }
@@ -1043,6 +1099,7 @@ fn migrate_favorites(
     favorites: &[ffi::FfiRecentStation],
     catalog: &[ffi::FfiStationSummary],
     catalog_loaded: bool,
+    catalog_complete: bool,
 ) -> ffi::FfiFavoriteMigrationResult {
     let parsed_favorites: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
     let parsed_catalog: Vec<StationSummary> = catalog.iter().map(Into::into).collect();
@@ -1051,9 +1108,14 @@ fn migrate_favorites(
     } else {
         None
     };
-    let result = migration::migrate_favorites(&parsed_favorites, catalog_ref);
+    let result = migration::migrate_favorites_with_completeness(
+        &parsed_favorites,
+        catalog_ref,
+        catalog_complete,
+    );
     ffi::FfiFavoriteMigrationResult {
         favorites: result.favorites.iter().map(Into::into).collect(),
+        persisted_favorites: result.persisted_favorites.iter().map(Into::into).collect(),
         catalog_applied: result.catalog_applied,
         has_pending_legacy: result.has_pending_legacy,
     }
@@ -1155,6 +1217,7 @@ mod tests {
             &recents,
             &catalog,
             false,
+            true,
         );
         assert_eq!(pending.state, "pending");
         assert!(pending.resolved_station.is_empty());
@@ -1166,6 +1229,7 @@ mod tests {
             &recents,
             &catalog,
             true,
+            true,
         );
         assert_eq!(resolved.state, "resolved");
         assert_eq!(resolved.resolved_station[0].id, "rhein-mannheim");
@@ -1176,9 +1240,22 @@ mod tests {
             &recents,
             &catalog,
             true,
+            true,
         );
         assert_eq!(unresolved.state, "unresolved");
         assert!(unresolved.resolved_station.is_empty());
+
+        let stale_pending = migrate_station_selection(
+            "00000000-0000-0000-0000-000000000000",
+            &recents,
+            &catalog,
+            true,
+            false,
+        );
+        assert_eq!(stale_pending.state, "pending");
+        assert!(!stale_pending.catalog_applied);
+        assert_eq!(stale_pending.persisted_recents.len(), 1);
+        assert_eq!(stale_pending.persisted_recents[0].id, "rhein-mannheim");
     }
 
     #[test]
@@ -1203,17 +1280,24 @@ mod tests {
             "57090802-c51a-4d09-8340-b4453cd0e1f5",
         )];
 
-        let pending = migrate_favorites(&favorites, &catalog, false);
+        let pending = migrate_favorites(&favorites, &catalog, false, true);
         assert!(!pending.catalog_applied);
         assert!(pending.has_pending_legacy);
         assert_eq!(pending.favorites.len(), 1);
         assert_eq!(pending.favorites[0].id, "bonn");
 
-        let resolved = migrate_favorites(&favorites, &catalog, true);
+        let resolved = migrate_favorites(&favorites, &catalog, true, true);
         assert!(resolved.catalog_applied);
         assert!(!resolved.has_pending_legacy);
         assert_eq!(resolved.favorites.len(), 2);
         assert_eq!(resolved.favorites[0].id, "rhein-mannheim");
+
+        let stale_cache = migrate_favorites(&favorites, &catalog, true, false);
+        assert!(!stale_cache.catalog_applied);
+        assert!(!stale_cache.has_pending_legacy);
+        assert_eq!(stale_cache.favorites.len(), 2);
+        assert_eq!(stale_cache.favorites[0].id, "rhein-mannheim");
+        assert_eq!(stale_cache.persisted_favorites[0].id, "rhein-mannheim");
 
         let resolved_id = resolve_legacy_station_id(legacy, &catalog, true);
         assert_eq!(resolved_id.len(), 1);

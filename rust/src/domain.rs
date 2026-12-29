@@ -443,6 +443,114 @@ pub fn catalog_to_map_stations(stations: &[StationSummary]) -> Vec<MapStation> {
         .collect()
 }
 
+fn next_water_seed(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Distinct non-empty trimmed catalog water names, sorted by Unicode case-fold
+/// order while preserving each exact catalog spelling.
+pub fn distinct_water_names(stations: &[StationSummary]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut names = Vec::new();
+    for station in stations {
+        let water = station.water.trim();
+        if water.is_empty() || !seen.insert(water) {
+            continue;
+        }
+        names.push(water.to_string());
+    }
+    names.sort_by(|a, b| fold_case(a).cmp(&fold_case(b)).then_with(|| a.cmp(b)));
+    names
+}
+
+fn suggested_waters(
+    stations: &[StationSummary],
+    distinct: &[String],
+    favorites: &[crate::migration::RecentStation],
+    seed: u64,
+    limit: usize,
+) -> Vec<String> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut listed = HashSet::new();
+    let mut out = Vec::with_capacity(limit);
+    for favorite in favorites {
+        if out.len() >= limit {
+            break;
+        }
+        let fav_id = favorite.id.trim();
+        if fav_id.is_empty() {
+            continue;
+        }
+        let Some(row) = stations
+            .iter()
+            .find(|station| station.id.eq_ignore_ascii_case(fav_id))
+        else {
+            continue;
+        };
+        let water = row.water.trim();
+        if water.is_empty() || !listed.insert(water.to_string()) {
+            continue;
+        }
+        out.push(water.to_string());
+    }
+    if out.len() >= limit {
+        return out;
+    }
+    let mut fillers: Vec<&String> = distinct
+        .iter()
+        .filter(|water| !listed.contains(*water))
+        .collect();
+    let mut state = seed;
+    for i in (1..fillers.len()).rev() {
+        let j = (next_water_seed(&mut state) as usize) % (i + 1);
+        fillers.swap(i, j);
+    }
+    for water in fillers.into_iter().take(limit - out.len()) {
+        out.push(water.clone());
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaterSearchResult {
+    pub results: Vec<String>,
+    pub suggestions: bool,
+}
+
+/// Local water search over the station catalog: short queries return capped
+/// favorite-first suggestions with seeded random fillers, 2+ trimmed chars
+/// filter by Unicode case-folded substring preserving exact spelling/order.
+pub fn search_waters(
+    stations: &[StationSummary],
+    favorites: &[crate::migration::RecentStation],
+    query: &str,
+    seed: u64,
+    suggestion_limit: usize,
+) -> WaterSearchResult {
+    let distinct = distinct_water_names(stations);
+    let trimmed = query.trim();
+    if trimmed.chars().count() < 2 {
+        return WaterSearchResult {
+            results: suggested_waters(stations, &distinct, favorites, seed, suggestion_limit),
+            suggestions: true,
+        };
+    }
+    let needle = fold_case(trimmed);
+    WaterSearchResult {
+        results: distinct
+            .into_iter()
+            .filter(|water| fold_case(water).contains(&needle))
+            .collect(),
+        suggestions: false,
+    }
+}
+
 pub fn map_overview_needs_refresh(fetched_at_ms: i64, now_ms: i64) -> bool {
     if fetched_at_ms <= 0 {
         return true;
@@ -1163,6 +1271,161 @@ mod tests {
         let poles = haversine_km(-90.0, 0.0, 90.0, 0.0);
         assert!(poles.is_finite());
         assert!((poles - 20015.1).abs() < 1.0);
+    }
+
+    fn water_station(id: &str, water: &str) -> StationSummary {
+        StationSummary {
+            id: id.into(),
+            name: id.to_uppercase(),
+            water: water.into(),
+            km: f64::NAN,
+            latitude: 0.0,
+            longitude: 0.0,
+            external_ids: vec![],
+        }
+    }
+
+    fn favorite_station(id: &str) -> crate::migration::RecentStation {
+        crate::migration::RecentStation {
+            id: id.into(),
+            name: id.to_uppercase(),
+            water: String::new(),
+        }
+    }
+
+    #[test]
+    fn distinct_water_names_trims_skips_empty_and_preserves_spelling_order() {
+        let catalog = vec![
+            water_station("a", " Rhein "),
+            water_station("b", "RHEIN"),
+            water_station("c", "Rhein"),
+            water_station("d", "  "),
+            water_station("e", ""),
+            water_station("f", "Donau"),
+            water_station("g", "donau"),
+            water_station("h", "Aare"),
+        ];
+        assert_eq!(
+            distinct_water_names(&catalog),
+            vec!["Aare", "Donau", "donau", "RHEIN", "Rhein"]
+        );
+    }
+
+    #[test]
+    fn search_waters_filters_casefold_substring_without_accent_folding() {
+        let catalog = vec![
+            water_station("strasse", "Straße"),
+            water_station("muel", "Mül"),
+            water_station("rhein", "Rhein"),
+            water_station("rhein-upper", "RHEIN"),
+            water_station("neckar", "Neckar"),
+            water_station("donau", "Donau"),
+        ];
+        let favorites: Vec<crate::migration::RecentStation> = vec![];
+        let strasse = search_waters(&catalog, &favorites, " STRASSE ", 1, 5);
+        assert_eq!(strasse.results, vec!["Straße"]);
+        assert!(!strasse.suggestions);
+        let rhein = search_waters(&catalog, &favorites, "rhein", 1, 5);
+        assert_eq!(rhein.results, vec!["RHEIN", "Rhein"]);
+        assert!(!rhein.suggestions);
+        assert!(search_waters(&catalog, &favorites, "mul", 1, 5)
+            .results
+            .is_empty());
+        assert_eq!(
+            search_waters(&catalog, &favorites, " neck ", 1, 5).results,
+            vec!["Neckar"]
+        );
+        assert!(search_waters(&catalog, &favorites, "no-such-water", 1, 5)
+            .results
+            .is_empty());
+        let rh = search_waters(&catalog, &favorites, " Rh ", 1, 5);
+        assert_eq!(rh.results, vec!["RHEIN", "Rhein"]);
+        assert!(!rh.suggestions);
+        // Qt JS trims U+FEFF but Rust does not; mode comes from Rust itself.
+        let bom = search_waters(&catalog, &favorites, "R\u{FEFF}", 1, 5);
+        assert!(!bom.suggestions);
+        assert!(bom.results.is_empty());
+    }
+
+    #[test]
+    fn suggested_waters_prioritize_favorites_skip_absent_and_keep_case_distinct() {
+        let catalog = vec![
+            water_station("s1", "Rhein"),
+            water_station("s2", " Rhein "),
+            water_station("s3", "RHEIN"),
+            water_station("s4", "Elbe"),
+            water_station("s5", "Main"),
+            water_station("s6", "Donau"),
+        ];
+        let favorites = vec![
+            favorite_station("s1"),
+            favorite_station("s1"),
+            favorite_station("s2"),
+            favorite_station("absent"),
+            favorite_station("s3"),
+            favorite_station("s4"),
+        ];
+        let result = search_waters(&catalog, &favorites, " R ", 7, 5);
+        assert!(result.suggestions);
+        let results = result.results;
+        assert_eq!(results.len(), 5);
+        assert_eq!(results[0], "Rhein");
+        assert_eq!(results[1], "RHEIN");
+        assert_eq!(results[2], "Elbe");
+        let mut unique = HashSet::new();
+        for water in &results {
+            assert!(unique.insert(water.clone()));
+            assert!(catalog.iter().any(|s| s.water.trim() == water.as_str()));
+        }
+        let fillers: HashSet<&str> = results[3..].iter().map(String::as_str).collect();
+        assert_eq!(fillers, ["Main", "Donau"].into_iter().collect());
+    }
+
+    #[test]
+    fn suggested_waters_cap_favorites_at_five_in_favorite_order() {
+        let waters = ["Neckar", "Elbe", "Main", "Donau", "Rhein", "Weser", "Saale"];
+        let catalog: Vec<StationSummary> = waters
+            .iter()
+            .enumerate()
+            .map(|(i, w)| water_station(&format!("s{i}"), w))
+            .collect();
+        let favorites: Vec<_> = (0..waters.len())
+            .map(|i| favorite_station(&format!("s{i}")))
+            .collect();
+        let result = search_waters(&catalog, &favorites, "", 11, 5);
+        assert!(result.suggestions);
+        assert_eq!(
+            result.results,
+            vec!["Neckar", "Elbe", "Main", "Donau", "Rhein"]
+        );
+    }
+
+    #[test]
+    fn suggested_waters_cold_start_are_seeded_no_duplicates_and_deterministic() {
+        let catalog = vec![
+            water_station("a", "Aare"),
+            water_station("b", "Donau"),
+            water_station("c", "Elbe"),
+            water_station("d", "Main"),
+            water_station("e", "Neckar"),
+            water_station("f", "Rhein"),
+            water_station("g", "Weser"),
+        ];
+        let favorites: Vec<crate::migration::RecentStation> = vec![];
+        let first = search_waters(&catalog, &favorites, "", 42, 5);
+        let again = search_waters(&catalog, &favorites, " R ", 42, 5);
+        assert!(first.suggestions);
+        assert_eq!(first.results.len(), 5);
+        assert_eq!(first.results, again.results);
+        let mut unique = HashSet::new();
+        for water in &first.results {
+            assert!(unique.insert(water.clone()));
+        }
+        let other_seed = search_waters(&catalog, &favorites, "", 43, 5);
+        assert_ne!(first.results, other_seed.results);
+        assert!(search_waters(&catalog, &favorites, "", 42, 0)
+            .results
+            .is_empty());
     }
 
     #[test]

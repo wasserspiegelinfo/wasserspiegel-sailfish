@@ -73,6 +73,13 @@ class AppController : public QObject
     Q_PROPERTY(QVariantList favoriteIds READ favoriteIds NOTIFY favoritesChanged)
     Q_PROPERTY(bool legacySelectionPending READ legacySelectionPending NOTIFY legacySelectionPendingChanged)
 
+    // water search (catalog-derived distinct water names)
+    Q_PROPERTY(QVariantList waterSearchResults READ waterSearchResults NOTIFY waterSearchResultsChanged)
+    Q_PROPERTY(bool waterSearchShowingSuggestions READ waterSearchShowingSuggestions NOTIFY waterSearchResultsChanged)
+    Q_PROPERTY(bool waterSearchRefreshing READ waterSearchRefreshing NOTIFY stationsLoadingChanged)
+    Q_PROPERTY(QString waterSearchCatalogState READ waterSearchCatalogState NOTIFY waterSearchCatalogChanged)
+    Q_PROPERTY(QString waterSearchError READ waterSearchError NOTIFY waterSearchCatalogChanged)
+
     // map landing overview
     Q_PROPERTY(QVariantList mapStations READ mapStations NOTIFY mapOverviewChanged)
     Q_PROPERTY(bool mapUsingCatalogFallback READ mapUsingCatalogFallback NOTIFY mapOverviewChanged)
@@ -139,6 +146,10 @@ public:
     Q_INVOKABLE void selectStation(const QString &id, const QString &name, const QString &water);
     Q_INVOKABLE void moveToAdjacentStation(const QString &id);
     Q_INVOKABLE void searchStations(const QString &query);
+    Q_INVOKABLE void onWaterSearchOpened();
+    Q_INVOKABLE void onWaterSearchActivated();
+    Q_INVOKABLE void searchWaters(const QString &query);
+    Q_INVOKABLE void reloadWaterSearchCatalog();
     Q_INVOKABLE void applySettings(const QString &apiBase);
     Q_INVOKABLE void testConnection();
     Q_INVOKABLE void reloadStations();
@@ -199,6 +210,11 @@ public:
     QVariantList favoriteStations() const { return m_visibleFavoriteStations; }
     QVariantList favoriteIds() const { return m_favoriteIds; }
     bool legacySelectionPending() const { return m_legacySelectionPending; }
+    QVariantList waterSearchResults() const { return m_waterSearchResults; }
+    bool waterSearchShowingSuggestions() const { return m_waterSearchShowingSuggestions; }
+    bool waterSearchRefreshing() const { return m_stationsLoading; }
+    QString waterSearchCatalogState() const { return m_waterSearchCatalogState; }
+    QString waterSearchError() const { return m_waterSearchError; }
     QVariantList mapStations() const { return m_mapStations; }
     bool mapUsingCatalogFallback() const { return m_mapUsingCatalogFallback; }
     bool mapLoading() const { return m_mapLoading; }
@@ -259,6 +275,8 @@ signals:
     void navigationStateChanged();
     void chartWindowChanged();
     void searchResultsChanged();
+    void waterSearchResultsChanged();
+    void waterSearchCatalogChanged();
     void stationsLoadingChanged();
     void settingsChanged();
     void connectionTested(bool ok, const QString &message);
@@ -285,7 +303,15 @@ private:
     void recomputeSeries();
     void ensureStationListLoaded(bool force = false);
     bool loadCachedStationList();
-    QString migrateSelection(bool catalogLoaded);
+    void applyAdoptedStationCatalog(const QString &catalogBase, bool catalogComplete);
+    bool stationCacheIsStale() const;
+    bool stationCatalogComplete() const;
+    QString currentBaseKey() const;
+    void setWaterSearchOutcome(const QString &state, const QString &error);
+    void recomputeWaterSearchResults();
+    void clearWaterSearchResults();
+    void resetWaterSearchForClientChange();
+    QString migrateSelection(bool catalogLoaded, bool catalogComplete = true);
     void clearSelectionForMissing();
     void clearSelectionForMissingState();
     void resetDisplayValues();
@@ -299,7 +325,7 @@ private:
                                   const QString &water, bool canonical);
     void rememberRecentStation(const QString &id, const QString &name, const QString &water);
     void rebuildQuickAccessStations();
-    bool migrateFavorites(bool catalogLoaded);
+    bool migrateFavorites(bool catalogLoaded, bool catalogComplete = true);
     void setVisibleFavoriteRecords(const QVariantList &records);
     void rebuildFavoriteView();
     void refreshFavoriteAvailability();
@@ -410,6 +436,14 @@ private:
     quint64 m_stationListGeneration = 0;
     std::vector<wasserspiegel::FfiStationSummary> m_stationList;
     qint64 m_stationListFetchedAtMs = 0;
+
+    QVariantList m_waterSearchResults;
+    bool m_waterSearchShowingSuggestions = true;
+    QString m_waterSearchQuery;
+    quint64 m_waterSearchSeed = 0;
+    QString m_waterSearchCatalogState = QStringLiteral("loading");
+    QString m_waterSearchError;
+    QString m_waterSearchCatalogBase;
 
     // persisted recent list (may still contain legacy UUIDs until resolved)
     // and the display list with unresolved legacy entries hidden.
