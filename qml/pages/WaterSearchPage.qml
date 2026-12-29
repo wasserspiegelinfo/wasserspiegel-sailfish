@@ -10,10 +10,24 @@ Page {
     readonly property bool catalogLoading: catalogState === "loading"
     readonly property bool catalogReady: catalogState === "ready"
     readonly property bool catalogFailed: catalogState === "failed"
-    readonly property bool showingSuggestions: page.trimmedQuery.length < 2
+    readonly property bool showingSuggestions: page.characterCount(page.trimmedQuery) < 2
     readonly property bool hasResults: appController.waterSearchResults.length > 0
     readonly property bool showStaleError: page.catalogReady
         && appController.waterSearchError !== ""
+
+    function characterCount(value) {
+        var count = 0
+        for (var i = 0; i < value.length; ++i) {
+            var code = value.charCodeAt(i)
+            if (code >= 0xD800 && code <= 0xDBFF && i + 1 < value.length) {
+                var next = value.charCodeAt(i + 1)
+                if (next >= 0xDC00 && next <= 0xDFFF)
+                    ++i
+            }
+            ++count
+        }
+        return count
+    }
 
     function isCurrent() {
         return page.status === PageStatus.Active && pageStack.currentPage === page
