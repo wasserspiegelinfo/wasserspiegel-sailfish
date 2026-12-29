@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and publish (e.g. v0.11.0)"
+        required: true
+        type: string
+      publish:
+        description: "Publish GitHub release"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  SFOS_RELEASE: "5.1.0.11"
+  SFOS_ARCH: "aarch64"
+  # Pinned Sailfish OS 5.1.0.11 platform SDK image.
+  SFOS_IMAGE: "coderus/sailfishos-platform-sdk:5.1.0.11@sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+          else
+            tag="$INPUT_TAG"
+          fi
+          if [[ "$tag" != v* ]]; then
+            echo "release tag must start with v: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          path: source
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: tools
+
+      - name: Validate tag and changelog
+        run: python3 tools/scripts/ci/release_notes.py --tag "${{ steps.tag.outputs.tag }}" --spec source/rpm/wasserspiegel.spec > /tmp/release-notes.md
+
+      - name: Build Rust core in Sailfish SDK container
+        run: |
+          artifacts="$RUNNER_TEMP/ci-artifacts"
+          rm -rf "$artifacts"
+          mkdir -p "$artifacts"
+          chmod 777 "$artifacts"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/source:/src:ro" \
+            -v "$artifacts:/artifacts" \
+            -v "$GITHUB_WORKSPACE/tools/scripts/ci/build-rust.sh:/action.sh:ro" \
+            -e SFOS_RELEASE -e SFOS_ARCH \
+            "${SFOS_IMAGE}" \
+            /bin/bash /action.sh
+
+      - name: Build and validate RPM in Sailfish SDK container
+        env:
+          SIGNING_KEY: ${{ secrets.HARBOUR_SIGNING_KEY }}
+        run: |
+          artifacts="$RUNNER_TEMP/ci-artifacts"
+          out="$RUNNER_TEMP/ci-out"
+          rm -rf "$out"
+          mkdir -p "$out"
+          chmod 777 "$out"
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE/source:/src:ro" \
+            -v "$artifacts:/artifacts:ro" \
+            -v "$out:/out" \
+            -v "$GITHUB_WORKSPACE/tools/scripts/ci/build-rpm.sh:/action.sh:ro" \
+            -e SFOS_RELEASE -e SFOS_ARCH \
+            -e SIGNING_KEY \
+            "${SFOS_IMAGE}" \
+            /bin/bash /action.sh
+
+      - name: Collect release asset
+        id: asset
+        run: |
+          rpm_file=$(find "$RUNNER_TEMP/ci-out" -maxdepth 1 -name 'harbour-wasserspiegel-*.rpm' -print -quit)
+          if [ -z "$rpm_file" ]; then
+            echo "no RPM produced" >&2
+            exit 1
+          fi
+          file_name=$(basename "$rpm_file")
+          mkdir -p RPMS
+          cp "$rpm_file" "RPMS/$file_name"
+          sha256=$(sha256sum "RPMS/$file_name" | awk '{print $1}')
+          echo "file=RPMS/$file_name" >> "$GITHUB_OUTPUT"
+          echo "name=$file_name" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: harbour-wasserspiegel-${{ steps.tag.outputs.version }}
+          path: ${{ steps.asset.outputs.file }}
+
+      - name: Publish GitHub release
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+          ASSET_FILE: ${{ steps.asset.outputs.file }}
+          ASSET_NAME: ${{ steps.asset.outputs.name }}
+          ASSET_SHA256: ${{ steps.asset.outputs.sha256 }}
+        run: |
+          python3 tools/scripts/ci/release_notes.py \
+            --tag "$TAG" \
+            --spec source/rpm/wasserspiegel.spec \
+            --asset "$ASSET_NAME" \
+            --sha256 "$ASSET_SHA256" \
+            > /tmp/release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET_FILE" --clobber
+            gh release edit "$TAG" --title "Wasserspiegel $VERSION" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG" "$ASSET_FILE" \
+              --verify-tag \
+              --title "Wasserspiegel $VERSION" \
+              --notes-file /tmp/release-notes.md
+          fi
