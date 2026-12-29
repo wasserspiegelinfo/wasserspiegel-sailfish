@@ -34,7 +34,8 @@
 
 ## Verification notes (in progress)
 
-- Offline/unit/build checks passed on implementation tip `7e8142c` (review fixes included):
+- Offline/unit/build checks passed on implementation tip `2f58daf` (review fixes included,
+  including stale-cache migration completeness):
   `task test` (unit + fixture tests), `task lint`, live `task smoke` against
   `https://api.wasserspiegel.info` (including deterministic water suggestion/fold filter
   fixtures and station-cache store/load round-trip), `task engine:rust`,
@@ -61,5 +62,6 @@
 - Still unexercised on device (covered by Rust tests/code review only): base-change while
   covered, German-locale screen layout, actual screen-reader activation, pull-down reload,
   long-name truncation, and preserved map viewport/preview / Dashboard Back-stack flow;
-  5.3 GPT Sol findings were addressed in review-fix commit (re-review pending), merge/archive
-  remains to do.
+  5.3 GPT Sol findings were addressed in review-fix commits; second-review stale-cache
+  migration fix (`2f58daf`) has deterministic migration tests and SDK build coverage, but
+  base-switch cache-miss device test remains unexercised; merge/archive remains to do.

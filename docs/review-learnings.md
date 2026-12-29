@@ -365,7 +365,9 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Cache-first catalog adoption after a base swap must run the same migration/resume path as network success.**
   Loading a fresh catalog cache on return from an empty base-reset path can otherwise skip legacy
   saved-station/recents/favorites migration and selection resume; keep cached data distinct from
-  network-authoritative catalog state.
+  network-authoritative catalog state. If the adopted cache is stale, allow positive legacy-ID
+  matches but keep missing legacy selections/recents/favorites pending and unpersisted until a
+  successful complete refresh resolves or drops them.
 - **Split catalog fetch from cache commit across FFI/controller boundaries.** A valid completion
   from an older base must be discarded by generation/base checks before it can overwrite the single
   base-scoped catalog cache; otherwise a later offline restart on the new base gets a cache miss.
