@@ -458,6 +458,21 @@ gpg --output keyfile.gpg --armor --export "Timo Sulg"
 rpm --import keyfile.gpg
 ```
 
+### GitHub Actions release
+
+Pushing a `vX.Y.Z` tag (or manually running the **Release** workflow with an
+existing tag) builds the `aarch64` RPM in the Sailfish OS
+`5.1.0.11` platform SDK container, runs the Harbour validator, and publishes
+a GitHub release with the RPM attached and release notes generated from the
+`rpm/wasserspiegel.spec` `%changelog`. The workflow can also be run manually
+with publishing disabled to produce a downloadable workflow artifact.
+
+Optional RPM signing: add a repository secret `HARBOUR_SIGNING_KEY` with the
+ASCII-armored private signing key (passphrase-less RSA key, matching the
+`task release` setup). Without the secret, the workflow publishes the unsigned
+validated RPM. The local `task release` flow remains available for signed
+builds and device installation.
+
 ## Troubleshooting
 
 - **`failed to connect to the docker API at unix:///var/run/docker.sock` /
