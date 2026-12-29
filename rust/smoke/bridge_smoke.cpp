@@ -53,6 +53,67 @@ int main(int argc, char **argv)
             return 1;
         }
 
+        // Deterministic fixture check: catalog-derived water suggestions and
+        // Unicode case-folded filtering preserve exact catalog spelling.
+        rust::Vec<wasserspiegel::FfiStationSummary> waterCatalog;
+        const auto addWaterStation = [&](const char *id, const char *water) {
+            wasserspiegel::FfiStationSummary station;
+            station.id = id;
+            station.name = id;
+            station.water = water;
+            station.km = std::nan("");
+            station.latitude = 0.0;
+            station.longitude = 0.0;
+            waterCatalog.push_back(station);
+        };
+        addWaterStation("s1", "Rhein");
+        addWaterStation("s2", "RHEIN");
+        addWaterStation("s3", "Straße");
+        addWaterStation("s4", "Neckar");
+        addWaterStation("s5", "Donau");
+        addWaterStation("s6", "Main");
+        addWaterStation("s7", "Mül");
+        rust::Vec<wasserspiegel::FfiRecentStation> waterFavorites;
+        wasserspiegel::FfiRecentStation waterFavorite;
+        waterFavorite.id = "s1";
+        waterFavorite.name = "S1";
+        waterFavorite.water = "Rhein";
+        waterFavorites.push_back(waterFavorite);
+        waterFavorite.id = "absent";
+        waterFavorites.push_back(waterFavorite);
+        waterFavorite.id = "s2";
+        waterFavorite.name = "S2";
+        waterFavorite.water = "RHEIN";
+        waterFavorites.push_back(waterFavorite);
+        const auto waterSuggestions = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(waterFavorites),
+            "", 7, 5);
+        if (waterSuggestions.size() != 5
+            || std::string(waterSuggestions[0]) != "Rhein"
+            || std::string(waterSuggestions[1]) != "RHEIN") {
+            std::fprintf(stderr, "water search suggestion fixture failed\n");
+            return 1;
+        }
+        rust::Vec<wasserspiegel::FfiRecentStation> noWaterFavorites;
+        const auto waterFiltered = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
+            " STRASSE ", 7, 5);
+        if (waterFiltered.size() != 1
+            || std::string(waterFiltered[0]) != "Straße") {
+            std::fprintf(stderr, "water search case-fold filter fixture failed\n");
+            return 1;
+        }
+        const auto waterNoAccent = wasserspiegel::search_waters(
+            rust::Slice<const wasserspiegel::FfiStationSummary>(waterCatalog),
+            rust::Slice<const wasserspiegel::FfiRecentStation>(noWaterFavorites),
+            "mul", 7, 5);
+        if (!waterNoAccent.empty()) {
+            std::fprintf(stderr, "water search filtered accents unexpectedly\n");
+            return 1;
+        }
+
         const int64_t refreshIntervalMs = 15LL * 60LL * 1000LL;
         const int64_t refreshNowMs = 10'000'000'000LL;
         if (!wasserspiegel::cover_refresh_due(0, refreshNowMs, refreshIntervalMs)

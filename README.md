@@ -259,7 +259,31 @@ new build). Then launch **Wasserspiegel** from the app grid.
    background. Picker rows have a star button to favorite/unfavorite without
    selecting or closing the picker. Nearby ranking works offline from cached
    catalog or bundled locations when available.
-6. The dashboard shows the current level in a split hero with stacked
+6. Pull down on the map and choose **Search water** (next to **Search
+   stations**) to find a river/water by name and open River view without
+   locating a station on the map. Water names are derived from the distinct
+   non-empty trimmed `water` field of the cached station catalog (no new API
+   endpoint), preserving exact catalog spelling. With fewer than two trimmed
+   characters the page shows a compact **Suggested waters** list capped at
+   five total: favorite-station waters first (favorite station IDs resolved
+   against the catalog in favorite order, absent favorites skipped, repeated
+   exact names deduped without merging case-distinct spellings) followed by
+   seeded random catalog waters, so cold start without favorites still shows
+   options. At two or more trimmed characters results filter locally by
+   Unicode case-folded substring (`strasse` matches `Straße`; case folding
+   only, not accent folding) in alphabetical order. Filtering itself makes no
+   network request or retry; the catalog is cache-first with background
+   refresh when stale, so an offline cached catalog remains searchable, and
+   page-local loading/error/retry and no-match states are shown with a
+   pull-down **Reload water list**. Selecting a water pushes **River view**
+   for that exact name without changing the selected station, recents,
+   favorites, quick access, or cover. Back returns to the search page with
+   its query/seed/results preserved, then to the preserved map state
+   (Map -> Search water -> River view -> station dashboard Back walks
+   Dashboard -> River view -> Search water -> Map); if the API base changes
+   while the search page is covered, its query/seed are preserved and only
+   the new base's catalog is used.
+7. The dashboard shows the current level in a split hero with stacked
    24 h / 3 d / 7 d deltas, a contextual trend graph (24 h / 3 d / 10 d)
    with nearby gauge-height threshold lines, a vertical gauge staff, and
    grouped reference values (averages, shipping & flood marks, historical
@@ -283,7 +307,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    selected river name (for example `NECKAR`) in the navigation row opens the
    selected river without changing the selected station; the dashboard
    header shows only the station name so long station names keep more room.
-7. Open **River view** from the map station preview or station dashboard via
+8. Open **River view** from the map station preview or station dashboard via
    the button labeled with the river name (preview/station titles show only
    the station name) to see all active stations on that river ordered from
    origin to mouth,
@@ -304,7 +328,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    it pops back to that dashboard updated in place. Each River page restores
    its own requested river when reactivated, while hidden pages ignore app
    foreground resume events.
-8. Add the app to the ambience/home screen cover to see the level at a
+9. Add the app to the ambience/home screen cover to see the level at a
    glance. While the cover is active, a Sailfish `Nemo.KeepAlive`
    `BackgroundJob` schedules the selected station's summary refresh in
    15-minute system-aligned slots (nominal ~96 slots/day; slots skip when
@@ -319,7 +343,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    rule. The cover sync button still
    refreshes manually without opening the app, and no additional Sailjail
    permissions are required.
-9. Map geometry and a static PEGELONLINE station-location snapshot are
+10. Map geometry and a static PEGELONLINE station-location snapshot are
    bundled from Natural Earth public-domain data
    (`naturalearthdata.com`, including populated places for subtle city
    orientation labels and river names shown when zoomed in),
@@ -330,7 +354,7 @@ new build). Then launch **Wasserspiegel** from the app grid.
    `pkgconfig(Qt5Positioning)`), with only the `Location` Sailjail
    permission. Shippability claims, colored river segments and map
    filters/layers are out of scope for this iteration.
-10. The live combined service still reports v0.3.0 via `/healthz`, but newer
+11. The live combined service still reports v0.3.0 via `/healthz`, but newer
    additive fields are deployed (unified `datum`/Normalnull and main-flow
    navigation links; for example `rhein-mannheim` reports upstream
    `rhein-speyer` and downstream `rhein-worms`). Check the response fields,

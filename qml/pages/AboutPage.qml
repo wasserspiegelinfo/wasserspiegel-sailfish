@@ -32,7 +32,7 @@ Page {
 
             DetailItem {
                 label: qsTr("Version")
-                value: "0.10.0"
+                value: "0.11.0"
             }
 
             SectionHeader {
@@ -126,7 +126,11 @@ Page {
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
                 color: Theme.secondaryColor
-                text: "0.10.0\n" +
+                text: "0.11.0\n" +
+                      qsTr("  - Search water from the map menu to open River view for any catalog river\n") +
+                      qsTr("  - Favorite-first suggested waters and live Unicode-aware filtering\n") +
+                      qsTr("  - Offline cached catalog support and preserved map/search state on Back\n\n") +
+                      "0.10.0\n" +
                       qsTr("  - River view with stations ordered from origin to mouth\n") +
                       qsTr("  - Open River view from the map station preview and station dashboard\n") +
                       qsTr("  - River status tally, offline cache, and header refresh button\n\n") +

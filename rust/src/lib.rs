@@ -264,6 +264,16 @@ mod ffi {
             limit: usize,
         ) -> Vec<FfiStationSummary>;
 
+        /// Catalog-derived water search: suggestions for short queries,
+        /// Unicode-case-folded substring matches for 2+ trimmed characters.
+        fn search_waters(
+            list: &[FfiStationSummary],
+            favorites: &[FfiRecentStation],
+            query: &str,
+            seed: u64,
+            suggestion_limit: u32,
+        ) -> Vec<String>;
+
         /// Slice history to the last `hours_back` hours and downsample
         /// to at most `max_points` (endpoints always kept).
         fn slice_series(
@@ -836,6 +846,24 @@ fn filter_stations(
         }
     }
     out
+}
+
+fn search_waters(
+    list: &[ffi::FfiStationSummary],
+    favorites: &[ffi::FfiRecentStation],
+    query: &str,
+    seed: u64,
+    suggestion_limit: u32,
+) -> Vec<String> {
+    let stations: Vec<StationSummary> = list.iter().map(Into::into).collect();
+    let favorite_records: Vec<RecentStation> = favorites.iter().map(Into::into).collect();
+    crate::domain::search_waters(
+        &stations,
+        &favorite_records,
+        query,
+        seed,
+        suggestion_limit as usize,
+    )
 }
 
 fn slice_series(

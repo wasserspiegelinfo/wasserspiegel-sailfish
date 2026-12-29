@@ -877,6 +877,71 @@ void AppController::recomputeSeries()
 
 // ---- station list, search, and legacy selection migration ----
 
+QString AppController::currentBaseKey() const
+{
+    if (!m_clientReady || !m_client)
+        return QString();
+    try {
+        return rustString(m_client->box->api_base());
+    } catch (const rust::Error &) {
+        return QString();
+    }
+}
+
+void AppController::setWaterSearchOutcome(const QString &state, const QString &error)
+{
+    const bool changed = m_waterSearchCatalogState != state
+        || m_waterSearchError != error;
+    m_waterSearchCatalogState = state;
+    m_waterSearchError = error;
+    if (changed)
+        emit waterSearchCatalogChanged();
+}
+
+void AppController::recomputeWaterSearchResults()
+{
+    QVariantList out;
+    if (!m_stationList.empty()) {
+        rust::Vec<wasserspiegel::FfiRecentStation> favorites;
+        for (const QVariant &v : m_favoriteStations) {
+            const QVariantMap m = v.toMap();
+            wasserspiegel::FfiRecentStation favorite;
+            favorite.id = m.value(QStringLiteral("id")).toString().toStdString();
+            favorite.name = m.value(QStringLiteral("name")).toString().toStdString();
+            favorite.water = m.value(QStringLiteral("water")).toString().toStdString();
+            favorites.push_back(favorite);
+        }
+        const auto results = wasserspiegel::search_waters(
+            constSlice<wasserspiegel::FfiStationSummary>(m_stationList),
+            constSlice<wasserspiegel::FfiRecentStation>(favorites),
+            m_waterSearchQuery.toStdString(),
+            m_waterSearchSeed,
+            5);
+        out.reserve(static_cast<int>(results.size()));
+        for (const auto &water : results)
+            out.append(rustString(water));
+    }
+    if (out != m_waterSearchResults) {
+        m_waterSearchResults = out;
+        emit waterSearchResultsChanged();
+    }
+}
+
+void AppController::clearWaterSearchResults()
+{
+    if (!m_waterSearchResults.isEmpty()) {
+        m_waterSearchResults.clear();
+        emit waterSearchResultsChanged();
+    }
+}
+
+void AppController::resetWaterSearchForClientChange()
+{
+    m_waterSearchCatalogBase.clear();
+    setWaterSearchOutcome(QStringLiteral("loading"), QString());
+    clearWaterSearchResults();
+}
+
 bool AppController::loadCachedStationList()
 {
     if (!m_clientReady)
@@ -886,6 +951,9 @@ bool AppController::loadCachedStationList()
         m_stationList.assign(meta.stations.begin(), meta.stations.end());
         m_stationListFetchedAtMs = meta.fetched_at_ms;
         m_catalogStationsSettled = true;
+        m_waterSearchCatalogBase = currentBaseKey();
+        setWaterSearchOutcome(QStringLiteral("ready"), QString());
+        recomputeWaterSearchResults();
         maybeResolvePendingLocation();
         return true;
     } catch (const rust::Error &) {
@@ -1157,14 +1225,75 @@ void AppController::reloadStations()
     ensureStationListLoaded(true);
 }
 
+void AppController::onWaterSearchOpened()
+{
+    std::random_device random;
+    m_waterSearchSeed = (static_cast<quint64>(random()) << 32)
+        ^ static_cast<quint64>(random())
+        ^ static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    m_waterSearchQuery.clear();
+    if (!m_clientReady) {
+        m_waterSearchCatalogBase.clear();
+        setWaterSearchOutcome(QStringLiteral("failed"),
+                              tr("API configuration is invalid or unavailable"));
+        clearWaterSearchResults();
+        return;
+    }
+    ensureStationListLoaded();
+    recomputeWaterSearchResults();
+}
+
+void AppController::onWaterSearchActivated()
+{
+    if (!m_clientReady) {
+        if (m_waterSearchCatalogState != QStringLiteral("failed")
+            || m_waterSearchCatalogBase != currentBaseKey()) {
+            m_waterSearchCatalogBase.clear();
+            setWaterSearchOutcome(QStringLiteral("failed"),
+                                  tr("API configuration is invalid or unavailable"));
+            clearWaterSearchResults();
+        }
+        return;
+    }
+    if (m_waterSearchCatalogBase != currentBaseKey()) {
+        ensureStationListLoaded();
+        return;
+    }
+    recomputeWaterSearchResults();
+}
+
+void AppController::searchWaters(const QString &query)
+{
+    m_waterSearchQuery = query;
+    recomputeWaterSearchResults();
+}
+
+void AppController::reloadWaterSearchCatalog()
+{
+    if (!m_clientReady) {
+        m_waterSearchCatalogBase.clear();
+        setWaterSearchOutcome(QStringLiteral("failed"),
+                              tr("API configuration is invalid or unavailable"));
+        clearWaterSearchResults();
+        return;
+    }
+    ensureStationListLoaded(true);
+}
+
 void AppController::ensureStationListLoaded(bool force)
 {
     if (!m_clientReady)
         return;
 
+    if (m_stationList.empty())
+        loadCachedStationList();
+
     const bool hadList = !m_stationList.empty();
     if (!force && hadList) {
         m_catalogStationsSettled = true;
+        m_waterSearchCatalogBase = currentBaseKey();
+        setWaterSearchOutcome(QStringLiteral("ready"), m_waterSearchError);
+        recomputeWaterSearchResults();
         maybeResolvePendingLocation();
         emit stationListReady();
 
@@ -1178,13 +1307,20 @@ void AppController::ensureStationListLoaded(bool force)
     if (m_stationsLoading)
         return;
 
+    if (m_stationList.empty()) {
+        m_waterSearchCatalogBase.clear();
+        setWaterSearchOutcome(QStringLiteral("loading"), QString());
+        clearWaterSearchResults();
+    }
+
     m_stationsLoading = true;
     emit stationsLoadingChanged();
 
     const quint64 generation = ++m_stationListGeneration;
+    const QString requestBase = currentBaseKey();
     const auto clientHolder = m_client;
     const QPointer<AppController> guard(this);
-    QtConcurrent::run([clientHolder, guard, generation]() {
+    QtConcurrent::run([clientHolder, guard, generation, requestBase]() {
         auto *client = &*clientHolder->box;
         std::shared_ptr<std::vector<wasserspiegel::FfiStationSummary>> list;
         QString error;
@@ -1204,8 +1340,9 @@ void AppController::ensureStationListLoaded(bool force)
 
         if (guard.isNull())
             return;
-        QTimer::singleShot(0, guard, [guard, list, error, kind, generation]() {
-            if (generation != guard->m_stationListGeneration)
+        QTimer::singleShot(0, guard, [guard, list, error, kind, generation, requestBase]() {
+            if (generation != guard->m_stationListGeneration
+                || requestBase != guard->currentBaseKey())
                 return;
             guard->m_stationsLoading = false;
             emit guard->stationsLoadingChanged();
@@ -1228,16 +1365,30 @@ void AppController::ensureStationListLoaded(bool force)
                     && (guard->m_mapUsingCatalogFallback || guard->m_mapRefreshFailed))
                     guard->rebuildFallbackMapStations();
                 guard->rerunSearch();
+                guard->m_waterSearchCatalogBase = requestBase;
+                guard->setWaterSearchOutcome(QStringLiteral("ready"), QString());
+                guard->recomputeWaterSearchResults();
                 emit guard->stationListReady();
             } else {
                 guard->m_catalogStationsSettled = true;
                 guard->m_networkCatalogAuthoritative = false;
                 guard->refreshFavoriteAvailability();
                 guard->maybeResolvePendingLocation();
+                const QString detail = !error.isEmpty()
+                    ? error
+                    : tr("Station catalog was empty");
                 if (!error.isEmpty())
                     guard->setError(error, kind);
                 else if (list)
                     guard->setError(tr("Station catalog was empty"), QStringLiteral("parse"));
+                guard->m_waterSearchCatalogBase = requestBase;
+                if (!guard->m_stationList.empty()) {
+                    guard->setWaterSearchOutcome(QStringLiteral("ready"), detail);
+                    guard->recomputeWaterSearchResults();
+                } else {
+                    guard->setWaterSearchOutcome(QStringLiteral("failed"), detail);
+                    guard->clearWaterSearchResults();
+                }
             }
         });
     });
@@ -1511,6 +1662,7 @@ void AppController::resetMapStateForClientChange()
         m_stationsLoading = false;
         emit stationsLoadingChanged();
     }
+    resetWaterSearchForClientChange();
     resetLocationState();
     ++m_mapRequestGeneration;
     if (m_mapLoading) {
