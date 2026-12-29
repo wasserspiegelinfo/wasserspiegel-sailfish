@@ -895,8 +895,8 @@
         <translation>Veraltet</translation>
     </message>
     <message>
-        <source>%1 active stations</source>
-        <translation>%1 aktive Stationen</translation>
+        <source>%1 stations displayed</source>
+        <translation>%1 angezeigte Stationen</translation>
     </message>
     <message>
         <source>Updated %1</source>
@@ -935,8 +935,8 @@
         <translation>Fluss wird geladen…</translation>
     </message>
     <message>
-        <source>No active stations on this river</source>
-        <translation>Keine aktiven Stationen an diesem Fluss</translation>
+        <source>No stations to display</source>
+        <translation>Keine Stationen zum Anzeigen</translation>
     </message>
     <message>
         <source>River not found</source>

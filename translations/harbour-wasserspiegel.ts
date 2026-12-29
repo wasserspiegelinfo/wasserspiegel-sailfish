@@ -847,7 +847,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>%1 active stations</source>
+        <source>%1 stations displayed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -887,7 +887,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No active stations on this river</source>
+        <source>No stations to display</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

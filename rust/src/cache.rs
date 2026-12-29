@@ -552,6 +552,7 @@ impl Cache {
                 stations: overview
                     .stations
                     .iter()
+                    .filter(|station| crate::domain::is_river_view_station(station))
                     .map(SerializableMapStation::from)
                     .collect(),
             },
@@ -582,7 +583,7 @@ impl Cache {
                 "no cached water overview for configured API base/request".into(),
             ));
         }
-        let overview = WaterOverview {
+        let mut overview = WaterOverview {
             water: env.payload.water,
             generated_at_ms: env.payload.generated_at_ms,
             fetched_at_ms: env.fetched_at_ms,
@@ -598,6 +599,7 @@ impl Cache {
         overview.validate_contract(key).map_err(|e| {
             CoreError::Cache(format!("corrupt water overview cache: {}", e.message()))
         })?;
+        overview.retain_river_view_stations();
         Ok(overview)
     }
 
@@ -1324,6 +1326,60 @@ mod tests {
             cache.load_water_overview("Rhein", "https://api.example"),
             Err(CoreError::Cache(_))
         ));
+    }
+
+    #[test]
+    fn water_overview_cache_omits_negative_km_without_metric_on_store_and_load() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = temp_cache(tmp.path());
+        let mut stored = sample_water_overview("ELBE");
+        stored.stations[1].km = -220.1;
+        cache
+            .store_water_overview("ELBE", &stored, "https://api.example")
+            .unwrap();
+        let path = tmp
+            .path()
+            .join(CACHE_VERSION_DIR)
+            .join(water_overview_filename("https://api.example", "ELBE"));
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let serialized = value["payload"]["stations"].as_array().unwrap();
+        assert_eq!(serialized.len(), 1);
+        assert_eq!(serialized[0]["name"], "FULL");
+
+        // Simulate an older cached payload written before the filtering rule.
+        let mut negative_no_metric = serialized[0].clone();
+        negative_no_metric["id"] = serde_json::json!("elbe-prelouc");
+        negative_no_metric["name"] = serde_json::json!("PRELOUC");
+        negative_no_metric["km"] = serde_json::json!(-220.1);
+        negative_no_metric["has_latest"] = serde_json::json!(false);
+        let mut negative_with_metric = serialized[0].clone();
+        negative_with_metric["id"] = serde_json::json!("lahn-marburg");
+        negative_with_metric["name"] = serde_json::json!("MARBURG");
+        negative_with_metric["km"] = serde_json::json!(-38.7);
+        negative_with_metric["has_latest"] = serde_json::json!(true);
+        let mut positive = serialized[0].clone();
+        positive["id"] = serde_json::json!("elbe-dresden");
+        positive["name"] = serde_json::json!("DRESDEN");
+        positive["km"] = serde_json::json!(10.0);
+        positive["has_latest"] = serde_json::json!(false);
+        value["payload"]["stations"] =
+            serde_json::json!([positive, negative_no_metric, negative_with_metric]);
+        fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let loaded = cache
+            .load_water_overview("ELBE", "https://api.example")
+            .unwrap();
+        assert_eq!(
+            loaded
+                .stations
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["DRESDEN", "MARBURG"]
+        );
+        assert_eq!(loaded.stations[0].km, 10.0);
+        assert_eq!(loaded.stations[1].km, -38.7);
+        assert!(loaded.stations[1].has_latest);
     }
 
     #[test]
