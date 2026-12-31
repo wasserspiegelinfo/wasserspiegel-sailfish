@@ -437,6 +437,19 @@ GitHub releases are built, signed (when the signing secret is configured),
 and published from `vX.Y.Z` tags by the **Release** workflow; see
 [Releasing](#releasing) below.
 
+Pull requests and pushes to `main` run `.github/workflows/ci.yml`:
+
+- **Rust lint and tests** — `cargo fmt --check`, `cargo clippy -D warnings`,
+  and the offline Rust unit/fixture tests.
+- **Script and translation syntax** — `bash -n` for CI/engine shell scripts,
+  Python compilation checks, and XML parsing of the `.ts` catalogs.
+- **Sailfish SDK build and package checks** — cross-compiles the Rust core
+  and builds/validates the aarch64 RPM in the pinned Sailfish OS container
+  (`mb2` build with the Harbour/rpmlint checks).
+
+Enable the three job checks as required status checks in the `main` branch
+protection rules so PRs cannot merge while any check is failing.
+
 ## Releasing
 
 ### GitHub Actions release (standard)

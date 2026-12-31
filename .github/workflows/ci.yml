@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  SFOS_RELEASE: "5.1.0.11"
+  SFOS_ARCH: "aarch64"
+  # Pinned Sailfish OS 5.1.0.11 platform SDK image.
+  SFOS_IMAGE: "coderus/sailfishos-platform-sdk:5.1.0.11@sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86"
+
+jobs:
+  rust:
+    name: Rust lint and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --manifest-path rust/Cargo.toml --check
+
+      - name: Run clippy
+        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets --locked -- -D warnings
+
+      - name: Run tests
+        run: cargo test --manifest-path rust/Cargo.toml --locked
+
+  scripts:
+    name: Script and translation syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check shell syntax
+        run: bash -n scripts/ci/*.sh rust/engine-build.sh rust/engine-setup.sh
+
+      - name: Check Python syntax
+        run: python3 -m py_compile scripts/ci/*.py scripts/build_map_geometry.py
+
+      - name: Check translation XML
+        run: python3 -c 'import pathlib, xml.etree.ElementTree as ET; [ET.parse(p) for p in pathlib.Path("translations").glob("*.ts")]'
+
+  sailfish-build:
+    name: Sailfish SDK build and package checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Register C++ problem matcher
+        run: echo "::add-matcher::${{ github.workspace }}/.github/problem-matchers/cpp.json"
+
+      - name: Build Rust core in Sailfish SDK container
+        run: |
+          artifacts="$RUNNER_TEMP/ci-artifacts"
+          rm -rf "$artifacts"
+          mkdir -p "$artifacts"
+          chmod 777 "$artifacts"
+          # The 32-bit SDK userland needs 32-bit network syscalls that the
+          # runner's default seccomp profile blocks with ENOSYS.
+          docker run --rm --security-opt seccomp=unconfined \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$artifacts:/artifacts" \
+            -v "$GITHUB_WORKSPACE/scripts/ci/build-rust.sh:/action.sh:ro" \
+            -e SFOS_RELEASE -e SFOS_ARCH \
+            "${SFOS_IMAGE}" \
+            /bin/bash /action.sh
+
+      - name: Build and validate RPM in Sailfish SDK container
+        run: |
+          artifacts="$RUNNER_TEMP/ci-artifacts"
+          out="$RUNNER_TEMP/ci-out"
+          rm -rf "$out"
+          mkdir -p "$out"
+          chmod 777 "$out"
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$artifacts:/artifacts:ro" \
+            -v "$out:/out" \
+            -v "$GITHUB_WORKSPACE/scripts/ci/build-rpm.sh:/action.sh:ro" \
+            -e SFOS_RELEASE -e SFOS_ARCH \
+            "${SFOS_IMAGE}" \
+            /bin/bash /action.sh
+
+      - name: Verify RPM artifact
+        run: find "$RUNNER_TEMP/ci-out" -maxdepth 1 -name 'harbour-wasserspiegel-*.rpm' -print -quit | grep -q .
