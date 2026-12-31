@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{
-    normalize_navigation_neighbor_id, MapOverview, MapStation, MeasurementPoint, StationMetrics,
-    StationSummary, WaterOverview,
+    normalize_datum, normalize_navigation_neighbor_id, MapOverview, MapStation, MeasurementPoint,
+    StationMetrics, StationSummary, WaterOverview,
 };
 use crate::error::{CoreError, CoreResult};
 use crate::models::{
@@ -97,6 +97,8 @@ struct SerializableMetrics {
     change_3day: Option<f64>,
     change_7day: Option<f64>,
     unit: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    datum: String,
     history: Vec<SerializablePoint>,
     #[serde(default, deserialize_with = "null_as_default")]
     characteristic_values: Vec<StationCharacteristicRaw>,
@@ -124,6 +126,7 @@ impl From<&StationMetrics> for SerializableMetrics {
             change_3day: opt_value(m.change_3day),
             change_7day: opt_value(m.change_7day),
             unit: m.unit.clone(),
+            datum: m.datum.clone(),
             history: m
                 .history
                 .iter()
@@ -168,6 +171,7 @@ impl From<SerializableMetrics> for StationMetrics {
             change_3day: from_opt(s.change_3day),
             change_7day: from_opt(s.change_7day),
             unit: s.unit,
+            datum: normalize_datum(Some(s.datum.as_str())),
             history: s
                 .history
                 .into_iter()
@@ -696,6 +700,7 @@ mod tests {
             change_3day: 3.5,
             change_7day: 16.0,
             unit: "cm".into(),
+            datum: "normalnull".into(),
             history: vec![
                 MeasurementPoint {
                     timestamp_ms: 1,
@@ -759,6 +764,7 @@ mod tests {
         assert_eq!(loaded.history[1].value, 75.5);
         assert_eq!(loaded.measured_at_ms, m.measured_at_ms);
         assert_eq!(fetched_at, m.fetched_at_ms);
+        assert_eq!(loaded.datum, "normalnull");
         assert_eq!(loaded.characteristics.len(), 2);
         assert_eq!(loaded.characteristics[0].shortname, "MNW");
         assert_eq!(loaded.characteristics[0].value, 132.0);
@@ -815,6 +821,7 @@ mod tests {
             change_3day: f64::NAN,
             change_7day: f64::NAN,
             unit: "cm".into(),
+            datum: String::new(),
             history: vec![],
             characteristics: vec![],
             navigation_state: NavigationState::default(),
@@ -849,6 +856,29 @@ mod tests {
     }
 
     #[test]
+    fn cached_null_datum_loads_empty() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(CACHE_VERSION_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        let payload = serde_json::json!({
+            "schema_version": 1,
+            "api_base": BASE,
+            "fetched_at_ms": 123,
+            "payload": {
+                "station_id": "x", "station_name": "X", "water": "Y",
+                "km": null, "latitude": null, "longitude": null,
+                "current_level": 12.0, "measured_at_ms": 100,
+                "change_1day": null, "change_3day": null, "change_7day": null,
+                "unit": "cm", "datum": null, "history": [], "fetched_at_ms": 123
+            }
+        });
+        fs::write(dir.join("station_x.json"), payload.to_string()).unwrap();
+        let cache = temp_cache(tmp.path());
+        let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
+        assert_eq!(loaded.datum, "");
+    }
+
+    #[test]
     fn legacy_cached_metrics_without_gauge_fields_load_empty_unknown() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join(CACHE_VERSION_DIR);
@@ -869,6 +899,7 @@ mod tests {
         let cache = temp_cache(tmp.path());
         let (loaded, _) = cache.load_station_metrics("x", BASE).unwrap();
         assert_eq!(loaded.current_level, 12.0);
+        assert_eq!(loaded.datum, "");
         assert!(loaded.characteristics.is_empty());
         assert_eq!(loaded.navigation_state, NavigationState::default());
         assert!(loaded.upstream_same_water_station_id.is_none());

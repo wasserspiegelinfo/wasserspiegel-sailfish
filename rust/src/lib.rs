@@ -104,6 +104,7 @@ mod ffi {
         pub change_3day: f64,
         pub change_7day: f64,
         pub unit: String,
+        pub datum: String,
         pub history: Vec<FfiMeasurementPoint>,
         pub characteristics: Vec<FfiCharacteristic>,
         pub navigation_state: FfiNavigationState,
@@ -490,6 +491,7 @@ impl From<&ffi::FfiStationMetrics> for StationMetrics {
             change_3day: m.change_3day,
             change_7day: m.change_7day,
             unit: m.unit.clone(),
+            datum: m.datum.clone(),
             history: m
                 .history
                 .iter()
@@ -698,6 +700,7 @@ impl StationMetrics {
             change_3day: self.change_3day,
             change_7day: self.change_7day,
             unit: self.unit,
+            datum: self.datum,
             history: self.history.into_iter().map(Into::into).collect(),
             characteristics: self.characteristics.iter().map(Into::into).collect(),
             navigation_state: ffi::FfiNavigationState::from(&self.navigation_state),
@@ -1330,6 +1333,7 @@ mod tests {
                 "downstream_same_water_station_id": "rhein-worms"
             },
             "water_level": {"station_id": "rhein-mannheim", "unit": "cm",
+                "datum": "normalnull",
                 "latest": null, "trend": {}, "observations": []}
         });
         let parsed: crate::models::StationSummaryResponse =
@@ -1342,6 +1346,7 @@ mod tests {
         let ffi = metrics.into_ffi(false);
         assert_eq!(ffi.upstream_same_water_station_id, "rhein-speyer");
         assert_eq!(ffi.downstream_same_water_station_id, "rhein-worms");
+        assert_eq!(ffi.datum, "normalnull");
         assert!(!ffi.from_cache);
 
         let without_links = serde_json::json!({
@@ -1356,6 +1361,7 @@ mod tests {
             .into_ffi(true);
         assert!(ffi.upstream_same_water_station_id.is_empty());
         assert!(ffi.downstream_same_water_station_id.is_empty());
+        assert!(ffi.datum.is_empty());
         assert!(ffi.from_cache);
     }
 
@@ -1407,6 +1413,7 @@ mod tests {
             change_3day: 1.0,
             change_7day: 1.0,
             unit: "cm".into(),
+            datum: String::new(),
             history: vec![],
             characteristics: vec![],
             navigation_state: ffi::FfiNavigationState {

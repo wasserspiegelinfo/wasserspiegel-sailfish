@@ -307,12 +307,20 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>above NN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>offline</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
     <name>DashboardPage</name>
+    <message>
+        <source>above NN</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Settings</source>
         <translation type="unfinished"></translation>

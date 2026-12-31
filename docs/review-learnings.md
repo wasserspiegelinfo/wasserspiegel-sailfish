@@ -407,3 +407,7 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Scope "no requests" claims around existing background behavior.** A feature that reuses the station catalog cannot prevent existing catalog-completion legacy migration refreshes; specify that the feature itself does not initiate per-station requests for its rows.
 - **Verify accessibility activation, not only labels.** Result rows need the same guarded action for touch and `Accessible.onPressAction`, with focus retention checks on device or an explicit OS limitation note.
 - **Match wording to the actual matching algorithm.** Unicode case folding handles `STRASSE` ↔ `Straße`, not accent folding (`mul` ≠ `Mül`); translate UI headings/labels while keeping data names verbatim.
+
+## From implementation — issue #26 summary datum qualifier
+
+- **Carry a display qualifier through every surface that shows the value, not only the first endpoint that exposed it.** The map overview carried `datum` while the summary model, cache, FFI, controller, dashboard, and cover did not, so Normalnull values looked different across screens. Add the field to one shared pipeline (model/domain/cache/FFI/controller) with absent/null/recognized variants tested and reuse the same display rule on every surface.

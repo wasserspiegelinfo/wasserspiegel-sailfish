@@ -509,6 +509,7 @@ void AppController::resetDisplayValues()
     m_km = nan;
     m_currentLevel = nan;
     m_unit = QStringLiteral("cm");
+    m_datum.clear();
     m_change1Day = nan;
     m_change3Day = nan;
     m_change7Day = nan;
@@ -788,6 +789,7 @@ void AppController::populateFromMetrics(const wasserspiegel::FfiStationMetrics &
     m_km = m.km;
     m_currentLevel = m.current_level;
     m_unit = rustString(m.unit);
+    m_datum = rustString(m.datum);
     m_change1Day = m.change_1day;
     m_change3Day = m.change_3day;
     m_change7Day = m.change_7day;

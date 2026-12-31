@@ -290,7 +290,9 @@ new build). Then launch **Wasserspiegel** from the app grid.
    while the search page is covered, its query/seed are preserved and only
    the new base's catalog is used.
 7. The dashboard shows the current level in a split hero with stacked
-   24 h / 3 d / 7 d deltas, a contextual trend graph (24 h / 3 d / 10 d)
+   24 h / 3 d / 7 d deltas (the dashboard and active cover append `above NN`
+   only when the summary reports `datum: "normalnull"`, matching the map
+   card; gauge or absent datum stays plain `cm`), a contextual trend graph (24 h / 3 d / 10 d)
    with nearby gauge-height threshold lines, a vertical gauge staff, and
    grouped reference values (averages, shipping & flood marks, historical
    extremes) with each API entry's own timespan, valid-from, and occurrence
