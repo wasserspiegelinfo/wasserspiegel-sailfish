@@ -1,6 +1,7 @@
 #include "appcontroller.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -2539,53 +2540,13 @@ void AppController::maybeResolvePendingLocation()
     }
 }
 
-void AppController::requestNearestStations(const QString &requester)
+bool AppController::startLocationSource(const QString &owner)
 {
-    if (requester != QStringLiteral("map") && requester != QStringLiteral("picker"))
-        return;
-
-    // Only one lookup is active globally; a new request supersedes the old one
-    // while preserving whatever the old owner already published.
-    const QString previousOwner = m_locationOwner;
-    const bool hadActiveLookup = !previousOwner.isEmpty()
-        && (m_positionSource || m_locationPendingMetadata || ownerIsBusy(previousOwner));
-    const bool hadPendingMetadata = m_locationPendingMetadata;
-    releasePositionSource();
-    ++m_locationRequestGeneration;
-    clearPendingLocationFix();
-    m_locationLastHintTimestampMs = 0;
-    if (hadActiveLookup || hadPendingMetadata) {
-        if (!previousOwner.isEmpty())
-            setOwnerActiveFlags(previousOwner, false, false, false,
-                                ownerUsingRecentHint(previousOwner));
-        if (previousOwner != requester && !previousOwner.isEmpty())
-            emitLocationChanged(previousOwner);
-    }
-
-    if (m_locationOwner != requester) {
-        m_locationOwner = requester;
-        emit locationOwnerChanged();
-    }
-    clearOwnerLocationState(requester, true);
-    m_locationRequestStartedMs = QDateTime::currentMSecsSinceEpoch();
-    setOwnerActiveFlags(requester, true, false, false, false);
-
-    if (!m_clientReady) {
-        m_catalogStationsSettled = true;
-    } else if (!m_stationList.empty()) {
-        m_catalogStationsSettled = true;
-    } else {
-        m_catalogStationsSettled = false;
-        ensureStationListLoaded();
-        if (!m_stationList.empty())
-            m_catalogStationsSettled = true;
-    }
-
     QGeoPositionInfoSource *source = QGeoPositionInfoSource::createDefaultSource(this);
     if (!source) {
-        setLocationError(requester, QStringLiteral("unavailable"),
+        setLocationError(owner, QStringLiteral("unavailable"),
                          tr("Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again."));
-        return;
+        return false;
     }
     m_positionSource = source;
     const quint64 generation = m_locationRequestGeneration;
@@ -2625,7 +2586,8 @@ void AppController::requestNearestStations(const QString &requester)
             : 0;
         const qint64 now = QDateTime::currentMSecsSinceEpoch();
         if (validCoordinate(coord.latitude(), coord.longitude())
-            && wasserspiegel::last_known_hint_allowed(timestampMs, now)) {
+            && wasserspiegel::last_known_hint_allowed(timestampMs, now)
+            && wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs)) {
             const bool hasAccuracy =
                 lastKnown.hasAttribute(QGeoPositionInfo::HorizontalAccuracy);
             const double accuracyM = hasAccuracy
@@ -2636,10 +2598,57 @@ void AppController::requestNearestStations(const QString &requester)
         }
     }
 
-    emitLocationChanged(requester);
+    m_locationRequestStartedMs = QDateTime::currentMSecsSinceEpoch();
+    emitLocationChanged(owner);
     m_locationDeadlineGeneration = generation;
     m_locationDeadlineTimer->start(kLocationTimeoutMs);
     source->requestUpdate(kLocationTimeoutMs);
+    return true;
+}
+
+void AppController::requestNearestStations(const QString &requester)
+{
+    if (requester != QStringLiteral("map") && requester != QStringLiteral("picker"))
+        return;
+
+    // Only one lookup is active globally; a new request supersedes the old one
+    // while preserving whatever the old owner already published.
+    const QString previousOwner = m_locationOwner;
+    const bool hadActiveLookup = !previousOwner.isEmpty()
+        && (m_positionSource || m_locationPendingMetadata || ownerIsBusy(previousOwner));
+    const bool hadPendingMetadata = m_locationPendingMetadata;
+    releasePositionSource();
+    ++m_locationRequestGeneration;
+    clearPendingLocationFix();
+    m_locationAutoRetryUsed = false;
+    m_locationLastHintTimestampMs = 0;
+    if (hadActiveLookup || hadPendingMetadata) {
+        if (!previousOwner.isEmpty())
+            setOwnerActiveFlags(previousOwner, false, false, false,
+                                ownerUsingRecentHint(previousOwner));
+        if (previousOwner != requester && !previousOwner.isEmpty())
+            emitLocationChanged(previousOwner);
+    }
+
+    if (m_locationOwner != requester) {
+        m_locationOwner = requester;
+        emit locationOwnerChanged();
+    }
+    clearOwnerLocationState(requester, true);
+    setOwnerActiveFlags(requester, true, false, false, false);
+
+    if (!m_clientReady) {
+        m_catalogStationsSettled = true;
+    } else if (!m_stationList.empty()) {
+        m_catalogStationsSettled = true;
+    } else {
+        m_catalogStationsSettled = false;
+        ensureStationListLoaded();
+        if (!m_stationList.empty())
+            m_catalogStationsSettled = true;
+    }
+
+    startLocationSource(requester);
 }
 
 void AppController::cancelLocationLookup(const QString &requester)
@@ -2714,9 +2723,9 @@ void AppController::scheduleLocationProviderRetry(quint64 generation)
         return;
     m_locationProviderRetryPending = true;
     QTimer::singleShot(kLocationProviderRetryDelayMs, this, [this, generation]() {
-        m_locationProviderRetryPending = false;
         if (generation != m_locationRequestGeneration || !m_positionSource)
             return;
+        m_locationProviderRetryPending = false;
         const qint64 elapsedNow = QDateTime::currentMSecsSinceEpoch() - m_locationRequestStartedMs;
         const qint64 remainingNow = kLocationTimeoutMs - elapsedNow;
         if (remainingNow <= 0)
@@ -2777,10 +2786,25 @@ void AppController::onPositionTimeout(quint64 generation)
     if (generation != m_locationRequestGeneration || !m_positionSource)
         return;
     const QString owner = m_locationOwner;
-    releasePositionSource();
-    if (owner.isEmpty())
+    if (owner.isEmpty()) {
+        releasePositionSource();
         return;
-    if (ownerUsingRecentHint(owner)) {
+    }
+    const bool hasHint = ownerUsingRecentHint(owner);
+    const bool canAutoRetry = !m_locationAutoRetryUsed
+        && (!hasHint || ownerHasResults(owner) || locationMetadataInFlight());
+    if (canAutoRetry) {
+        // The first Sailfish GeoClue request can miss the provider cold start;
+        // retry once with a fresh source while preserving any hint/results.
+        qDebug() << "Location lookup timed out; retrying once";
+        m_locationAutoRetryUsed = true;
+        releasePositionSource();
+        ++m_locationRequestGeneration;
+        startLocationSource(owner);
+        return;
+    }
+    releasePositionSource();
+    if (hasHint) {
         if (ownerHasResults(owner)) {
             clearPendingLocationFix();
             setOwnerActiveFlags(owner, false, false, false, true);
