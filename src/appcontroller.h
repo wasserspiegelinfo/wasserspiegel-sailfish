@@ -352,6 +352,7 @@ private:
     bool refreshRiverFreshnessState();
     void releasePositionSource();
     bool startLocationSource(const QString &owner);
+    bool locationHintMetadataFallbackAvailable(const QString &owner) const;
     void handleLocationDeadline(quint64 generation);
     void onPositionUpdated(quint64 generation, double latitude, double longitude,
                            double accuracyM, qint64 timestampMs, bool hasAccuracy);
@@ -495,6 +496,7 @@ private:
     quint64 m_locationRequestGeneration = 0;
     quint64 m_locationDeadlineGeneration = 0;
     qint64 m_locationRequestStartedMs = 0;
+    qint64 m_locationAttemptStartedMs = 0;
     bool m_locationProviderRetryPending = false;
     bool m_locationAutoRetryUsed = false;
     qint64 m_locationLastHintTimestampMs = 0;

@@ -2283,6 +2283,7 @@ void AppController::releasePositionSource()
     if (m_locationDeadlineTimer)
         m_locationDeadlineTimer->stop();
     m_locationDeadlineGeneration = 0;
+    m_locationAttemptStartedMs = 0;
     m_locationProviderRetryPending = false;
     if (m_positionSource) {
         QGeoPositionInfoSource *source = m_positionSource;
@@ -2424,6 +2425,7 @@ void AppController::resetLocationState()
     clearPendingLocationFix();
     m_locationLastHintTimestampMs = 0;
     m_locationRequestStartedMs = 0;
+    m_locationAttemptStartedMs = 0;
     const bool hadOwner = !m_locationOwner.isEmpty();
     m_locationOwner.clear();
     clearOwnerLocationState(QStringLiteral("map"), true);
@@ -2540,10 +2542,26 @@ void AppController::maybeResolvePendingLocation()
     }
 }
 
+bool AppController::locationHintMetadataFallbackAvailable(const QString &owner) const
+{
+    return m_locationAutoRetryUsed && !owner.isEmpty()
+        && ownerUsingRecentHint(owner) && !ownerHasResults(owner)
+        && locationMetadataInFlight()
+        && validCoordinate(m_locationPendingLatitude, m_locationPendingLongitude);
+}
+
 bool AppController::startLocationSource(const QString &owner)
 {
     QGeoPositionInfoSource *source = QGeoPositionInfoSource::createDefaultSource(this);
     if (!source) {
+        if (locationHintMetadataFallbackAvailable(owner)) {
+            m_locationPendingMetadata = true;
+            setOwnerActiveFlags(owner, false, false, true, true);
+            clearLocationError(owner);
+            emitLocationChanged(owner);
+            maybeResolvePendingLocation();
+            return false;
+        }
         setLocationError(owner, QStringLiteral("unavailable"),
                          tr("Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again."));
         return false;
@@ -2598,7 +2616,7 @@ bool AppController::startLocationSource(const QString &owner)
         }
     }
 
-    m_locationRequestStartedMs = QDateTime::currentMSecsSinceEpoch();
+    m_locationAttemptStartedMs = QDateTime::currentMSecsSinceEpoch();
     emitLocationChanged(owner);
     m_locationDeadlineGeneration = generation;
     m_locationDeadlineTimer->start(kLocationTimeoutMs);
@@ -2636,6 +2654,7 @@ void AppController::requestNearestStations(const QString &requester)
     }
     clearOwnerLocationState(requester, true);
     setOwnerActiveFlags(requester, true, false, false, false);
+    m_locationRequestStartedMs = QDateTime::currentMSecsSinceEpoch();
 
     if (!m_clientReady) {
         m_catalogStationsSettled = true;
@@ -2698,9 +2717,10 @@ void AppController::onPositionUpdated(quint64 generation, double latitude, doubl
         releasePositionSource();
         applyFreshFix(latitude, longitude, accuracyM, hasAccuracy);
     } else if (state == QStringLiteral("hint")) {
-        if (!wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs))
-            return;
-        applyHintOrStaleFix(latitude, longitude, accuracyM, timestampMs, hasAccuracy);
+        if (wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs))
+            applyHintOrStaleFix(latitude, longitude, accuracyM, timestampMs, hasAccuracy);
+        // A one-shot provider reply ends its request timer even if this hint is
+        // duplicate/stale; re-request the remaining budget for a fresh fix.
         scheduleLocationProviderRetry(generation);
     }
 }
@@ -2717,7 +2737,7 @@ void AppController::scheduleLocationProviderRetry(quint64 generation)
     if (generation != m_locationRequestGeneration || !m_positionSource
         || m_locationProviderRetryPending)
         return;
-    const qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - m_locationRequestStartedMs;
+    const qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - m_locationAttemptStartedMs;
     const qint64 remaining = kLocationTimeoutMs - elapsed;
     if (remaining <= 0)
         return;
@@ -2726,7 +2746,7 @@ void AppController::scheduleLocationProviderRetry(quint64 generation)
         if (generation != m_locationRequestGeneration || !m_positionSource)
             return;
         m_locationProviderRetryPending = false;
-        const qint64 elapsedNow = QDateTime::currentMSecsSinceEpoch() - m_locationRequestStartedMs;
+        const qint64 elapsedNow = QDateTime::currentMSecsSinceEpoch() - m_locationAttemptStartedMs;
         const qint64 remainingNow = kLocationTimeoutMs - elapsedNow;
         if (remainingNow <= 0)
             return;
@@ -2832,10 +2852,21 @@ void AppController::onPositionError(quint64 generation, int errorCode)
     if (errorCode == static_cast<int>(QGeoPositionInfoSource::NoError))
         return;
     const QString owner = m_locationOwner;
+    const bool preserveHint = locationHintMetadataFallbackAvailable(owner);
     releasePositionSource();
-    clearPendingLocationFix();
-    if (owner.isEmpty())
+    if (owner.isEmpty()) {
+        clearPendingLocationFix();
         return;
+    }
+    if (preserveHint) {
+        m_locationPendingMetadata = true;
+        setOwnerActiveFlags(owner, false, false, true, true);
+        clearLocationError(owner);
+        emitLocationChanged(owner);
+        maybeResolvePendingLocation();
+        return;
+    }
+    clearPendingLocationFix();
     if (errorCode == static_cast<int>(QGeoPositionInfoSource::AccessError)) {
         setLocationError(owner, QStringLiteral("permission"),
                          tr("Location permission was denied. Allow Positioning for Wasserspiegel in Sailfish Settings and try again."));
