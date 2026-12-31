@@ -65,6 +65,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Register C++ problem matcher
+        run: echo "::add-matcher::${{ github.workspace }}/.github/problem-matchers/cpp.json"
+
       - name: Build Rust core in Sailfish SDK container
         run: |
           artifacts="$RUNNER_TEMP/ci-artifacts"
