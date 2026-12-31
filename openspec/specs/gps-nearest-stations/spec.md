@@ -25,6 +25,10 @@ The app SHALL start location acquisition only after the user taps the map GPS bu
 - **WHEN** the second 15 s attempt deadline also expires without a fresh fix
 - **THEN** no further automatic attempt starts and the existing hint-ended or timeout guidance is shown
 
+#### Scenario: Metadata exceptions to automatic retry
+- **WHEN** a recent hint has no ranked results and station metadata has already settled
+- **THEN** no location retry starts and catalog-unavailable guidance is shown; a hint still waiting on in-flight metadata may wait or resolve to catalog-unavailable
+
 #### Scenario: No location acquisition on launch or in background
 - **WHEN** the app is launched from the app grid or backgrounded without an explicit GPS tap
 - **THEN** the app itself does not start position acquisition or background tracking (launcher permission checks are OS behavior)

@@ -371,6 +371,7 @@ private:
     bool ownerUsingRecentHint(const QString &owner) const;
     bool ownerHasResults(const QString &owner) const;
     bool ownerIsBusy(const QString &owner) const;
+    void setOwnerErrorFields(const QString &owner, const QString &kind, const QString &message);
     void setLocationError(const QString &owner, const QString &kind, const QString &message);
     void clearLocationError(const QString &owner);
     void clearPendingLocationFix();
@@ -499,6 +500,7 @@ private:
     qint64 m_locationAttemptStartedMs = 0;
     bool m_locationProviderRetryPending = false;
     bool m_locationAutoRetryUsed = false;
+    bool m_locationPendingProviderError = false;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;
     double m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();

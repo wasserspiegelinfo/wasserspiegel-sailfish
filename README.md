@@ -237,9 +237,12 @@ new build). Then launch **Wasserspiegel** from the app grid.
    requests one fix using an app-owned 15 s attempt deadline; if the first
    attempt expires without a fresh fix it automatically retries once with a
    fresh position source while preserving any recent hint/results, then
-   applies hint-ended/timeout guidance after the final deadline. A recent
-   last-known fix (at most 5 minutes old) may appear as an immediate hint
-   while a fresh fix is requested. Results show up to three distinct nearest stations with
+   applies hint-ended/timeout guidance after the final deadline (a hint with
+   no ranked results skips retry when station metadata already settled and
+   reports catalog-unavailable; a hint still waiting on metadata can keep
+   waiting or resolve to catalog-unavailable). A recent last-known fix (at
+   most 5 minutes old) may appear as an immediate hint while a fresh fix is
+   requested. Results show up to three distinct nearest stations with
    kilometres from your location; on the map, status/hint text and the list
    share one panel with a refresh icon and close button. Tapping a row
    centers and previews it (Open details commits), while a picker row commits

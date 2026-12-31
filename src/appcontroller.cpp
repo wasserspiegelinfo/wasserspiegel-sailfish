@@ -2368,8 +2368,21 @@ void AppController::clearLocationError(const QString &owner)
 void AppController::clearPendingLocationFix()
 {
     m_locationPendingMetadata = false;
+    m_locationPendingProviderError = false;
     m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();
     m_locationPendingLongitude = std::numeric_limits<double>::quiet_NaN();
+}
+
+void AppController::setOwnerErrorFields(const QString &owner, const QString &kind,
+                                        const QString &message)
+{
+    if (owner == QStringLiteral("map")) {
+        m_mapLocationError = message;
+        m_mapLocationErrorKind = kind;
+    } else if (owner == QStringLiteral("picker")) {
+        m_pickerLocationError = message;
+        m_pickerLocationErrorKind = kind;
+    }
 }
 
 void AppController::setLocationError(const QString &owner, const QString &kind,
@@ -2377,15 +2390,9 @@ void AppController::setLocationError(const QString &owner, const QString &kind,
 {
     clearPendingLocationFix();
     setOwnerActiveFlags(owner, false, false, false, ownerUsingRecentHint(owner));
-    if (owner == QStringLiteral("map")) {
-        m_mapLocationError = message;
-        m_mapLocationErrorKind = kind;
-    } else if (owner == QStringLiteral("picker")) {
-        m_pickerLocationError = message;
-        m_pickerLocationErrorKind = kind;
-    } else {
+    if (owner != QStringLiteral("map") && owner != QStringLiteral("picker"))
         return;
-    }
+    setOwnerErrorFields(owner, kind, message);
     emitLocationChanged(owner);
 }
 
@@ -2512,9 +2519,11 @@ void AppController::maybeResolvePendingLocation()
         if (updateOwnerNearbyResults(owner, m_locationPendingLatitude,
                                      m_locationPendingLongitude)) {
             const bool keepHint = ownerUsingRecentHint(owner);
+            const bool preserveError = m_locationPendingProviderError;
             clearPendingLocationFix();
             setOwnerActiveFlags(owner, false, false, false, keepHint);
-            clearLocationError(owner);
+            if (!preserveError)
+                clearLocationError(owner);
             emitLocationChanged(owner);
             return;
         }
@@ -2560,6 +2569,13 @@ bool AppController::startLocationSource(const QString &owner)
             clearLocationError(owner);
             emitLocationChanged(owner);
             maybeResolvePendingLocation();
+            return false;
+        }
+        if (m_locationAutoRetryUsed && ownerUsingRecentHint(owner) && ownerHasResults(owner)) {
+            clearPendingLocationFix();
+            setOwnerActiveFlags(owner, false, false, false, true);
+            clearLocationError(owner);
+            emitLocationChanged(owner);
             return false;
         }
         setLocationError(owner, QStringLiteral("unavailable"),
@@ -2708,19 +2724,25 @@ void AppController::onPositionUpdated(quint64 generation, double latitude, doubl
 {
     if (generation != m_locationRequestGeneration || !m_positionSource)
         return;
-    if (m_locationOwner.isEmpty() || !validCoordinate(latitude, longitude) || timestampMs <= 0)
+    if (m_locationOwner.isEmpty())
         return;
+    if (!validCoordinate(latitude, longitude) || timestampMs <= 0) {
+        scheduleLocationProviderRetry(generation);
+        return;
+    }
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     const QString state = rustString(wasserspiegel::classify_location_fix(
         timestampMs, m_locationRequestStartedMs, now));
     if (state == QStringLiteral("fresh")) {
         releasePositionSource();
         applyFreshFix(latitude, longitude, accuracyM, hasAccuracy);
-    } else if (state == QStringLiteral("hint")) {
-        if (wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs))
+    } else {
+        if (state == QStringLiteral("hint")
+            && wasserspiegel::hint_is_newer(timestampMs, m_locationLastHintTimestampMs)) {
             applyHintOrStaleFix(latitude, longitude, accuracyM, timestampMs, hasAccuracy);
-        // A one-shot provider reply ends its request timer even if this hint is
-        // duplicate/stale; re-request the remaining budget for a fresh fix.
+        }
+        // A one-shot provider reply ends its request timer even if this update
+        // is duplicate/stale/invalid; re-request the remaining attempt budget.
         scheduleLocationProviderRetry(generation);
     }
 }
@@ -2852,29 +2874,44 @@ void AppController::onPositionError(quint64 generation, int errorCode)
     if (errorCode == static_cast<int>(QGeoPositionInfoSource::NoError))
         return;
     const QString owner = m_locationOwner;
-    const bool preserveHint = locationHintMetadataFallbackAvailable(owner);
+    const bool preserveHintMetadata = locationHintMetadataFallbackAvailable(owner);
+    const bool preserveHintResults = m_locationAutoRetryUsed && !owner.isEmpty()
+        && ownerUsingRecentHint(owner) && ownerHasResults(owner);
     releasePositionSource();
     if (owner.isEmpty()) {
         clearPendingLocationFix();
         return;
     }
-    if (preserveHint) {
+
+    QString kind;
+    QString message;
+    if (errorCode == static_cast<int>(QGeoPositionInfoSource::AccessError)) {
+        kind = QStringLiteral("permission");
+        message = tr("Location permission was denied. Allow Positioning for Wasserspiegel in Sailfish Settings and try again.");
+    } else if (errorCode == static_cast<int>(QGeoPositionInfoSource::ClosedError)) {
+        kind = QStringLiteral("disabled");
+        message = tr("Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again.");
+    } else {
+        kind = QStringLiteral("unavailable");
+        message = tr("Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again.");
+    }
+
+    if (preserveHintResults) {
+        clearPendingLocationFix();
+        setOwnerActiveFlags(owner, false, false, false, true);
+        clearLocationError(owner);
+        emitLocationChanged(owner);
+        return;
+    }
+    if (preserveHintMetadata) {
+        setOwnerErrorFields(owner, kind, message);
+        m_locationPendingProviderError = true;
         m_locationPendingMetadata = true;
         setOwnerActiveFlags(owner, false, false, true, true);
-        clearLocationError(owner);
         emitLocationChanged(owner);
         maybeResolvePendingLocation();
         return;
     }
     clearPendingLocationFix();
-    if (errorCode == static_cast<int>(QGeoPositionInfoSource::AccessError)) {
-        setLocationError(owner, QStringLiteral("permission"),
-                         tr("Location permission was denied. Allow Positioning for Wasserspiegel in Sailfish Settings and try again."));
-    } else if (errorCode == static_cast<int>(QGeoPositionInfoSource::ClosedError)) {
-        setLocationError(owner, QStringLiteral("disabled"),
-                         tr("Positioning is disabled. Enable Positioning for Wasserspiegel in Sailfish Settings and try again."));
-    } else {
-        setLocationError(owner, QStringLiteral("unavailable"),
-                         tr("Location is unavailable. Check that Positioning is enabled for Wasserspiegel in Sailfish Settings and try again."));
-    }
+    setLocationError(owner, kind, message);
 }
