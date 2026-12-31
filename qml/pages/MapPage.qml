@@ -656,6 +656,7 @@ Page {
                         font.pixelSize: Theme.fontSizeSmall
                         font.bold: true
                         color: Theme.highlightColor
+                        truncationMode: TruncationMode.Elide
                         text: qsTr("Nearby stations")
                     }
 

@@ -253,7 +253,7 @@ Page {
 
         ViewPlaceholder {
             enabled: listView.count === 0 && !appController.stationsLoading
-                     && !(page.trimmedQuery.length < 2
+                     && !(page.trimmedQuery === ""
                           && (page.pickerBusy
                               || appController.pickerLocationError !== ""))
             text: page.trimmedQuery.length < 2
