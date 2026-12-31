@@ -114,9 +114,15 @@ CoverBackground {
         }
 
         Label {
-            text: appController.hasStation && !isNaN(appController.currentLevel)
-                  ? Math.round(appController.currentLevel) + " cm"
-                  : "–"
+            text: {
+                if (!appController.hasStation || isNaN(appController.currentLevel))
+                    return "–"
+                var text = Math.round(appController.currentLevel)
+                        + " " + (appController.unit || "cm")
+                if (appController.datum === "normalnull")
+                    text += " " + qsTr("above NN")
+                return text
+            }
             font.pixelSize: Theme.fontSizeHuge
             font.bold: true
             anchors.horizontalCenter: parent.horizontalCenter

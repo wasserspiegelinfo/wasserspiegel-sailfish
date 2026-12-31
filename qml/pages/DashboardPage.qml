@@ -172,6 +172,14 @@ Page {
         return String(rounded)
     }
 
+    function levelDisplayText() {
+        if (!isFinite(appController.currentLevel)) return "–"
+        var text = formatValue(appController.currentLevel) + " " + appController.unit
+        if (appController.datum === "normalnull")
+            text += " " + qsTr("above NN")
+        return text
+    }
+
     function formatSignedValue(v, decimals) {
         if (!isFinite(v)) return "-"
         var value = Math.abs(v) < (decimals > 0 ? 0.05 : 0.5) ? 0 : v
@@ -472,10 +480,7 @@ Page {
 
                     Label {
                         width: parent.width
-                        text: isFinite(appController.currentLevel)
-                              ? formatValue(appController.currentLevel)
-                                + " " + appController.unit
-                              : "–"
+                        text: levelDisplayText()
                         font.pixelSize: Theme.fontSizeHuge * 1.45
                         font.bold: true
                         color: Theme.highlightColor

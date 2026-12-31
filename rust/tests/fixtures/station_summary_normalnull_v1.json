@@ -1,0 +1,21 @@
+{
+  "station": {
+    "id": "donau-ulm",
+    "name": "ULM",
+    "water": "DONAU",
+    "location": {"km": 3113.8, "latitude": 48.4, "longitude": 9.98},
+    "external_ids": [],
+    "datum": "normalnull"
+  },
+  "water_level": {
+    "station_id": "donau-ulm",
+    "period": "P10D",
+    "start": "2026-12-21T15:00:00Z",
+    "end": "2026-12-31T15:00:00Z",
+    "unit": "cm",
+    "datum": "normalnull",
+    "latest": {"timestamp": "2026-12-31T15:00:00Z", "value": 350.0, "unit": "cm"},
+    "trend": {"p1d": {"timestamp": "2026-12-31T15:00:00Z", "value": 2.0, "unit": "cm"}},
+    "observations": []
+  }
+}

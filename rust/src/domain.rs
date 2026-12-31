@@ -38,6 +38,8 @@ pub struct StationMetrics {
     pub change_3day: f64,
     pub change_7day: f64,
     pub unit: String,
+    /// `gauge`, `normalnull`, or empty when unknown/absent.
+    pub datum: String,
     pub history: Vec<MeasurementPoint>,
     /// Finite gauge/reference characteristics in API order.
     pub characteristics: Vec<StationCharacteristic>,
@@ -756,6 +758,7 @@ impl StationMetrics {
             change_3day: trend_value(wl.trend.p3d.as_ref()),
             change_7day: trend_value(wl.trend.p7d.as_ref()),
             unit: wl.unit.clone(),
+            datum: normalize_datum(wl.datum.as_deref()),
             history,
             characteristics: summary.domain_characteristics(),
             navigation_state: summary.domain_navigation_state(),

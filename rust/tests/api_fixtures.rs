@@ -114,6 +114,7 @@ fn parses_station_summary_into_metrics() {
     assert_eq!(metrics.station_name, "MANNHEIM");
     assert_eq!(metrics.water, "RHEIN");
     assert_eq!(metrics.unit, "cm");
+    assert_eq!(metrics.datum, "");
     assert_eq!(metrics.current_level, 220.0);
     assert_eq!(
         metrics.measured_at_ms,
@@ -130,6 +131,32 @@ fn parses_station_summary_into_metrics() {
         .all(|w| w[0].timestamp_ms <= w[1].timestamp_ms));
     assert_eq!(metrics.km, 424.733);
     assert_eq!(metrics.fetched_at_ms, 1_755_000_600_000);
+}
+
+#[test]
+fn parses_summary_datum_variants() {
+    let normalnull: StationSummaryResponse =
+        serde_json::from_str(&fixture("station_summary_normalnull_v1.json")).unwrap();
+    let metrics = StationMetrics::from_summary(&normalnull, 0).unwrap();
+    assert_eq!(metrics.datum, "normalnull");
+
+    let with_datum = |datum: &str| {
+        format!(
+            r#"{{"station":{{"id":"x","name":"X","water":"Y"}},
+                "water_level":{{"station_id":"x","unit":"cm",{datum}
+                    "latest":null,"trend":{{}},"observations":[]}}}}"#
+        )
+    };
+    for (raw, expected) in [
+        (r#""datum":"gauge","#, "gauge"),
+        (r#""datum":null,"#, ""),
+        (r#""datum":"unknown-value","#, ""),
+        ("", ""),
+    ] {
+        let summary: StationSummaryResponse = serde_json::from_str(&with_datum(raw)).unwrap();
+        let metrics = StationMetrics::from_summary(&summary, 0).unwrap();
+        assert_eq!(metrics.datum, expected, "datum case {raw}");
+    }
 }
 
 #[test]

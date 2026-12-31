@@ -161,6 +161,8 @@ pub struct WaterLevelSummary {
     pub end: String,
     #[serde(default)]
     pub unit: String,
+    #[serde(default, deserialize_with = "deserialize_lenient_optional_string")]
+    pub datum: Option<String>,
     #[serde(default)]
     pub latest: Option<ObservationItem>,
     #[serde(default)]
