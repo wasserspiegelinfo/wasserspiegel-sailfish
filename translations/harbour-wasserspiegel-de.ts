@@ -356,12 +356,20 @@
         <translation>Wasserspiegel</translation>
     </message>
     <message>
+        <source>above NN</source>
+        <translation>über NN</translation>
+    </message>
+    <message>
         <source>offline</source>
         <translation>offline</translation>
     </message>
 </context>
 <context>
     <name>DashboardPage</name>
+    <message>
+        <source>above NN</source>
+        <translation>über NN</translation>
+    </message>
     <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>

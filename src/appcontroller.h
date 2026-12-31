@@ -35,6 +35,7 @@ class AppController : public QObject
     Q_PROPERTY(double km READ km NOTIFY stationChanged)
     Q_PROPERTY(double currentLevel READ currentLevel NOTIFY stationChanged)
     Q_PROPERTY(QString unit READ unit NOTIFY stationChanged)
+    Q_PROPERTY(QString datum READ datum NOTIFY stationChanged)
     Q_PROPERTY(double change1Day READ change1Day NOTIFY stationChanged)
     Q_PROPERTY(double change3Day READ change3Day NOTIFY stationChanged)
     Q_PROPERTY(double change7Day READ change7Day NOTIFY stationChanged)
@@ -181,6 +182,7 @@ public:
     double km() const { return m_km; }
     double currentLevel() const { return m_currentLevel; }
     QString unit() const { return m_unit; }
+    QString datum() const { return m_datum; }
     double change1Day() const { return m_change1Day; }
     double change3Day() const { return m_change3Day; }
     double change7Day() const { return m_change7Day; }
@@ -408,6 +410,7 @@ private:
     double m_km = 0.0;
     double m_currentLevel = 0.0;
     QString m_unit = QStringLiteral("cm");
+    QString m_datum;
     double m_change1Day = 0.0;
     double m_change3Day = 0.0;
     double m_change7Day = 0.0;
