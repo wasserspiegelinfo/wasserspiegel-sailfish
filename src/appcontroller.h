@@ -351,6 +351,8 @@ private:
     void maybeRefreshRiverOverview();
     bool refreshRiverFreshnessState();
     void releasePositionSource();
+    bool startLocationSource(const QString &owner);
+    bool locationHintMetadataFallbackAvailable(const QString &owner) const;
     void handleLocationDeadline(quint64 generation);
     void onPositionUpdated(quint64 generation, double latitude, double longitude,
                            double accuracyM, qint64 timestampMs, bool hasAccuracy);
@@ -369,6 +371,7 @@ private:
     bool ownerUsingRecentHint(const QString &owner) const;
     bool ownerHasResults(const QString &owner) const;
     bool ownerIsBusy(const QString &owner) const;
+    void setOwnerErrorFields(const QString &owner, const QString &kind, const QString &message);
     void setLocationError(const QString &owner, const QString &kind, const QString &message);
     void clearLocationError(const QString &owner);
     void clearPendingLocationFix();
@@ -494,7 +497,10 @@ private:
     quint64 m_locationRequestGeneration = 0;
     quint64 m_locationDeadlineGeneration = 0;
     qint64 m_locationRequestStartedMs = 0;
+    qint64 m_locationAttemptStartedMs = 0;
     bool m_locationProviderRetryPending = false;
+    bool m_locationAutoRetryUsed = false;
+    bool m_locationPendingProviderError = false;
     qint64 m_locationLastHintTimestampMs = 0;
     bool m_locationPendingMetadata = false;
     double m_locationPendingLatitude = std::numeric_limits<double>::quiet_NaN();
