@@ -2459,7 +2459,7 @@ std::vector<wasserspiegel::FfiStationSummary> AppController::locationCandidateSt
 
 bool AppController::locationMetadataInFlight() const
 {
-    return !m_catalogStationsSettled || m_bundledStationsLoading;
+    return !m_catalogStationsSettled || m_stationsLoading || m_bundledStationsLoading;
 }
 
 QVariantList AppController::nearbyStationsToVariantList(
