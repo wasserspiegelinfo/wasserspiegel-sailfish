@@ -39,6 +39,12 @@ Page {
         && !page.nearbyListDismissed
         && (page.mapLocationShowStatus || appController.mapNearbyStations.length > 0)
     readonly property double bottomOverlayHeight: bottomColumn.visible ? bottomColumn.height : 0
+    readonly property double maxBottomOverlayHeight: {
+        var reserved = Theme.itemSizeSmall + Theme.paddingMedium
+                + Theme.paddingLarge + Theme.paddingSmall
+        var byMapArea = page.height - chromeColumn.height - reserved
+        return Math.max(0, Math.min(page.height * 0.6, byMapArea))
+    }
 
     Component.onCompleted: {
         appController.onMapOpened()
@@ -627,7 +633,13 @@ Page {
             id: mapGpsPanel
             visible: page.showMapGpsPanel
             width: parent.width
-            height: visible ? mapGpsColumn.height + 2 * Theme.paddingMedium : 0
+            readonly property double maxHeight: page.maxBottomOverlayHeight
+            readonly property double contentMaxHeight: Math.max(0,
+                maxHeight - 2 * Theme.paddingMedium - mapGpsHeaderRow.height
+                - (mapCancelRow.visible ? mapCancelRow.height + mapGpsColumn.spacing : 0)
+                - mapGpsColumn.spacing)
+            height: visible ? Math.min(maxHeight,
+                2 * Theme.paddingMedium + mapGpsColumn.implicitHeight) : 0
 
             Rectangle {
                 anchors.fill: parent
@@ -646,6 +658,7 @@ Page {
                 spacing: Theme.paddingSmall
 
                 Row {
+                    id: mapGpsHeaderRow
                     width: parent.width
                     spacing: Theme.paddingSmall
 
@@ -679,67 +692,7 @@ Page {
                 }
 
                 Row {
-                    visible: page.mapLocationStatusText() !== ""
-                    width: parent.width
-                    spacing: Theme.paddingSmall
-
-                    BusyIndicator {
-                        id: mapStatusBusy
-                        size: BusyIndicatorSize.ExtraSmall
-                        running: page.mapLocationBusy
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    Label {
-                        width: parent.width - parent.spacing - mapStatusBusy.width
-                        wrapMode: Text.Wrap
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.highlightColor
-                        text: page.mapLocationStatusText()
-                    }
-                }
-
-                Label {
-                    visible: appController.mapLocationError !== ""
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.errorColor
-                    text: appController.mapLocationError
-                }
-
-                Label {
-                    visible: appController.mapLocationUsingRecentHint
-                             && appController.mapLocationError === ""
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: appController.mapLocationRefining
-                          ? qsTr("Using recent location")
-                          : qsTr("Using recent location; fresh fix unavailable")
-                }
-
-                Label {
-                    visible: appController.mapLocationHasFix
-                             && appController.mapUserAccuracyM >= 0
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: page.formatAccuracy(appController.mapUserAccuracyM)
-                }
-
-                Label {
-                    visible: page.userLocationOutOfBounds
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Theme.fontSizeExtraSmall
-                    color: Theme.secondaryColor
-                    text: qsTr("Your location is outside the map area; nearby stations are still listed.")
-                }
-
-                Row {
+                    id: mapCancelRow
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: page.mapLocationBusy
 
@@ -750,40 +703,120 @@ Page {
                     }
                 }
 
-                Repeater {
-                    model: appController.mapNearbyStations
-                    delegate: BackgroundItem {
-                        id: nearbyRow
-                        width: mapGpsColumn.width
-                        height: Theme.itemSizeMedium
+                Flickable {
+                    id: mapGpsScroll
+                    width: parent.width
+                    height: Math.min(mapGpsContent.implicitHeight,
+                                     mapGpsPanel.contentMaxHeight)
+                    contentWidth: width
+                    contentHeight: mapGpsContent.implicitHeight
+                    interactive: contentHeight > height
+                    clip: true
+                    flickableDirection: Flickable.VerticalFlick
+                    boundsBehavior: Flickable.StopAtBounds
 
-                        Column {
-                            anchors {
-                                left: parent.left
-                                right: parent.right
-                                verticalCenter: parent.verticalCenter
+                    Column {
+                        id: mapGpsContent
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+
+                        Row {
+                            visible: page.mapLocationStatusText() !== ""
+                            width: parent.width
+                            spacing: Theme.paddingSmall
+
+                            BusyIndicator {
+                                id: mapStatusBusy
+                                size: BusyIndicatorSize.ExtraSmall
+                                running: page.mapLocationBusy
+                                anchors.verticalCenter: parent.verticalCenter
                             }
-                            spacing: Theme.paddingSmall / 2
 
                             Label {
-                                width: parent.width
+                                width: parent.width - parent.spacing - mapStatusBusy.width
+                                wrapMode: Text.Wrap
                                 font.pixelSize: Theme.fontSizeSmall
-                                color: nearbyRow.highlighted
-                                       ? Theme.highlightColor : Theme.primaryColor
-                                truncationMode: TruncationMode.Fade
-                                text: modelData.name + " / " + modelData.water
-                            }
-
-                            Label {
-                                width: parent.width
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                color: Theme.secondaryColor
-                                text: qsTr("%1 km from your location")
-                                      .arg(Number(modelData.distanceKm).toFixed(1))
+                                color: Theme.highlightColor
+                                text: page.mapLocationStatusText()
                             }
                         }
 
-                        onClicked: page.previewNearbyStation(modelData)
+                        Label {
+                            visible: appController.mapLocationError !== ""
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.errorColor
+                            text: appController.mapLocationError
+                        }
+
+                        Label {
+                            visible: appController.mapLocationUsingRecentHint
+                                     && appController.mapLocationError === ""
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: appController.mapLocationRefining
+                                  ? qsTr("Using recent location")
+                                  : qsTr("Using recent location; fresh fix unavailable")
+                        }
+
+                        Label {
+                            visible: appController.mapLocationHasFix
+                                     && appController.mapUserAccuracyM >= 0
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: page.formatAccuracy(appController.mapUserAccuracyM)
+                        }
+
+                        Label {
+                            visible: page.userLocationOutOfBounds
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                            text: qsTr("Your location is outside the map area; nearby stations are still listed.")
+                        }
+
+                        Repeater {
+                            model: appController.mapNearbyStations
+                            delegate: BackgroundItem {
+                                id: nearbyRow
+                                width: mapGpsContent.width
+                                height: Theme.itemSizeMedium
+
+                                Column {
+                                    anchors {
+                                        left: parent.left
+                                        right: parent.right
+                                        verticalCenter: parent.verticalCenter
+                                    }
+                                    spacing: Theme.paddingSmall / 2
+
+                                    Label {
+                                        width: parent.width
+                                        font.pixelSize: Theme.fontSizeSmall
+                                        color: nearbyRow.highlighted
+                                               ? Theme.highlightColor : Theme.primaryColor
+                                        truncationMode: TruncationMode.Fade
+                                        text: modelData.name + " / " + modelData.water
+                                    }
+
+                                    Label {
+                                        width: parent.width
+                                        font.pixelSize: Theme.fontSizeExtraSmall
+                                        color: Theme.secondaryColor
+                                        text: qsTr("%1 km from your location")
+                                              .arg(Number(modelData.distanceKm).toFixed(1))
+                                    }
+                                }
+
+                                onClicked: page.previewNearbyStation(modelData)
+                            }
+                        }
                     }
                 }
             }
