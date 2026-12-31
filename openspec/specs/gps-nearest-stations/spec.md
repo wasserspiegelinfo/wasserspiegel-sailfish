@@ -7,7 +7,7 @@ Defines explicit, privacy-preserving one-shot GPS lookup for finding the closest
 
 ### Requirement: GPS lookup is explicit, one-shot, and privacy-preserving
 
-The app SHALL start location acquisition only after the user taps the map GPS button or picker GPS action (the OS launcher may check declared permissions at launch), SHALL request one fix with an app-owned 15 s deadline and no launch/background tracking, SHALL stop/release acquisition on fix, timeout, cancel, page exit, or backgrounding, and SHALL keep raw coordinates out of app QSettings/cache/logs/network.
+The app SHALL start location acquisition only after the user taps the map GPS button or picker GPS action (the OS launcher may check declared permissions at launch), SHALL request one fix per user action with app-owned 15 s attempt deadlines and at most one automatic retry with a fresh source after a failed first attempt, SHALL stop/release acquisition on fix, final timeout, cancel, page exit, or backgrounding, and SHALL keep raw coordinates out of app QSettings/cache/logs/network.
 
 #### Scenario: Map GPS action starts locating
 - **WHEN** the user taps the map bottom-left GPS locate button
@@ -15,7 +15,19 @@ The app SHALL start location acquisition only after the user taps the map GPS bu
 
 #### Scenario: Picker GPS action starts locating
 - **WHEN** the user activates Nearby stations (GPS) in the station picker
-- **THEN** the same one-shot lookup starts and the picker shows a locating state with Cancel
+- **THEN** the same lookup starts and the picker shows a locating state with Cancel
+
+#### Scenario: First attempt cold-start retry
+- **WHEN** the first 15 s attempt deadline expires without a fresh fix
+- **THEN** the app releases the old source and starts one fresh source attempt while preserving busy/Cancel state and any recent hint/results
+
+#### Scenario: Automatic retry is bounded
+- **WHEN** the second 15 s attempt deadline also expires without a fresh fix
+- **THEN** no further automatic attempt starts and the existing hint-ended or timeout guidance is shown
+
+#### Scenario: Metadata exceptions to automatic retry
+- **WHEN** a recent hint has no ranked results and station metadata has already settled
+- **THEN** no location retry starts and catalog-unavailable guidance is shown; a hint still waiting on in-flight metadata may wait or resolve to catalog-unavailable
 
 #### Scenario: No location acquisition on launch or in background
 - **WHEN** the app is launched from the app grid or backgrounded without an explicit GPS tap
@@ -31,22 +43,26 @@ The app SHALL start location acquisition only after the user taps the map GPS bu
 
 ### Requirement: Recent last-known positions hint while a fresh fix is requested
 
-On lookup start the app SHALL use a valid last-known fix ≤5 min old only as an immediate hint while still requesting a fresh fix; any update is fresh only when its fix timestamp is not older than the request start window (not merely because positionUpdated fired), stale/invalid updates SHALL NOT be treated as fresh, a fresh fix SHALL replace the hint, and the app-owned 15 s deadline SHALL keep a recent hint on expiry or report timeout without a hint.
+On lookup start the app SHALL use a valid last-known fix ≤5 min old only as an immediate hint while still requesting a fresh fix; an update is fresh only when its timestamp is not older than the original request start window (not merely because positionUpdated fired), stale/invalid updates SHALL NOT be fresh, a fresh fix SHALL replace the hint, and the 15 s attempt deadline SHALL preserve hints across one automatic retry and show hint-ended/timeout after the final attempt.
 
 #### Scenario: Recent last-known hint shown immediately
 - **WHEN** the lookup starts and the platform supplies a valid last-known position ≤5 minutes old
 - **THEN** hint results can show immediately while the fresh request is pending
 
 #### Scenario: Fresh fix replaces hint
-- **WHEN** a fresh valid fix arrives before the app deadline
+- **WHEN** a fresh valid fix arrives before the final app attempt deadline
 - **THEN** user position and nearby results update to the fresh fix and the hint state clears
 
 #### Scenario: Stale or invalid update is not fresh
 - **WHEN** positionUpdated delivers invalid data or a cached/stale timestamp older than the request start window
-- **THEN** it is ignored as fresh (or kept only as an eligible recent hint, replacing an older hint only if strictly newer) and the app keeps waiting for a fresh fix or deadline
+- **THEN** it is ignored as fresh (or kept only as an eligible recent hint, replacing an older hint only if strictly newer) and the app keeps waiting for a fresh fix or attempt deadline
+
+#### Scenario: Recent hint persists across the automatic retry
+- **WHEN** the first deadline expires with a recent hint and no fresh fix
+- **THEN** the hint/results remain visible during the single automatic retry and a fresh fix still replaces them
 
 #### Scenario: Deadline keeps a recent hint or reports timeout
-- **WHEN** the app-owned 15 s deadline expires without a fresh fix
+- **WHEN** the final app-owned 15 s attempt deadline expires without a fresh fix
 - **THEN** recent hint results remain with a non-blocking hint-ended state if present; otherwise a timeout error with Retry is shown
 
 #### Scenario: Stale or missing last-known position is ignored
@@ -110,7 +126,7 @@ The app SHALL map positioning failures and ambiguous provider outcomes to action
 - **THEN** the UI shows combined actionable Positioning/service guidance with Retry and does not crash
 
 #### Scenario: Timeout with no fix or hint
-- **WHEN** the 15 s deadline expires with no recent hint
+- **WHEN** the final 15 s attempt deadline expires with no recent hint
 - **THEN** the UI shows a no-location/no-fix message with Retry and leaves manual options usable
 
 #### Scenario: Catalog unavailable during lookup
