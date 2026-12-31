@@ -19,6 +19,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -206,6 +207,23 @@ int logFd()
     return -1;
 }
 
+void writeBestEffort(int fd, const QByteArray &line)
+{
+    const char *data = line.constData();
+    int remaining = line.size();
+    while (remaining > 0) {
+        const ssize_t written = ::write(fd, data, static_cast<size_t>(remaining));
+        if (written > 0) {
+            data += written;
+            remaining -= static_cast<int>(written);
+        } else if (written < 0 && errno == EINTR) {
+            continue;
+        } else {
+            break;
+        }
+    }
+}
+
 void wsMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
 {
     Q_UNUSED(ctx);
@@ -213,11 +231,10 @@ void wsMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QStri
         + ' ' + logLevelName(type).toUtf8()
         + ' ' + msg.toUtf8() + '\n';
 
-    ::write(2, line.constData(), static_cast<size_t>(line.size()));
-
+    writeBestEffort(2, line);
     const int fd = logFd();
     if (fd >= 0)
-        ::write(fd, line.constData(), static_cast<size_t>(line.size()));
+        writeBestEffort(fd, line);
 
     {
         QMutexLocker lock(&g_logMutex);
