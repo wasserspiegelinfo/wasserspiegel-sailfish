@@ -234,8 +234,14 @@ new build). Then launch **Wasserspiegel** from the app grid.
 4. **Nearby stations (GPS)** is an explicit one-shot lookup started from the
    map bottom-left GPS button, the matching GPS icon beside the station
    picker search field, or the picker pull-down menu. The app
-   requests one fix with a 15 s deadline and a recent last-known fix (at most
-   5 minutes old) may appear as an immediate hint while a fresh fix is
+   requests one fix using an app-owned 15 s attempt deadline; if the first
+   attempt expires without a fresh fix it automatically retries once with a
+   fresh position source while preserving any recent hint/results, then
+   applies hint-ended/timeout guidance after the final deadline (a hint with
+   no ranked results skips retry when station metadata already settled and
+   reports catalog-unavailable; a hint still waiting on metadata can keep
+   waiting or resolve to catalog-unavailable). A recent last-known fix (at
+   most 5 minutes old) may appear as an immediate hint while a fresh fix is
    requested. Results show up to three distinct nearest stations with
    kilometres from your location; on the map, status/hint text and the list
    share one panel with a refresh icon and close button. Tapping a row
