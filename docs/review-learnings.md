@@ -267,7 +267,11 @@ lessons into the plan/specs/tasks, and add new reusable findings after each revi
 - **Every completion source for pending metadata must wake settlement.** If a fix waits for
   metadata and the map-overview request or bundled loader settles first, call the pending
   resolver from that completion path; catalog failure must settle even if an exception message
-  is empty.
+  is empty. Also treat an in-flight catalog refresh as pending even when a cached station list
+  already exists, or a fix with no usable cached coordinates reports catalog-unavailable early.
+- **Gate empty-query GPS placeholders on the trimmed query being empty, not merely short.**
+  A one-character manual query hides the GPS status/error panel, so suppressing the picker
+  placeholder for short queries leaves a blank screen when recents are empty.
 - **Clear GPU/controller state before a new map lookup and keep picker panels subordinate to
   manual search.** A new map GPS request should close any preview card and reset the
   last-centered key (so identical recent coordinates still re-center); a client swap should

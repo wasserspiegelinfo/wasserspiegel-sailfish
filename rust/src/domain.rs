@@ -636,7 +636,7 @@ pub fn nearest_stations(
         if station.id.is_empty() || !valid_coordinate(station.latitude, station.longitude) {
             continue;
         }
-        if !seen.insert(station.id.as_str()) {
+        if !seen.insert(station.id.to_ascii_lowercase()) {
             continue;
         }
         ranked.push(NearbyStation {
@@ -1307,6 +1307,15 @@ mod tests {
         assert_eq!(ranked[2].latitude, 49.5);
         assert!(nearest_stations(&[], 49.5, 8.5, 3).is_empty());
         assert!(nearest_stations(&[summary("lon-invalid", 49.5, 181.0)], 49.5, 8.5, 3).is_empty());
+
+        let case_dupes = vec![
+            summary("Rhein-Mannheim", 49.5, 8.5),
+            summary("rhein-mannheim", 49.6, 8.6),
+        ];
+        let ranked = nearest_stations(&case_dupes, 49.5, 8.5, 3);
+        assert_eq!(ranked.len(), 1);
+        assert_eq!(ranked[0].id, "Rhein-Mannheim");
+        assert_eq!(ranked[0].latitude, 49.5);
     }
 
     #[test]
